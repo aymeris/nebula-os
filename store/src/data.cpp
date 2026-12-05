@@ -179,6 +179,16 @@ const QVector<App>& apps() {
         {"com.jgraph.drawio.desktop", "draw.io", "Cartes de liens et schémas d'enquête", "osint", false},
         {"org.kde.kleopatra", "Kleopatra", "Chiffrement et signatures GPG", "osint", false},
         {"org.cryptomator.Cryptomator", "Cryptomator", "Coffres chiffrés pour vos fichiers", "osint", false},
+        {"org.gephi.Gephi", "Gephi", "Graphes de liens entre personnes, comptes et domaines", "osint", true},
+        {"org.qgis.qgis", "QGIS", "Cartographie et géolocalisation (GEOINT)", "osint", false},
+        {"com.google.EarthPro", "Google Earth Pro", "Images satellite, historique et mesures pour la géolocalisation", "osint", false},
+        {"net.giuspen.cherrytree", "CherryTree", "Carnet d'enquête hiérarchique, chiffrable", "osint", false},
+        {"org.sqlitebrowser.sqlitebrowser", "DB Browser for SQLite", "Ouvrez les bases SQLite (navigateurs, applis, téléphones)", "osint", false},
+        {"re.rizin.cutter", "Cutter", "Rétro-ingénierie graphique (Rizin)", "osint", false},
+        {"org.kde.okteta", "Okteta", "Éditeur hexadécimal de KDE", "osint", false},
+        {"dev.geopjr.Collision", "Collision", "Vérifie les empreintes MD5 / SHA d'un fichier", "osint", false},
+        {"com.github.tenderowl.frog", "Frog", "Copie le texte d'une capture d'écran (OCR)", "osint", false},
+        {"com.belmoussaoui.Decoder", "Decoder", "Lit et crée des QR codes", "osint", false},
         {"com.bitwarden.desktop", "Bitwarden", "Gestionnaire de mots de passe", "security", true},
         {"org.keepassxc.KeePassXC", "KeePassXC", "Coffre-fort de mots de passe hors ligne", "security", false},
         {"me.proton.Pass", "Proton Pass", "Mots de passe et alias e-mail", "security", false},
@@ -218,7 +228,7 @@ const QVector<Pack>& packs() {
         {"student", "Pack Étudiant", "LibreOffice, Zotero, Anki, Xournal++, Obsidian et GeoGebra", "book", "#eab308", "#22c55e", QStringList{"org.libreoffice.LibreOffice", "org.zotero.Zotero", "net.ankiweb.Anki", "com.github.xournalpp.xournalpp", "md.obsidian.Obsidian", "org.geogebra.GeoGebra"}, ""},
         {"office", "Pack Bureau", "LibreOffice, Thunderbird, Obsidian, Bitwarden + polices Microsoft", "file", "#10b981", "#0ea5e9", QStringList{"org.libreoffice.LibreOffice", "org.mozilla.Thunderbird", "md.obsidian.Obsidian", "com.bitwarden.desktop"}, "ms-fonts"},
         {"privacy", "Pack Vie privée", "Bitwarden, Proton VPN, Tor Browser, Signal + pare-feu activé", "shield", "#ef4444", "#8b5cf6", QStringList{"com.bitwarden.desktop", "com.protonvpn.www", "org.torproject.torbrowser-launcher", "org.signal.Signal"}, "firewall"},
-        {"osint", "Pack OSINT", "Wireshark, Metadata Cleaner, OnionShare, draw.io + sherlock, maigret, theHarvester, amass…", "scan", "#0ea5e9", "#22c55e", QStringList{"org.wireshark.Wireshark", "fr.romainvigier.MetadataCleaner", "org.onionshare.OnionShare", "com.jgraph.drawio.desktop", "org.torproject.torbrowser-launcher"}, "osint"},
+        {"osint", "Pack OSINT", "Gephi, QGIS, Google Earth, CherryTree, Wireshark, Tor + 130 outils en ligne de commande (bbot, sherlock, maigret…)", "scan", "#0ea5e9", "#22c55e", QStringList{"org.wireshark.Wireshark", "org.gephi.Gephi", "org.qgis.qgis", "com.google.EarthPro", "net.giuspen.cherrytree", "org.sqlitebrowser.sqlitebrowser", "fr.romainvigier.MetadataCleaner", "org.onionshare.OnionShare", "com.jgraph.drawio.desktop", "org.torproject.torbrowser-launcher", "com.github.tenderowl.frog"}, "osint"},
         {"ai", "Pack IA locale", "Alpaca (Ollama), GPT4All et Speech Note — tout tourne sur votre PC", "sparkles", "#a855f7", "#ec4899", QStringList{"com.jeffser.Alpaca", "io.gpt4all.gpt4all", "net.mkiol.SpeechNote"}, ""},
     };
     return v;
@@ -261,7 +271,7 @@ const QVector<Tool>& tools() {
         {"java", "Java", "Environnement Java pour les applications et jeux qui en ont besoin", "coffee", "#f97316", "#ef4444", "software", "java", "", false},
         {"docker", "Conteneurs (Podman)", "Compatible Docker, sans privilèges administrateur : plus sûr", "box", "#0ea5e9", "#2563eb", "software", "docker", "", false},
         {"virtualization", "Machines virtuelles", "KVM et virt-manager pour lancer Windows ou d'autres systèmes", "layers", "#6366f1", "#d946ef", "software", "virtualization", "", false},
-        {"osint", "Boîte à outils OSINT", "sherlock, maigret, holehe, theHarvester, recon-ng, amass, exiftool, Tor… (versions vérifiées)", "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
+        {"osint", "Boîte à outils OSINT", "Plus de 130 outils : bbot, sherlock, maigret, holehe, theHarvester, amass, httpx, katana, exiftool, Volatility, Tor… (versions vérifiées)", "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
         {"dev-tools", "Outils de développement", "git, compilateurs, Python, Node.js", "code", "#6366f1", "#22d3ee", "software", "dev", "", false},
     };
     return v;

@@ -59,9 +59,14 @@ jobs:
       - name: Cache des paquets Debian (builds suivants plus rapides)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          path: livebuild/cache
-          key: nebula-lb-${{ hashFiles('livebuild/config/package-lists/**', 'livebuild/auto/config') }}
-          restore-keys: nebula-lb-
+          # Seulement les .deb téléchargés : un arbre système (bootstrap) restauré sans droits
+          # root perd ses permissions (/tmp sans sticky bit → apt ne vérifie plus les signatures).
+          path: |
+            livebuild/cache/packages.bootstrap
+            livebuild/cache/packages.chroot
+            livebuild/cache/packages.binary
+          key: nebula-debs-v2-${{ hashFiles('livebuild/config/package-lists/**', 'livebuild/auto/config') }}
+          restore-keys: nebula-debs-v2-
 
       - name: Construire l'ISO (conteneur Debian 13)
         run: sudo ./build.sh --docker

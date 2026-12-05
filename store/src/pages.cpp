@@ -465,8 +465,9 @@ void SearchPage::search(const QString& query) {
     QStringList known;
     auto* flow = new FlowWidget;
     for (const App& a : apps()) {
+        const Category* cat = findCategory(a.category);  // « osint », « jeux »… trouvent toute la catégorie
         if (a.name.contains(query, Qt::CaseInsensitive) || a.summary.contains(query, Qt::CaseInsensitive) ||
-            a.id.contains(query, Qt::CaseInsensitive)) {
+            a.id.contains(query, Qt::CaseInsensitive) || (cat && cat->name.contains(query, Qt::CaseInsensitive))) {
             flow->add(appCard(m_win, a.id, a.name, a.summary));
             known << a.id;
         }

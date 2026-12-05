@@ -19,9 +19,13 @@ FAILED=""
 APT_OSINT="nmap whois bind9-dnsutils dnsrecon dnsenum fierce sublist3r whatweb recon-ng sherlock
   libimage-exiftool-perl exifprobe mat2 steghide binwalk foremost sleuthkit testdisk yara
   tor torsocks proxychains4 onionshare tshark httrack geoip-bin traceroute mtr-tiny
-  netcat-openbsd socat curl jq httpie ripgrep git unzip pipx python3-venv"
+  netcat-openbsd socat curl jq httpie ripgrep git unzip xz-utils pipx python3-venv
+  wafw00f testssl.sh sslscan massdns hashid libpcap0.8t64 arp-scan netdiscover p0f tcpdump nbtscan smbclient ncat
+  exiv2 mediainfo poppler-utils qpdf ffmpeg imagemagick tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng zbar-tools
+  outguess stegsnow bulk-extractor dc3dd ewf-tools sqlite3 xmlstarlet csvkit gpsbabel hexyl radare2 gdb strace ltrace
+  nyx obfs4proxy wireguard-tools openvpn chkrootkit rkhunter lynis clamav"
 # Audit de sécurité — À N'UTILISER QUE sur des systèmes que vous avez le droit de tester.
-APT_AUDIT="nikto sqlmap gobuster ffuf wfuzz dirb masscan hashcat john"
+APT_AUDIT="nikto sqlmap gobuster ffuf wfuzz dirb masscan hashcat john hydra medusa aircrack-ng"
 
 say "Outils OSINT et sécurité depuis les dépôts Debian"
 OK=""
@@ -36,7 +40,10 @@ export PIPX_HOME=/opt/nebula-osint/pipx
 export PIPX_BIN_DIR=/usr/local/bin
 export PIPX_MAN_DIR=/usr/local/share/man
 PY_TOOLS="maigret==0.6.7 holehe==1.61 h8mail==2.5.6 socialscan==2.0.1 ghunt==2.3.4 toutatis==1.31
-  ignorant==1.2 waybackpy==3.0.6 shodan==1.31.0 censys==2.3.0 dnstwist==20250130 instaloader==4.16.1"
+  ignorant==1.2 waybackpy==3.0.6 shodan==1.31.0 censys==2.3.0 dnstwist==20250130 instaloader==4.16.1
+  bbot==3.1.0 social-analyzer==0.45 crosslinked==0.3.0 knock-subdomains==9.0.0 arjun==2.2.7 waymore==8.9
+  telepathy==2.3.4 masto==2.0.6 gitfive==1.1.9 xeuledoc==2.1 checkdmarc==6.0.4 pywhat==5.1.0
+  name-that-hash==1.11.0 search-that-hash==0.2.8 volatility3==2.28.2 yt-dlp==2026.11.23 gallery-dl==1.32.22"
 if command -v pipx >/dev/null; then
 	say "Outils OSINT Python (versions figées)"
 	for t in $PY_TOOLS; do
@@ -50,18 +57,18 @@ else
 fi
 
 # ── 3. Binaires publiés sur GitHub (versions figées + SHA-256) ───────
-# fetch_bin NOM URL_ARCHIVE URL_SOMMES CHEMIN_DANS_ARCHIVE
+# fetch_bin NOM URL_ARCHIVE URL_SOMMES CHEMIN_DANS_ARCHIVE [NOM_INSTALLÉ]
 fetch_bin() {
-	local name=$1 url=$2 sums=$3 inner=$4 tmp file
+	local name=$1 url=$2 sums=$3 inner=$4 dest=${5:-$1} tmp file
 	tmp=$(mktemp -d)
 	file=$(basename "$url")
 	if curl -fsSL --retry 3 -o "$tmp/$file" "$url" && curl -fsSL --retry 3 -o "$tmp/sums" "$sums" \
 		&& (cd "$tmp" && grep -E "[[:space:]]\*?$file\$" sums | sha256sum -c --status -); then
 		case "$file" in
 			*.zip) unzip -q -o "$tmp/$file" -d "$tmp/x" ;;
-			*) mkdir -p "$tmp/x" && tar -xzf "$tmp/$file" -C "$tmp/x" ;;
+			*) mkdir -p "$tmp/x" && tar -xf "$tmp/$file" -C "$tmp/x" ;;
 		esac
-		install -m 0755 "$tmp/x/$inner" "/usr/local/bin/$name" && echo "  ✓ $name (somme SHA-256 vérifiée)"
+		install -m 0755 "$tmp/x/$inner" "/usr/local/bin/$dest" && echo "  ✓ $dest (somme SHA-256 vérifiée)"
 	else
 		warn "échec ou somme SHA-256 invalide : $name (non installé)"
 		FAILED="$FAILED $name"
@@ -81,6 +88,19 @@ fetch_bin phoneinfoga \
 	https://github.com/sundowndev/phoneinfoga/releases/download/v2.11.0/phoneinfoga_Linux_x86_64.tar.gz \
 	https://github.com/sundowndev/phoneinfoga/releases/download/v2.11.0/phoneinfoga_checksums.txt \
 	phoneinfoga
+
+say "Reconnaissance web, secrets exposés et audit (binaires officiels vérifiés)"
+# httpx de ProjectDiscovery installé sous le nom httpx-pd (« httpx » est déjà le client HTTP Python)
+fetch_bin httpx 	https://github.com/projectdiscovery/httpx/releases/download/v1.13.0/httpx_1.13.0_linux_amd64.zip 	https://github.com/projectdiscovery/httpx/releases/download/v1.13.0/httpx_1.13.0_checksums.txt 	httpx httpx-pd
+fetch_bin dnsx 	https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/dnsx_1.3.1_linux_amd64.zip 	https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/dnsx_1.3.1_checksums.txt 	dnsx
+fetch_bin katana 	https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana_1.9.0_linux_amd64.zip 	https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana-1.9.0-checksums.txt 	katana
+fetch_bin naabu 	https://github.com/projectdiscovery/naabu/releases/download/v2.8.0/naabu_2.8.0_linux_amd64.zip 	https://github.com/projectdiscovery/naabu/releases/download/v2.8.0/naabu-checksums.txt 	naabu
+fetch_bin uncover 	https://github.com/projectdiscovery/uncover/releases/download/v1.2.1/uncover_1.2.1_linux_amd64.zip 	https://github.com/projectdiscovery/uncover/releases/download/v1.2.1/uncover_1.2.1_checksums.txt 	uncover
+fetch_bin alterx 	https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_linux_amd64.zip 	https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_checksums.txt 	alterx
+fetch_bin nuclei 	https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip 	https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_checksums.txt 	nuclei
+fetch_bin gitleaks 	https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 	https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt 	gitleaks
+fetch_bin trufflehog 	https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz 	https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_checksums.txt 	trufflehog
+fetch_bin gau 	https://github.com/lc/gau/releases/download/v2.2.4/gau_2.2.4_linux_amd64.tar.gz 	https://github.com/lc/gau/releases/download/v2.2.4/gau_2.2.4_checksums.txt 	gau
 
 chmod -R a+rX /opt/nebula-osint 2>/dev/null || true
 

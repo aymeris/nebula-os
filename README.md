@@ -77,16 +77,19 @@ dans le menu, pour la liste complète avec un exemple pour chaque outil.
 
 | Domaine | Outils |
 |---|---|
-| Pseudos, e-mails, téléphones | sherlock, maigret, holehe, h8mail, socialscan, ghunt, toutatis, ignorant, phoneinfoga, instaloader |
-| Domaines et infrastructure | theHarvester, recon-ng, amass, subfinder, sublist3r, dnsrecon, dnsenum, fierce, dnstwist, whois, whatweb, waybackpy, shodan, censys, nmap |
-| Fichiers et métadonnées | exiftool, mat2, binwalk, steghide, foremost, sleuthkit, testdisk, yara |
-| Anonymat | Tor, torsocks, proxychains4, OnionShare, Tor Browser |
-| Applications (store, catégorie « OSINT & cyber ») | Wireshark, Ghidra, ZAP, ImHex, Angry IP Scanner, Metadata Cleaner, draw.io, Kleopatra, Cryptomator |
-| Audit de sécurité *(uniquement avec autorisation)* | nikto, sqlmap, gobuster, ffuf, wfuzz, dirb, masscan, hashcat, john |
+| Pseudos, e-mails, téléphones | sherlock, maigret, social-analyzer, holehe, h8mail, socialscan, ghunt, gitfive, toutatis, ignorant, phoneinfoga, instaloader, crosslinked, masto, telepathy, xeuledoc |
+| Domaines et infrastructure | bbot, theHarvester, recon-ng, amass, subfinder, sublist3r, knockpy, dnsx, alterx, massdns, dnsrecon, dnsenum, fierce, dnstwist, whois, whatweb, wafw00f, httpx-pd, katana, naabu, uncover, gau, waymore, waybackpy, checkdmarc, testssl.sh, sslscan, shodan, censys, nmap |
+| Fichiers, images et forensique | exiftool, exiv2, mediainfo, pdfinfo, mat2, binwalk, steghide, outguess, foremost, sleuthkit, testdisk, bulk_extractor, ewf-tools, Volatility 3, yara, tesseract (OCR), zbarimg (QR), radare2, yt-dlp, gallery-dl |
+| Texte, hashes et secrets | pywhat, name-that-hash, search-that-hash, hashid, gitleaks, trufflehog |
+| Réseau local | arp-scan, netdiscover, p0f, tcpdump, tshark, nbtscan, ncat |
+| Anonymat | Tor, torsocks, nyx, obfs4proxy, proxychains4, OnionShare, Tor Browser, WireGuard, OpenVPN |
+| Défense de ton PC | lynis, rkhunter, chkrootkit, ClamAV |
+| Applications (store, catégorie « OSINT & cyber ») | Gephi, QGIS, Google Earth Pro, CherryTree, DB Browser for SQLite, Wireshark, Ghidra, Cutter, ZAP, ImHex, Okteta, Angry IP Scanner, Metadata Cleaner, Collision, Frog (OCR), Decoder (QR), draw.io, Kleopatra, Cryptomator |
+| Audit de sécurité *(uniquement avec autorisation)* | nuclei, nikto, sqlmap, gobuster, ffuf, wfuzz, dirb, masscan, hydra, medusa, aircrack-ng, hashcat, john |
 
 **Installation sûre** : paquets Debian signés en priorité ; outils Python en **versions figées**,
 chacun isolé avec `pipx` dans `/opt/nebula-osint` ; binaires GitHub (amass, subfinder,
-phoneinfoga) en versions figées, **vérifiés par somme SHA-256** avant installation.
+phoneinfoga, httpx, dnsx, katana, naabu, uncover, alterx, nuclei, gitleaks, trufflehog, gau) en versions figées, **vérifiés par somme SHA-256** avant installation.
 Le paquet PyPI nommé « theHarvester » n'étant pas l'officiel, theHarvester est installé depuis
 son dépôt officiel. Pour réinstaller ou compléter : Nébula Store → Boîte à outils →
 « Boîte à outils OSINT ».
