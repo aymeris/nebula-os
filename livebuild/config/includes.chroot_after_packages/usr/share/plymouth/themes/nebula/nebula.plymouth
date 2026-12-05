@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Nébula
+Description=Écran de démarrage de Nébula OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nebula
+ScriptFile=/usr/share/plymouth/themes/nebula/nebula.script

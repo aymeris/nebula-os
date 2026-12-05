@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Personnaliser Nébula
+GenericName=Apparence et animations
+Comment=Couleurs, fond d'écran, barre des tâches, animations, flou, icônes…
+Exec=nebula-store --customize
+Icon=preferences-desktop-theme-global
+Terminal=false
+Categories=Settings;DesktopSettings;Qt;
+Keywords=thème;apparence;couleur;fond;écran;barre;dock;animations;flou;icônes;police;theme;appearance;
+StartupWMClass=nebula-store

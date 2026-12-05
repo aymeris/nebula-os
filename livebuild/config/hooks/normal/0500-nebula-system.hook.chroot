@@ -1,0 +1,184 @@
+#!/bin/sh
+# Personnalisation du système Nébula OS (exécuté dans le chroot pendant le build)
+set -e
+echo "[nebula] Application de l'identité Nébula OS"
+
+# ── Identité du système ─────────────────────────────────────────────
+cat > /usr/lib/os-release <<'EOF'
+PRETTY_NAME="Nébula OS 1.0"
+NAME="Nébula OS"
+VERSION_ID="1.0"
+VERSION="1.0 (Orion)"
+VERSION_CODENAME=trixie
+ID=nebula
+ID_LIKE=debian
+LOGO=nebula-logo
+ANSI_COLOR="38;2;167;139;250"
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+EOF
+ln -sf ../usr/lib/os-release /etc/os-release
+echo "Nébula OS 1.0 \\n \\l" > /etc/issue
+echo "Nébula OS 1.0" > /etc/issue.net
+
+# ── Noyau, Mesa et firmwares récents (backports) ───────────────────
+# Indispensable pour les Radeon RDNA 4 (RX 9060 / 9070) : Debian stable a un
+# noyau 6.12 et un firmware trop anciens. « -t » laisse apt résoudre les
+# dépendances depuis les backports. En cas d'échec, on garde la version stable.
+echo "[nebula] Noyau, Mesa et firmwares récents (trixie-backports)"
+apt-get update
+BP="linux-image-amd64 linux-headers-amd64 firmware-linux-nonfree firmware-amd-graphics firmware-misc-nonfree
+    amd64-microcode mesa-vulkan-drivers mesa-va-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libgbm1"
+# shellcheck disable=SC2086
+if DEBIAN_FRONTEND=noninteractive apt-get install -y -t trixie-backports $BP; then
+	NEWEST=$(ls -1 /boot/vmlinuz-* | sed 's|/boot/vmlinuz-||' | sort -V | tail -1)
+	for k in $(ls -1 /boot/vmlinuz-* | sed 's|/boot/vmlinuz-||'); do
+		[ "$k" = "$NEWEST" ] && continue
+		echo "[nebula] Suppression de l'ancien noyau $k"
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y "linux-image-$k" "linux-headers-$k" || true
+	done
+	echo "[nebula] Noyau retenu : $NEWEST"
+else
+	echo "[nebula] ATTENTION : backports indisponibles, noyau et Mesa de Debian stable conservés"
+fi
+
+# ── Droits d'exécution des scripts livrés ──────────────────────────
+chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-tools
+
+# ── Thème KDE par défaut (couleurs intégrées dans kdeglobals) ──────
+cat /usr/share/nebula/kdeglobals.base /usr/share/color-schemes/Nebula.colors > /etc/xdg/kdeglobals
+
+# ── Invite de commande + fastfetch pour les nouveaux utilisateurs ──
+if ! grep -q nebula/bashrc /etc/skel/.bashrc 2>/dev/null; then
+	printf '\n# Nébula OS\n[ -f /usr/share/nebula/bashrc ] && . /usr/share/nebula/bashrc\n' >> /etc/skel/.bashrc
+fi
+
+# ── Écran de démarrage (Plymouth) ───────────────────────────────────
+if command -v plymouth-set-default-theme >/dev/null; then
+	plymouth-set-default-theme nebula
+fi
+
+# ── Thème GRUB : polices au format pf2 ──────────────────────────────
+THEME=/boot/grub/themes/nebula
+if command -v grub-mkfont >/dev/null; then
+	grub-mkfont -s 14 -o "$THEME/dejavu_14.pf2" /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+	grub-mkfont -s 18 -o "$THEME/dejavu_18.pf2" /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+	grub-mkfont -s 32 -o "$THEME/dejavu_bold_32.pf2" /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+fi
+
+# ── Écran de connexion (SDDM) ──────────────────────────────────────
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-nebula.conf <<'EOF'
+[Theme]
+Current=nebula
+CursorTheme=breeze_cursors
+Font=Inter
+
+[General]
+InputMethod=
+EOF
+
+# ── Flathub disponible pour tout le système ────────────────────────
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+
+# ── Installateur Calamares : branding Nébula ───────────────────────
+if [ -f /etc/calamares/settings.conf ]; then
+	sed -i 's/^branding:.*/branding: nebula/' /etc/calamares/settings.conf
+fi
+for f in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
+	[ -f "$f" ] || continue
+	sed -i -e 's/^Name=.*/Name=Installer Nébula OS/' \
+	       -e '/^Name\[/d' \
+	       -e 's/^Icon=.*/Icon=nebula-logo/' "$f"
+done
+
+# ── Paquets optionnels (pilotes, firmwares, gaming, outils) ────────
+# Installés seulement s'ils existent : un nom absent ne casse pas le build.
+LIST=/usr/share/nebula/build/optional-packages.list
+if [ -f "$LIST" ]; then
+	echo "[nebula] Paquets optionnels"
+	OK=""
+	for p in $(grep -vE '^\s*(#|$)' "$LIST"); do
+		if apt-cache show "$p" >/dev/null 2>&1; then OK="$OK $p"; else echo "[nebula]   absent, ignoré : $p"; fi
+	done
+	# shellcheck disable=SC2086
+	if ! DEBIAN_FRONTEND=noninteractive apt-get install -y $OK; then
+		echo "[nebula] Installation groupée impossible, essai paquet par paquet"
+		for p in $OK; do
+			DEBIAN_FRONTEND=noninteractive apt-get install -y "$p" || echo "[nebula] ATTENTION : $p non installé"
+		done
+	fi
+fi
+
+# ── Applications Flathub préinstallées (Roblox, Steam…) ────────────
+FLIST=/usr/share/nebula/build/flatpaks.list
+if [ -f "$FLIST" ] && command -v flatpak >/dev/null; then
+	for app in $(grep -vE '^\s*(#|$)' "$FLIST"); do
+		echo "[nebula] Préinstallation Flatpak : $app"
+		flatpak install --system -y --noninteractive flathub "$app" || echo "[nebula] ATTENTION : $app non préinstallé"
+	done
+fi
+rm -rf /usr/share/nebula/build
+
+# ── Icônes et fiches Flathub hors ligne (Nébula Store sans réseau) ─
+flatpak update --appstream --system -y --noninteractive 2>/dev/null || true
+
+# ── Services utiles ────────────────────────────────────────────────
+systemctl enable power-profiles-daemon.service 2>/dev/null || true
+systemctl enable fstrim.timer 2>/dev/null || true
+systemctl enable earlyoom.service 2>/dev/null || true
+
+# ── Sécurité ───────────────────────────────────────────────────────
+chmod 755 /usr/lib/nebula/firstboot
+# Pare-feu actif et profil d'énergie, appliqués au premier démarrage
+systemctl enable nebula-firstboot.service 2>/dev/null || true
+# AppArmor : confinement des programmes sensibles
+systemctl enable apparmor.service 2>/dev/null || true
+# Correctifs de sécurité Debian installés automatiquement chaque jour
+systemctl enable unattended-upgrades.service 2>/dev/null || true
+# Applications Flatpak mises à jour chaque jour, pour tous les utilisateurs
+systemctl --global enable nebula-flatpak-update.timer 2>/dev/null || true
+# sudo : règle installée seulement si visudo la valide (une erreur bloquerait sudo)
+if visudo -cf /usr/share/nebula/sudoers-nebula >/dev/null 2>&1; then
+	install -m 0440 -o root -g root /usr/share/nebula/sudoers-nebula /etc/sudoers.d/nebula
+else
+	echo "[nebula] ATTENTION : règle sudo invalide, ignorée"
+fi
+# Polkit et outil d'administration : root uniquement en écriture
+chmod 0755 /usr/libexec/nebula-tools
+chown root:root /usr/libexec/nebula-tools /usr/share/polkit-1/actions/org.nebula.tools.policy
+
+# ── Démarrage plus rapide : services inutiles sur un PC de bureau ──
+# Attente du réseau au démarrage : le bureau n'en a pas besoin (gain typique : plusieurs secondes)
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+# Modems 3G/4G : rarement présents sur un PC fixe (réactivable : systemctl enable ModemManager)
+systemctl disable ModemManager.service 2>/dev/null || true
+# Découverte automatique d'imprimantes réseau : CUPS reste actif et trouve les imprimantes à la demande
+systemctl disable cups-browsed.service 2>/dev/null || true
+
+# ── Retrait de Discover et PackageKit (remplacés par Nébula Store) ─
+# PackageKit tourne en arrière-plan et vérifie les mises à jour au démarrage.
+# On simule d'abord : rien n'est retiré si cela emporterait un composant essentiel de Plasma.
+REMOVE=""
+for p in plasma-discover plasma-discover-backend-flatpak plasma-discover-backend-fwupd \
+         plasma-discover-notifier packagekit packagekit-tools apper; do
+	if dpkg -s "$p" >/dev/null 2>&1; then REMOVE="$REMOVE $p"; fi
+done
+if [ -n "$REMOVE" ]; then
+	# shellcheck disable=SC2086
+	SIM=$(apt-get -s purge $REMOVE 2>/dev/null | awk '/^Purg /{print $2}')
+	if echo "$SIM" | grep -Eqx 'plasma-desktop|plasma-workspace|kde-plasma-desktop|sddm|kwin-wayland|kwin-x11|dolphin|konsole'; then
+		echo "[nebula] Discover conservé : son retrait emporterait un composant de Plasma"
+	else
+		echo "[nebula] Retrait de :$REMOVE"
+		# shellcheck disable=SC2086
+		DEBIAN_FRONTEND=noninteractive apt-get purge -y $REMOVE || true
+	fi
+fi
+
+# ── Caches ──────────────────────────────────────────────────────────
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+update-initramfs -u -k all
+
+echo "[nebula] Terminé"

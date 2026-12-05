@@ -1,0 +1,27 @@
+#!/bin/sh
+# Configuration live-build de Nébula OS (base Debian 13 « trixie »)
+set -e
+
+lb config noauto \
+	--distribution trixie \
+	--architectures amd64 \
+	--archive-areas "main contrib non-free non-free-firmware" \
+	--mirror-bootstrap "http://deb.debian.org/debian/" \
+	--mirror-binary "http://deb.debian.org/debian/" \
+	--security true \
+	--updates true \
+	--debian-installer none \
+	--binary-images iso-hybrid \
+	--bootappend-live "boot=live components quiet splash amd_pstate=active preempt=full nowatchdog username=nebula user-fullname=Nebula hostname=nebula locales=fr_FR.UTF-8 keyboard-layouts=fr timezone=Europe/Paris" \
+	--firmware-binary true \
+	--firmware-chroot true \
+	--apt-recommends true \
+	--memtest none \
+	--iso-application "Nebula OS" \
+	--iso-publisher "Nebula OS" \
+	--iso-volume "NEBULA_OS" \
+	--image-name "nebula-os" \
+	--cache true \
+	--chroot-squashfs-compression-type zstd \
+	--chroot-squashfs-compression-level 15 \
+	"${@}"

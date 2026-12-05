@@ -1,0 +1,435 @@
+#include "desktop.h"
+
+#include <algorithm>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+
+#include "data.h"
+
+static QString configPath() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nebula/settings.json";
+}
+
+// ─────────────────────────────────────────────────────────────── fonds d'écran
+static QStringList wallpaperDirs() {
+    QStringList dirs = {QDir::homePath() + "/.local/share/wallpapers", "/usr/share/wallpapers"};
+    // développement : fonds de l'arborescence live-build, à côté du code source
+    QDir d(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 5; ++i) {
+        const QString cand = d.absoluteFilePath("livebuild/config/includes.chroot_after_packages/usr/share/wallpapers");
+        if (QFileInfo(cand).isDir()) { dirs << cand; break; }
+        if (!d.cdUp()) break;
+    }
+#ifdef NEBULA_DEV_DIR
+    dirs << QStringLiteral(NEBULA_DEV_DIR "/livebuild/config/includes.chroot_after_packages/usr/share/wallpapers");
+#endif
+    QStringList out;
+    for (const QString& p : dirs)
+        if (QFileInfo(p).isDir()) out << p;
+    return out;
+}
+
+static qint64 imageArea(const QFileInfo& f) {
+    const QStringList wh = f.completeBaseName().split('x');
+    return wh.size() == 2 ? wh[0].toLongLong() * wh[1].toLongLong() : 0;
+}
+
+QList<Wallpaper> listWallpapers() {
+    static QList<Wallpaper> cache;
+    if (!cache.isEmpty()) return cache;
+    QStringList seen;
+    for (const QString& base : wallpaperDirs()) {
+        for (const QFileInfo& pkg : QDir(base).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+            const QFileInfoList images = QDir(pkg.absoluteFilePath() + "/contents/images").entryInfoList(QDir::Files);
+            if (seen.contains(pkg.fileName()) || images.isEmpty()) continue;
+            seen << pkg.fileName();
+            QFileInfo best = images.first(), smallest = images.first();
+            for (const auto& f : images) {
+                if (imageArea(f) > imageArea(best)) best = f;
+                if (imageArea(f) < imageArea(smallest)) smallest = f;
+            }
+            QString name = pkg.fileName();
+            QFile meta(pkg.absoluteFilePath() + "/metadata.json");
+            if (meta.open(QIODevice::ReadOnly)) {
+                const QString n = QJsonDocument::fromJson(meta.readAll()).object().value("KPlugin").toObject()
+                                      .value("Name").toString();
+                if (!n.isEmpty()) name = n;
+            }
+            const QString shot = pkg.absoluteFilePath() + "/contents/screenshot.png";
+            cache.append({pkg.fileName(), name, best.absoluteFilePath(),
+                          QFileInfo(shot).isFile() ? shot : smallest.absoluteFilePath()});
+        }
+    }
+    static const QStringList order = {"Nebula", "Aurora", "Sakura", "Emerald", "Solar", "Abyss", "Graphite",
+                                      "NebulaLight", "NebulaCalm"};
+    std::stable_sort(cache.begin(), cache.end(), [](const Wallpaper& a, const Wallpaper& b) {
+        const int ia = order.contains(a.id) ? order.indexOf(a.id) : 99;
+        const int ib = order.contains(b.id) ? order.indexOf(b.id) : 99;
+        return ia != ib ? ia < ib : a.name < b.name;
+    });
+    return cache;
+}
+
+QString wallpaperPath(const QString& id) {
+    if (!id.isEmpty() && QFileInfo(id).isFile()) return id;
+    for (const auto& w : listWallpapers())
+        if (w.id == id) return w.path;
+    return {};
+}
+
+// ─────────────────────────────────────────────────────────────── Plasma (JavaScript)
+static const char* JS_HELPERS =
+    "function kick(p){var k=p.addWidget(\"org.kde.plasma.kickoff\");k.currentConfigGroup=[\"General\"];"
+    "k.writeConfig(\"icon\",\"nebula-logo\");}"
+    "function tasks(p){var t=p.addWidget(\"org.kde.plasma.icontasks\");t.currentConfigGroup=[\"General\"];"
+    "t.writeConfig(\"launchers\",\"applications:org.kde.dolphin.desktop,applications:firefox-esr.desktop,"
+    "applications:nebula-store.desktop,applications:org.kde.konsole.desktop,applications:nebula-customize.desktop\");}"
+    "function tray(p){p.addWidget(\"org.kde.plasma.systemtray\");}"
+    "function clock(p){var c=p.addWidget(\"org.kde.plasma.digitalclock\");c.currentConfigGroup=[\"Appearance\"];"
+    "c.writeConfig(\"showDate\",\"true\");}"
+    "function spacer(p){p.addWidget(\"org.kde.plasma.panelspacer\");}"
+    "function sep(p){p.addWidget(\"org.kde.plasma.marginsseparator\");}";
+
+static QString layoutJs(const QVariantMap& s) {
+    const int h = s.value("panel_size").toInt();
+    const QString fl = s.value("panel_floating").toBool() ? "true" : "false";
+    const QString hide = s.value("panel_autohide").toBool() ? "autohide" : "none";
+    const QString layout = s.value("layout").toString();
+    QString body;
+    if (layout == "macos")
+        body = QStringLiteral("var t=new Panel;t.location=\"top\";t.height=30;t.floating=false;kick(t);"
+                              "t.addWidget(\"org.kde.plasma.appmenu\");spacer(t);tray(t);clock(t);"
+                              "var d=new Panel;d.location=\"bottom\";d.height=%1;d.floating=true;d.lengthMode=\"fit\";"
+                              "d.alignment=\"center\";d.hiding=\"dodgewindows\";tasks(d);").arg(h);
+    else if (layout == "windows")
+        body = QStringLiteral("var p=new Panel;p.location=\"bottom\";p.height=%1;p.floating=%2;p.lengthMode=\"fill\";"
+                              "p.hiding=\"%3\";kick(p);tasks(p);tray(p);clock(p);"
+                              "p.addWidget(\"org.kde.plasma.showdesktop\");").arg(qMin(h, 48)).arg(fl, hide);
+    else if (layout == "unity")
+        body = QStringLiteral("var t=new Panel;t.location=\"top\";t.height=30;t.floating=false;spacer(t);tray(t);clock(t);"
+                              "var l=new Panel;l.location=\"left\";l.height=%1;l.floating=%2;l.lengthMode=\"fill\";"
+                              "kick(l);tasks(l);").arg(h).arg(fl);
+    else if (layout == "gnome")
+        body = QStringLiteral("var t=new Panel;t.location=\"top\";t.height=34;t.floating=%2;t.lengthMode=\"fill\";kick(t);"
+                              "spacer(t);clock(t);spacer(t);tray(t);var d=new Panel;d.location=\"bottom\";d.height=%1;"
+                              "d.floating=true;d.lengthMode=\"fit\";d.hiding=\"autohide\";tasks(d);").arg(h).arg(fl);
+    else if (layout == "minimal")
+        body = QStringLiteral("var p=new Panel;p.location=\"bottom\";p.height=%1;p.floating=true;p.lengthMode=\"fit\";"
+                              "p.alignment=\"center\";p.hiding=\"autohide\";kick(p);sep(p);tasks(p);sep(p);tray(p);"
+                              "clock(p);").arg(h);
+    else  // dock
+        body = QStringLiteral("var p=new Panel;p.location=\"bottom\";p.height=%1;p.floating=%2;p.lengthMode=\"fit\";"
+                              "p.alignment=\"center\";p.hiding=\"%3\";kick(p);sep(p);tasks(p);sep(p);tray(p);clock(p);")
+                   .arg(h).arg(fl, hide);
+    return QString::fromUtf8(JS_HELPERS) + "panels().forEach(function(p){p.remove();});" + body;
+}
+
+static QString panelOptionsJs(const QVariantMap& s) {
+    return QStringLiteral("panels().forEach(function(p){var w=p.widgets(),t=false;for(var i=0;i<w.length;i++)"
+                          "{if(w[i].type.indexOf(\"tasks\")>=0)t=true;}if(!t)return;p.location=\"%1\";p.height=%2;"
+                          "p.floating=%3;p.lengthMode=\"%4\";p.alignment=\"center\";p.hiding=\"%5\";});")
+        .arg(s.value("panel_position").toString())
+        .arg(s.value("panel_size").toInt())
+        .arg(s.value("panel_floating").toBool() ? "true" : "false",
+             s.value("panel_fill").toBool() ? "fill" : "fit",
+             s.value("panel_autohide").toBool() ? "autohide" : "none");
+}
+
+// ─────────────────────────────────────────────────────────────── validation
+// Sécurité : toute valeur (fichier de réglages, thème importé, interface) passe par une liste
+// blanche avant d'être écrite dans KDE ou insérée dans le script envoyé à Plasma.
+// Une valeur inconnue ou hors limites est remplacée par la valeur par défaut.
+static bool inChoices(const QVector<Choice>& list, const QString& v) {
+    for (const auto& c : list)
+        if (c.value.toString() == v) return true;
+    return false;
+}
+
+static QVariant sanitize(const QString& key, const QVariant& value) {
+    const QVariant def = defaultSettings().value(key);
+    if (!def.isValid()) return {};  // clé inconnue : ignorée
+    const QString s = value.toString();
+    auto intIn = [&](int lo, int hi) -> QVariant {
+        bool ok = false;
+        const int n = value.toInt(&ok);
+        return ok ? QVariant(qBound(lo, n, hi)) : def;
+    };
+    auto oneOf = [&](const QStringList& allowed) -> QVariant { return allowed.contains(s) ? QVariant(s) : def; };
+    if (def.typeId() == QMetaType::Bool) return value.typeId() == QMetaType::Bool ? value : def;
+    if (key == "accent") {
+        static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+        return hex.match(s).hasMatch() ? QVariant(s.toLower()) : def;
+    }
+    if (key == "preset") {
+        QStringList ids = {"custom"};
+        for (const auto& p : presets()) ids << p.id;
+        return oneOf(ids);
+    }
+    if (key == "mode") return oneOf({"dark", "light"});
+    if (key == "layout") {
+        QStringList ids;
+        for (const auto& l : layouts()) ids << l.id;
+        return oneOf(ids);
+    }
+    if (key == "panel_position") return oneOf({"bottom", "top", "left", "right"});
+    if (key == "borders") return oneOf({"None", "Tiny", "Normal"});
+    if (key == "open_effect") return inChoices(openEffects(), s) ? QVariant(s) : def;
+    if (key == "minimize_effect") return inChoices(minimizeEffects(), s) ? QVariant(s) : def;
+    if (key == "desktop_effect") return inChoices(desktopEffects(), s) ? QVariant(s) : def;
+    if (key == "icons") return inChoices(iconThemes(), s) ? QVariant(s) : def;
+    if (key == "cursor") return inChoices(cursors(), s) ? QVariant(s) : def;
+    if (key == "font") return fonts().contains(s) ? QVariant(s) : def;
+    if (key == "panel_size") return intIn(24, 96);
+    if (key == "menu_opacity") return intIn(30, 100);
+    if (key == "anim_speed") return intIn(0, int(speeds().size()) - 1);
+    if (key == "blur") return intIn(1, 15);
+    if (key == "noise") return intIn(0, 14);
+    if (key == "terminal_opacity") return intIn(30, 100);
+    if (key == "font_size") return intIn(6, 24);
+    if (key == "cursor_size") {
+        const int n = value.toInt();
+        return (n == 24 || n == 32 || n == 48) ? QVariant(n) : def;
+    }
+    if (key == "wallpaper") {
+        // un fond Nébula connu, ou une vraie image locale (pas de chemin bizarre)
+        for (const auto& w : listWallpapers())
+            if (w.id == s) return s;
+        const QFileInfo fi(s);
+        static const QStringList exts = {"png", "jpg", "jpeg", "webp", "bmp"};
+        if (fi.isAbsolute() && fi.isFile() && exts.contains(fi.suffix().toLower()) && !s.contains('\n'))
+            return fi.canonicalFilePath();
+        return def;
+    }
+    return def;
+}
+
+// ─────────────────────────────────────────────────────────────── moteur
+Desktop::Desktop(bool demo, QObject* parent) : QObject(parent), m_settings(defaultSettings()) {
+    m_kwrite = QStandardPaths::findExecutable("kwriteconfig6");
+    m_demo = demo || m_kwrite.isEmpty();
+    if (m_kwrite.isEmpty()) m_kwrite = "kwriteconfig6";
+    QFile f(configPath());
+    if (f.open(QIODevice::ReadOnly)) {
+        const QVariantMap saved = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
+        for (auto it = saved.cbegin(); it != saved.cend(); ++it) {
+            const QVariant v = sanitize(it.key(), it.value());
+            if (v.isValid()) m_settings.insert(it.key(), v);
+        }
+    }
+}
+
+QVariant Desktop::get(const QString& key) const { return m_settings.value(key, defaultSettings().value(key)); }
+
+void Desktop::save() const {
+    QDir().mkpath(QFileInfo(configPath()).absolutePath());
+    QFile f(configPath());
+    if (f.open(QIODevice::WriteOnly))
+        f.write(QJsonDocument(QJsonObject::fromVariantMap(m_settings)).toJson(QJsonDocument::Indented));
+}
+
+void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
+    const QVariant value = sanitize(key, raw);
+    if (!value.isValid()) return;
+    m_settings.insert(key, value);
+    if (QStringList{"accent", "mode", "wallpaper", "icons"}.contains(key)) m_settings.insert("preset", "custom");
+    save();
+    emit changed(key, value);
+    if (apply) run(commands(key), settingMessages().value(key, QStringLiteral("Réglage appliqué")));
+}
+
+void Desktop::applyPreset(const Preset& p) {
+    m_settings.insert("accent", p.accent);
+    m_settings.insert("mode", p.mode);
+    m_settings.insert("wallpaper", p.wallpaper);
+    m_settings.insert("icons", p.icons);
+    m_settings.insert("preset", p.id);
+    save();
+    QList<QStringList> cmds;
+    for (const char* k : {"mode", "accent", "wallpaper", "icons"}) {
+        cmds += commands(k);
+        emit changed(k, m_settings.value(k));
+    }
+    emit changed("preset", p.id);
+    run(cmds, QStringLiteral("Thème « %1 » appliqué").arg(p.name));
+}
+
+void Desktop::applyAll(const QString& message) {
+    QList<QStringList> cmds;
+    QStringList keys = {"mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
+                        "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
+    keys += toggleEffects().keys();
+    keys += {"blur", "terminal_opacity", "icons", "font", "cursor"};
+    for (const QString& k : keys) cmds += commands(k);
+    for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
+    run(cmds, message);
+}
+
+void Desktop::reset() {
+    m_settings = defaultSettings();
+    save();
+    applyAll(QStringLiteral("Nébula a retrouvé son apparence d'origine"));
+}
+
+bool Desktop::exportTo(const QString& path) const {
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    f.write(QJsonDocument(QJsonObject::fromVariantMap(m_settings)).toJson(QJsonDocument::Indented));
+    return true;
+}
+
+bool Desktop::importFrom(const QString& path) {
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject()) return false;
+    if (f.size() > 64 * 1024) return false;  // un thème fait quelques centaines d'octets
+    const QVariantMap data = doc.object().toVariantMap();
+    for (auto it = data.cbegin(); it != data.cend(); ++it) {
+        const QVariant v = sanitize(it.key(), it.value());
+        if (v.isValid()) m_settings.insert(it.key(), v);
+    }
+    save();
+    applyAll(QStringLiteral("Profil importé et appliqué"));
+    return true;
+}
+
+void Desktop::openKcm(const QString& kcm) {
+    for (const auto& k : kcms())
+        if (k.second == kcm) run({{"systemsettings", kcm}}, QString());  // module connu uniquement
+}
+
+// ── traduction réglage → commandes ─────────────────────────────────
+QStringList Desktop::kw(const QString& file, const QStringList& groups, const QString& key, const QString& value) const {
+    QStringList c = {m_kwrite, "--file", file};
+    for (const QString& g : groups) c << "--group" << g;
+    c << "--key" << key << value;
+    return c;
+}
+
+static QStringList kwinDbus(const QString& path, const QString& method, const QString& arg = {}) {
+    QStringList c = {"dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", path, method};
+    if (!arg.isEmpty()) c << "string:" + arg;
+    return c;
+}
+static const QStringList KWIN_RECONFIGURE = kwinDbus("/KWin", "org.kde.KWin.reconfigure");
+
+static QStringList plasmaJs(const QString& js) {
+    return {"dbus-send", "--session", "--type=method_call", "--dest=org.kde.plasmashell", "/PlasmaShell",
+            "org.kde.PlasmaShell.evaluateScript", "string:" + js};
+}
+
+static QStringList notifyChange(int kind) {
+    return {"dbus-send", "--session", "--type=signal", "/KGlobalSettings", "org.kde.KGlobalSettings.notifyChange",
+            QStringLiteral("int32:%1").arg(kind), "int32:0"};
+}
+
+QList<QStringList> Desktop::effect(const QString& name, bool on) const {
+    return {kw("kwinrc", {"Plugins"}, name + "Enabled", on ? "true" : "false"),
+            kwinDbus("/Effects", on ? "org.kde.kwin.Effects.loadEffect" : "org.kde.kwin.Effects.unloadEffect", name)};
+}
+
+QList<QStringList> Desktop::commands(const QString& key) const {
+    const QVariantMap& s = m_settings;
+    auto S = [&s](const char* k) { return s.value(k).toString(); };
+    if (key == "accent") return {{"plasma-apply-colorscheme", "--accent-color", S("accent")}};
+    if (key == "mode")
+        return {{"plasma-apply-colorscheme", S("mode") == "dark" ? "Nebula" : "BreezeLight"},
+                {"plasma-apply-colorscheme", "--accent-color", S("accent")}};
+    if (key == "wallpaper") {
+        const QString path = wallpaperPath(S("wallpaper"));
+        if (path.isEmpty()) return {};
+        return {{"plasma-apply-wallpaperimage", path},
+                kw("kscreenlockerrc", {"Greeter", "Wallpaper", "org.kde.image", "General"}, "Image", "file://" + path)};
+    }
+    if (key == "layout") return {plasmaJs(layoutJs(s))};
+    if (QStringList{"panel_position", "panel_size", "panel_floating", "panel_fill", "panel_autohide"}.contains(key))
+        return {plasmaJs(panelOptionsJs(s))};
+    if (key == "buttons_left") {
+        const bool left = s.value("buttons_left").toBool();
+        return {kw("kwinrc", {"org.kde.kdecoration2"}, "ButtonsOnLeft", left ? "XIA" : ""),
+                kw("kwinrc", {"org.kde.kdecoration2"}, "ButtonsOnRight", left ? "" : "IAX"), KWIN_RECONFIGURE};
+    }
+    if (key == "borders")
+        return {kw("kwinrc", {"org.kde.kdecoration2"}, "BorderSize", S("borders")),
+                kw("kwinrc", {"org.kde.kdecoration2"}, "BorderSizeAuto", "false"), KWIN_RECONFIGURE};
+    if (key == "menu_opacity") return {kw("breezerc", {"Style"}, "MenuOpacity", S("menu_opacity"))};
+    if (key == "anim_speed") {
+        const double factor = speeds().value(s.value("anim_speed").toInt()).factor;
+        return {kw("kdeglobals", {"KDE"}, "AnimationDurationFactor", QString::number(factor)), notifyChange(2),
+                KWIN_RECONFIGURE};
+    }
+    if (key == "open_effect" || key == "minimize_effect" || key == "desktop_effect") {
+        const QVector<Choice>& group = key == "open_effect" ? openEffects()
+                                       : key == "minimize_effect" ? minimizeEffects() : desktopEffects();
+        QList<QStringList> cmds;
+        for (const auto& c : group) {
+            const QString id = c.value.toString();
+            if (id != "none") cmds += effect(id, id == S(key.toUtf8().constData()));
+        }
+        cmds << KWIN_RECONFIGURE;
+        return cmds;
+    }
+    if (toggleEffects().contains(key)) return effect(toggleEffects().value(key), s.value(key).toBool());
+    if (key == "blur" || key == "noise")
+        return {kw("kwinrc", {"Effect-blur"}, "BlurStrength", S("blur")),
+                kw("kwinrc", {"Effect-blur"}, "NoiseStrength", S("noise")),
+                kwinDbus("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "blur")};
+    if (key == "terminal_opacity")
+        return {kw(QDir::homePath() + "/.local/share/konsole/Nebula.colorscheme", {"General"}, "Opacity",
+                   QString::number(s.value("terminal_opacity").toInt() / 100.0, 'f', 2))};
+    if (key == "icons") {
+        for (const char* changer : {"/usr/lib/x86_64-linux-gnu/libexec/plasma-changeicons",
+                                       "/usr/libexec/plasma-changeicons"})
+            if (QFileInfo::exists(changer)) return {{QString(changer), S("icons")}};
+        return {kw("kdeglobals", {"Icons"}, "Theme", S("icons")), notifyChange(4)};
+    }
+    if (key == "font" || key == "font_size") {
+        const int size = s.value("font_size").toInt();
+        const QString f = QStringLiteral("%1,%2,-1,5,400,0,0,0,0,0,0,0,0,0,0,1").arg(S("font")).arg(size);
+        const QString small = QStringLiteral("%1,%2,-1,5,400,0,0,0,0,0,0,0,0,0,0,1").arg(S("font")).arg(qMax(7, size - 2));
+        return {kw("kdeglobals", {"General"}, "font", f), kw("kdeglobals", {"General"}, "menuFont", f),
+                kw("kdeglobals", {"General"}, "toolBarFont", f),
+                kw("kdeglobals", {"General"}, "smallestReadableFont", small),
+                kw("kdeglobals", {"WM"}, "activeFont", f), notifyChange(1)};
+    }
+    if (key == "cursor" || key == "cursor_size")
+        return {kw("kcminputrc", {"Mouse"}, "cursorSize", S("cursor_size")), {"plasma-apply-cursortheme", S("cursor")}};
+    return {};
+}
+
+// ── exécution séquentielle ─────────────────────────────────────────
+void Desktop::run(QList<QStringList> cmds, const QString& message) {
+    cmds.erase(std::remove_if(cmds.begin(), cmds.end(), [](const QStringList& c) { return c.isEmpty() || c[0].isEmpty(); }),
+               cmds.end());
+    if (m_demo) {
+        for (const auto& c : cmds) qInfo("[démo] %s", qPrintable(c.join(' ').left(220)));
+        if (!message.isEmpty()) emit this->message(message, true);
+        return;
+    }
+    for (const auto& c : cmds) m_queue.append({c, QString()});
+    if (!message.isEmpty()) m_queue.append({QStringList(), message});
+    if (!m_running) next();
+}
+
+void Desktop::next() {
+    while (!m_queue.isEmpty() && m_queue.first().cmd.isEmpty()) emit message(m_queue.takeFirst().msg, true);
+    if (m_queue.isEmpty()) {
+        m_running = false;
+        return;
+    }
+    m_running = true;
+    const QStringList cmd = m_queue.takeFirst().cmd;
+    auto* proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [this, proc] { proc->deleteLater(); next(); });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) { proc->deleteLater(); next(); }
+    });
+    proc->start(cmd.first(), cmd.mid(1));
+}

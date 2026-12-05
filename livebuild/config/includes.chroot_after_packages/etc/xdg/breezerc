@@ -1,0 +1,12 @@
+[Common]
+OutlineCloseButton=false
+ShadowSize=ShadowVeryLarge
+ShadowStrength=200
+ShadowColor=5,5,15
+
+[Windows]
+DrawBorderOnMaximizedWindows=false
+DrawTitleBarSeparator=false
+
+[Style]
+MenuOpacity=85

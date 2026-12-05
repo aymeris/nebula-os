@@ -1,0 +1,10 @@
+[Desktop Entry]
+DefaultProfile=Nebula.profile
+
+[MainWindow]
+MenuBar=Disabled
+ToolBarsMovable=Disabled
+
+[TabBar]
+TabBarPosition=Top
+CloseTabOnMiddleMouseButton=true

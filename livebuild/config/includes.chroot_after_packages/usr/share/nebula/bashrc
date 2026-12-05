@@ -1,0 +1,28 @@
+# Invite de commande Nébula OS (chargée depuis ~/.bashrc)
+case $- in *i*) ;; *) return ;; esac
+
+__nebula_prompt() {
+	local code=$?
+	local violet='\[\e[38;2;167;139;250m\]' cyan='\[\e[38;2;34;211;238m\]'
+	local pink='\[\e[38;2;244;114;182m\]' grey='\[\e[38;2;140;145;175m\]'
+	local red='\[\e[38;2;248;113;113m\]' reset='\[\e[0m\]'
+	local branch=""
+	if command -v git >/dev/null 2>&1; then
+		branch=$(git symbolic-ref --short HEAD 2>/dev/null) && branch=" ${pink}⎇ ${branch}"
+	fi
+	local arrow="${violet}❯"
+	[ $code -ne 0 ] && arrow="${red}❯"
+	PS1="\n${cyan}\u${grey}@\h ${violet}\w${branch}${reset}\n${arrow}${reset} "
+}
+PROMPT_COMMAND=__nebula_prompt
+
+alias ls='ls --color=auto'
+alias ll='ls -lah --color=auto'
+alias grep='grep --color=auto'
+alias outils='nebula-store --tools'
+
+# Petit accueil dans les nouveaux terminaux
+if [ -z "$NEBULA_GREETED" ] && command -v fastfetch >/dev/null 2>&1; then
+	export NEBULA_GREETED=1
+	fastfetch
+fi

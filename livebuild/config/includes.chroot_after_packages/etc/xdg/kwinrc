@@ -1,0 +1,67 @@
+# Nébula OS — effets et animations du gestionnaire de fenêtres (KWin)
+# Tout se modifie ensuite depuis « Personnaliser Nébula ».
+
+[Plugins]
+# verre dépoli
+blurEnabled=true
+contrastEnabled=true
+# ouverture / fermeture : zoom doux
+scaleEnabled=true
+glideEnabled=false
+fadeEnabled=false
+# réduction : lampe magique
+magiclampEnabled=true
+squashEnabled=false
+minimizeanimationEnabled=false
+# bureaux virtuels : glissement
+slideEnabled=true
+fadedesktopEnabled=false
+# menus et bulles qui glissent / apparaissent en fondu
+slidingpopupsEnabled=true
+fadingpopupsEnabled=true
+# petits plus
+translucencyEnabled=true
+shakecursorEnabled=true
+dimscreenEnabled=true
+wobblywindowsEnabled=false
+fallapartEnabled=false
+diminactiveEnabled=false
+overviewEnabled=true
+windowviewEnabled=true
+
+[Effect-blur]
+BlurStrength=12
+NoiseStrength=3
+
+[Effect-translucency]
+MoveResize=80
+Dialogs=95
+
+[Effect-slide]
+HorizontalGap=48
+VerticalGap=48
+SlideBackground=false
+
+[Desktops]
+Number=4
+Rows=1
+
+[TabBox]
+LayoutName=thumbnail_grid
+
+[Windows]
+BorderlessMaximizedWindows=false
+ElectricBorderMaximize=true
+ElectricBorderTiling=true
+
+[org.kde.kdecoration2]
+BorderSize=None
+BorderSizeAuto=false
+ButtonsOnLeft=
+ButtonsOnRight=IAX
+library=org.kde.breeze
+theme=Breeze
+
+[NightColor]
+Active=true
+Mode=Automatic

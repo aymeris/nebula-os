@@ -1,0 +1,8 @@
+# Paquets copiés sur l'ISO pour que l'installateur puisse installer le
+# chargeur de démarrage sans connexion Internet (machines UEFI).
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+efibootmgr
+cryptsetup-initramfs
+keyutils

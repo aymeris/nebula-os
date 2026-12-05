@@ -1,0 +1,5 @@
+// Nébula OS — correctifs de sécurité installés automatiquement chaque jour
+// (dépôt « security » de Debian uniquement : aucune mise à jour risquée, pas de redémarrage forcé)
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";

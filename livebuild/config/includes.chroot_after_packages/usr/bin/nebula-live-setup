@@ -1,0 +1,22 @@
+#!/bin/sh
+# Session live uniquement : place l'icône « Installer Nébula OS » sur le bureau
+# et ouvre Nébula Store en guise d'accueil.
+[ -d /run/live/medium ] || exit 0
+
+DESKTOP_DIR=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+mkdir -p "$DESKTOP_DIR"
+
+for f in /usr/share/applications/install-debian.desktop /usr/share/applications/calamares.desktop; do
+	if [ -f "$f" ]; then
+		cp "$f" "$DESKTOP_DIR/installer-nebula-os.desktop"
+		chmod +x "$DESKTOP_DIR/installer-nebula-os.desktop"
+		break
+	fi
+done
+
+if [ ! -f "$HOME/.config/nebula-welcome-shown" ]; then
+	mkdir -p "$HOME/.config"
+	touch "$HOME/.config/nebula-welcome-shown"
+	sleep 3
+	nebula-store &
+fi

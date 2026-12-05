@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula Store
+GenericName=Applications et boîte à outils
+Comment=Installer des applications et entretenir le système en un clic
+Exec=nebula-store
+Icon=nebula-store
+Terminal=false
+Categories=System;PackageManager;Settings;
+Keywords=store;apps;install;flatpak;flathub;logiciels;outils;mise à jour;
+StartupWMClass=nebula-store
+Actions=tools;
+
+[Desktop Action tools]
+Name=Boîte à outils
+Exec=nebula-store --tools

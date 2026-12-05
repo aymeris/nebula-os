@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=Nébula
+Description=Écran de connexion de Nébula OS
+Author=Nébula OS
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Screenshot=background.jpg
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=nebula
+Theme-API=2.0
+QtVersion=6

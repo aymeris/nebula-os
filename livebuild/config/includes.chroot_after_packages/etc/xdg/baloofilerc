@@ -1,0 +1,9 @@
+# Nébula OS — recherche de fichiers KDE (Baloo) en mode léger :
+# indexe les noms de fichiers (recherche instantanée dans le menu et Dolphin)
+# mais pas leur contenu, qui coûte beaucoup de processeur et de disque.
+[General]
+only basic indexing=true
+exclude folders[$e]=$HOME/.cache/,$HOME/.local/share/Steam/,$HOME/.var/app/,$HOME/.local/share/flatpak/
+
+[Basic Settings]
+Indexing-Enabled=true

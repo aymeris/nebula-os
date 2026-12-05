@@ -1,0 +1,53 @@
+// Personnalisation du bureau KDE Plasma : réglages, presets et application en direct.
+// Tout passe par les outils officiels de Plasma (kwriteconfig6, plasma-apply-*, D-Bus),
+// sans droits administrateur. En mode démo, les commandes sont seulement affichées.
+#pragma once
+#include <QList>
+#include <QObject>
+#include <QStringList>
+#include <QVariantMap>
+
+struct Preset;
+
+struct Wallpaper {
+    QString id, name, path, thumb;
+};
+QList<Wallpaper> listWallpapers();
+QString wallpaperPath(const QString& id);
+
+class Desktop : public QObject {
+    Q_OBJECT
+public:
+    explicit Desktop(bool demo, QObject* parent = nullptr);
+    bool demo() const { return m_demo; }
+    QVariant get(const QString& key) const;
+    QString str(const QString& key) const { return get(key).toString(); }
+    const QVariantMap& settings() const { return m_settings; }
+
+    void set(const QString& key, const QVariant& value, bool apply = true);
+    void applyPreset(const Preset& preset);
+    void applyAll(const QString& message = QStringLiteral("Tous les réglages ont été appliqués"));
+    void reset();
+    bool exportTo(const QString& path) const;
+    bool importFrom(const QString& path);
+    void openKcm(const QString& kcm);
+    QList<QStringList> commands(const QString& key) const;
+
+signals:
+    void changed(const QString& key, const QVariant& value);
+    void message(const QString& text, bool ok);
+
+private:
+    void save() const;
+    void run(QList<QStringList> cmds, const QString& message);
+    void next();
+    QStringList kw(const QString& file, const QStringList& groups, const QString& key, const QString& value) const;
+    QList<QStringList> effect(const QString& name, bool on) const;
+
+    bool m_demo;
+    QVariantMap m_settings;
+    QString m_kwrite;
+    struct Item { QStringList cmd; QString msg; };
+    QList<Item> m_queue;
+    bool m_running = false;
+};

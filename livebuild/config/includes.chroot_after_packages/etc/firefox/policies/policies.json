@@ -1,0 +1,20 @@
+{
+  "policies": {
+    "HttpsOnlyMode": "enabled",
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "EnableTrackingProtection": {
+      "Value": true,
+      "Cryptomining": true,
+      "Fingerprinting": true,
+      "EmailTracking": true
+    },
+    "PasswordManagerEnabled": true,
+    "Preferences": {
+      "media.ffmpeg.vaapi.enabled": { "Value": true, "Status": "default" },
+      "gfx.webrender.all": { "Value": true, "Status": "default" },
+      "browser.contentblocking.category": { "Value": "strict", "Status": "default" }
+    }
+  }
+}

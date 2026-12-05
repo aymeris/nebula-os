@@ -1,0 +1,28 @@
+#!/bin/sh
+# Nébula OS — réglages appliqués une seule fois, au premier démarrage du système.
+set -u
+STATE=/var/lib/nebula
+mkdir -p "$STATE"
+
+# ── Pare-feu actif par défaut ─────────────────────────────────────────
+# Tout ce qui entre est bloqué, sauf KDE Connect (téléphone) et LocalSend (partage de fichiers).
+if [ ! -e "$STATE/firewall-done" ] && command -v ufw >/dev/null; then
+	ufw --force reset >/dev/null 2>&1 || true
+	ufw default deny incoming
+	ufw default allow outgoing
+	ufw allow 1714:1764/udp comment 'KDE Connect'
+	ufw allow 1714:1764/tcp comment 'KDE Connect'
+	ufw allow 53317 comment 'LocalSend'
+	ufw logging off
+	ufw --force enable && touch "$STATE/firewall-done"
+fi
+
+# ── Profil d'énergie : performances maximales sur un PC fixe ──────────
+# (sur un portable, on garde le profil équilibré pour la batterie)
+if [ ! -e "$STATE/power-done" ] && command -v powerprofilesctl >/dev/null; then
+	if ! ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+		powerprofilesctl set performance 2>/dev/null || true
+	fi
+	touch "$STATE/power-done"
+fi
+exit 0

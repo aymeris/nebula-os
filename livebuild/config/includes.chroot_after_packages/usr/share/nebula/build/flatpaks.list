@@ -1,0 +1,6 @@
+# Applications Flathub préinstallées dans l'ISO (une par ligne).
+# Chaque application ajoute de la taille à l'ISO ; les autres s'installent depuis Nébula Store.
+org.vinegarhq.Sober
+com.valvesoftware.Steam
+net.davidotek.pupgui2
+com.github.tchx84.Flatseal

@@ -1,0 +1,98 @@
+# Paquets installés pendant la construction SI ils existent dans les dépôts.
+# (Un paquet absent est simplement ignoré, contrairement à package-lists/.)
+
+# ── Pilotes graphiques AMD / Intel / Mesa (Vulkan, VA-API) ──
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-nvidia-graphics
+firmware-intel-misc
+mesa-vulkan-drivers
+mesa-va-drivers
+mesa-vdpau-drivers
+libvulkan1
+vulkan-tools
+mesa-utils
+va-driver-all
+vainfo
+intel-media-va-driver-non-free
+
+# ── Firmwares supplémentaires (Wi-Fi, Bluetooth, réseau) ──
+firmware-mediatek
+firmware-brcm80211
+firmware-libertas
+firmware-bnx2
+firmware-bnx2x
+firmware-cavium
+firmware-qlogic
+firmware-ti-connectivity
+firmware-zd1211
+firmware-carl9170
+firmware-cirrus
+bluez-firmware
+
+# ── Gaming ──
+gamemode
+mangohud
+steam-devices
+game-devices-udev
+joystick
+libnotify-bin
+
+# ── Outils matériel AMD / surveillance ──
+corectrl
+radeontop
+nvtop
+btop
+lm-sensors
+inxi
+smartmontools
+fwupd
+nvidia-detect
+mokutil
+
+# ── Multimédia & codecs ──
+ffmpeg
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly
+gstreamer1.0-libav
+gstreamer1.0-vaapi
+libavcodec-extra
+pipewire-v4l2
+
+# ── Disques & fichiers ──
+ntfs-3g
+exfatprogs
+dosfstools
+btrfs-progs
+7zip
+unrar
+zip
+unzip
+
+# ── Périphériques ──
+cups
+cups-browsed
+ipp-usb
+printer-driver-all
+print-manager
+sane-airscan
+skanlite
+fprintd
+libpam-fprintd
+
+# ── Bureau KDE en plus ──
+kdeconnect
+plasma-browser-integration
+kinfocenter
+ksystemlog
+kwalletmanager
+kde-config-flatpak
+power-profiles-daemon
+earlyoom
+apparmor-profiles
+apparmor-profiles-extra
+timeshift
+network-manager-openvpn
+network-manager-openconnect
+wireguard-tools

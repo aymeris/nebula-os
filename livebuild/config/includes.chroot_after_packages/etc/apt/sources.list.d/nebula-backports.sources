@@ -1,0 +1,5 @@
+# Nébula OS : noyau, Mesa et firmwares récents (indispensables pour les Radeon RDNA 4)
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main contrib non-free non-free-firmware

@@ -1,0 +1,325 @@
+#!/bin/bash
+# Nébula OS — actions d'administration de la boîte à outils.
+# Lancé via « pkexec /usr/libexec/nebula-tools <action> » par Nébula Store.
+# Seules les actions listées dans le « case » final sont autorisées.
+set -uo pipefail
+# Sécurité : environnement maîtrisé (pkexec le nettoie déjà, on le fixe quand même)
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+export DEBIAN_FRONTEND=noninteractive
+APT=(apt-get -y -o Dpkg::Progress-Fancy=0 -o APT::Color=0 -o Dpkg::Options::=--force-confold)
+REFRESHED=0
+
+say()  { printf '\n▸ %s\n' "$*"; }
+warn() { printf '⚠ %s\n' "$*"; }
+die()  { printf '✗ %s\n' "$*"; exit 1; }
+
+apt_refresh() {
+	[ "$REFRESHED" = 1 ] && return
+	say "Actualisation de la liste des paquets"
+	"${APT[@]}" update || die "Impossible de contacter les dépôts (connexion Internet ?)"
+	REFRESHED=1
+}
+
+# Installe les paquets disponibles et signale ceux qui n'existent pas,
+# au lieu d'échouer complètement.
+install_opt() {
+	local ok=() missing=()
+	for p in "$@"; do
+		if apt-cache show "$p" >/dev/null 2>&1; then ok+=("$p"); else missing+=("$p"); fi
+	done
+	[ ${#missing[@]} -gt 0 ] && warn "Indisponible(s), ignoré(s) : ${missing[*]}"
+	[ ${#ok[@]} -gt 0 ] || return 0
+	"${APT[@]}" install "${ok[@]}" || die "L'installation a échoué"
+}
+
+enable_nonfree() {
+	say "Activation des dépôts contrib / non-free"
+	for f in /etc/apt/sources.list.d/*.sources; do
+		[ -f "$f" ] || continue
+		sed -i -E '/^Components:/ { s/ (contrib|non-free-firmware|non-free)//g; s/ *$/ contrib non-free non-free-firmware/ }' "$f"
+	done
+	if [ -f /etc/apt/sources.list ]; then
+		sed -i -E '/^deb(-src)? / { s/ (contrib|non-free-firmware|non-free)//g; s/ main/ main contrib non-free non-free-firmware/ }' /etc/apt/sources.list
+	fi
+	REFRESHED=0
+}
+
+enable_i386() {
+	if ! dpkg --print-foreign-architectures | grep -qx i386; then
+		say "Activation de l'architecture 32 bits (jeux et programmes Windows)"
+		dpkg --add-architecture i386
+		REFRESHED=0
+	fi
+}
+
+kernel_headers() {
+	install_opt "linux-headers-$(uname -r)" linux-headers-amd64
+}
+
+gpu_lines() { lspci -nn 2>/dev/null | grep -Ei 'VGA|3D controller|Display controller'; }
+has_gpu()   { gpu_lines | grep -qi "\[$1:"; }
+
+# Sécurité : on n'ajoute JAMAIS l'utilisateur à des groupes privilégiés (docker, libvirt…),
+# qui équivalent à un accès administrateur sans mot de passe. Les outils demandent le mot de
+# passe via polkit quand c'est nécessaire, ou fonctionnent sans privilèges (Podman).
+
+# ── Pilotes graphiques ─────────────────────────────────────────────
+do_nvidia() {
+	has_gpu 10de || warn "Aucune carte NVIDIA détectée : installation quand même."
+	enable_nonfree
+	apt_refresh
+	install_opt nvidia-detect
+	local pkg=""
+	if command -v nvidia-detect >/dev/null; then
+		nvidia-detect || true
+		pkg=$(nvidia-detect 2>/dev/null | awk '/recommended to install/{getline; gsub(/[ \t]/,""); print; exit}')
+	fi
+	# on n'accepte qu'un nom de paquet NVIDIA bien formé
+	case "$pkg" in nvidia-*) ;; *) pkg=nvidia-driver ;; esac
+	printf '%s' "$pkg" | grep -Eqx 'nvidia-[a-z0-9.-]+' || pkg=nvidia-driver
+	say "Installation du pilote NVIDIA : $pkg"
+	kernel_headers
+	install_opt "$pkg" firmware-misc-nonfree firmware-nvidia-graphics nvidia-settings nvidia-vaapi-driver \
+		nvidia-suspend-common libnvidia-egl-wayland1 nvtop
+	say "Activation du mode noyau (indispensable pour Wayland)"
+	echo "options nvidia-drm modeset=1 fbdev=1" > /etc/modprobe.d/nebula-nvidia.conf
+	update-initramfs -u
+	if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
+		warn "Secure Boot est actif : au redémarrage, choisissez « Enroll MOK » et saisissez le mot de passe demandé."
+	fi
+	say "Redémarrez l'ordinateur pour activer le pilote NVIDIA."
+	say "Après le redémarrage, lancez « Tout mettre à jour » pour que les applications Flatpak utilisent aussi le pilote."
+}
+
+enable_backports() {
+	if [ ! -f /etc/apt/sources.list.d/nebula-backports.sources ]; then
+		say "Ajout du dépôt officiel Debian « backports » (noyau, Mesa et firmwares récents)"
+		cat > /etc/apt/sources.list.d/nebula-backports.sources <<'EOF'
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main contrib non-free non-free-firmware
+EOF
+		REFRESHED=0
+	fi
+	if [ ! -f /etc/apt/preferences.d/90-nebula-backports ]; then
+		cat > /etc/apt/preferences.d/90-nebula-backports <<'EOF'
+Package: /^(linux-(image|headers|kbuild|compiler-gcc)-.*|linux-base|firmware-.*|amd64-microcode|.*mesa.*|libgbm1|libdrm.*|libglapi.*|libllvm.*|libclc.*|.*spirv.*|libwayland.*|libdisplay-info.*|libvulkan.*|libva.*)$/
+Pin: release n=trixie-backports
+Pin-Priority: 990
+EOF
+	fi
+}
+
+do_amd() {
+	enable_nonfree
+	enable_backports
+	apt_refresh
+	if gpu_lines | grep -Eqi 'Navi 4[0-9]|RX 90[0-9]0'; then
+		say "Carte Radeon RDNA 4 détectée (RX 9060 / 9070) : noyau, firmware et Mesa les plus récents"
+	fi
+	say "Noyau Linux et firmware AMD récents (backports)"
+	"${APT[@]}" -t trixie-backports install linux-image-amd64 linux-headers-amd64 firmware-amd-graphics \
+		|| warn "Backports indisponibles, on garde le noyau actuel."
+	say "Pilotes AMD Radeon (Mesa / RADV) et outils"
+	"${APT[@]}" full-upgrade || true
+	install_opt mesa-vulkan-drivers mesa-va-drivers mesa-vdpau-drivers libvulkan1 vulkan-tools mesa-utils \
+		radeontop nvtop corectrl lm-sensors amd64-microcode
+	if dpkg --print-foreign-architectures | grep -qx i386; then
+		install_opt mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386
+	fi
+	if ! grep -qs 'amdgpu.ppfeaturemask' /etc/default/grub /etc/default/grub.d/*.cfg; then
+		say "Déblocage du contrôle fréquence / tension / ventilateurs (CoreCtrl)"
+		echo 'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT amdgpu.ppfeaturemask=0xffffffff"' \
+			> /etc/default/grub.d/91-nebula-amdgpu.cfg
+	fi
+	command -v update-grub >/dev/null && update-grub || true
+	say "Redémarrez pour profiter du nouveau noyau."
+}
+
+do_intel() {
+	enable_nonfree
+	apt_refresh
+	say "Pilotes Intel (accélération vidéo et Vulkan)"
+	install_opt firmware-intel-graphics firmware-misc-nonfree intel-media-va-driver-non-free i965-va-driver-shaders \
+		mesa-vulkan-drivers mesa-va-drivers libvulkan1 vulkan-tools mesa-utils intel-gpu-tools vainfo
+}
+
+do_broadcom() {
+	enable_nonfree
+	apt_refresh
+	kernel_headers
+	say "Pilote Wi-Fi Broadcom (wl)"
+	install_opt broadcom-sta-dkms firmware-brcm80211
+	modprobe -r b44 b43 b43legacy ssb brcmsmac bcma 2>/dev/null || true
+	modprobe wl 2>/dev/null || warn "Le module sera chargé au prochain redémarrage."
+}
+
+do_drivers_auto() {
+	say "Détection du matériel"
+	gpu_lines || true
+	local done=0
+	if has_gpu 10de; then do_nvidia; done=1; fi
+	if has_gpu 1002; then do_amd; done=1; fi
+	if has_gpu 8086; then do_intel; done=1; fi
+	if lspci -nn 2>/dev/null | grep -i 'network controller' | grep -qi '\[14e4:'; then do_broadcom; done=1; fi
+	enable_nonfree
+	apt_refresh
+	say "Firmwares génériques"
+	install_opt firmware-linux firmware-linux-nonfree firmware-misc-nonfree firmware-realtek firmware-iwlwifi \
+		firmware-atheros firmware-mediatek firmware-sof-signed bluez-firmware amd64-microcode intel-microcode
+	[ "$done" = 1 ] || say "Carte graphique virtuelle ou inconnue : les pilotes libres intégrés suffisent."
+}
+
+case "${1:-}" in
+	update-all)
+		apt_refresh
+		say "Mise à jour du système"
+		"${APT[@]}" full-upgrade || die "La mise à jour a échoué"
+		if command -v flatpak >/dev/null; then
+			say "Mise à jour des applications Flatpak (système)"
+			flatpak update -y --noninteractive --system || true
+		fi
+		;;
+	clean)
+		say "Suppression des paquets inutiles"
+		"${APT[@]}" autoremove --purge
+		say "Vidage du cache APT"
+		apt-get clean
+		say "Suppression des runtimes Flatpak inutilisés"
+		flatpak uninstall -y --noninteractive --unused --system || true
+		say "Réduction des journaux système (7 jours)"
+		journalctl --vacuum-time=7d || true
+		;;
+	drivers-auto)   do_drivers_auto ;;
+	nvidia)         do_nvidia ;;
+	amd)            do_amd ;;
+	intel)          do_intel ;;
+	broadcom-wifi)  do_broadcom ;;
+	codecs)
+		enable_nonfree
+		apt_refresh
+		say "Installation des codecs audio / vidéo"
+		install_opt ffmpeg gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
+			gstreamer1.0-libav gstreamer1.0-vaapi libavcodec-extra unrar 7zip
+		;;
+	controllers)
+		enable_nonfree
+		apt_refresh
+		say "Manettes : Xbox, PlayStation, Switch, Steam Controller"
+		install_opt steam-devices game-devices-udev joystick jstest-gtk
+		udevadm control --reload-rules && udevadm trigger || true
+		say "Les manettes Bluetooth s'associent depuis l'icône Bluetooth de la barre des tâches."
+		;;
+	gaming)
+		enable_nonfree
+		enable_i386
+		apt_refresh
+		say "GameMode, MangoHud, Vulkan 32 bits et manettes"
+		install_opt gamemode mangohud steam-devices game-devices-udev libvulkan1 libvulkan1:i386 \
+			mesa-vulkan-drivers mesa-vulkan-drivers:i386 libgl1-mesa-dri:i386 vulkan-tools
+		say "Réglage du noyau pour les jeux récents (vm.max_map_count)"
+		echo "vm.max_map_count = 2147483642" > /etc/sysctl.d/80-nebula-gaming.conf
+		sysctl --system >/dev/null || true
+		;;
+	wine)
+		enable_nonfree
+		enable_i386
+		apt_refresh
+		say "Installation de Wine (programmes Windows)"
+		install_opt wine wine32:i386 wine64 winetricks fonts-wine
+		;;
+	ms-fonts)
+		enable_nonfree
+		apt_refresh
+		say "Installation des polices Microsoft (Arial, Times New Roman…)"
+		echo "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true" | debconf-set-selections
+		install_opt ttf-mscorefonts-installer fonts-crosextra-carlito fonts-crosextra-caladea
+		;;
+	java)
+		apt_refresh
+		say "Installation de Java"
+		install_opt default-jre
+		;;
+	dev)
+		apt_refresh
+		say "Installation des outils de développement"
+		install_opt git build-essential cmake pkg-config python3-pip python3-venv pipx nodejs npm default-jdk \
+			curl wget jq
+		;;
+	docker)
+		apt_refresh
+		# Podman : conteneurs SANS démon root ni groupe « docker » (qui donnerait un accès root).
+		# Compatible avec les commandes docker et docker-compose.
+		say "Installation de Podman (conteneurs sans privilèges, compatibles Docker)"
+		install_opt podman podman-docker podman-compose uidmap slirp4netns passt
+		say "Utilisez « docker » ou « podman » sans sudo : les conteneurs tournent avec vos propres droits."
+		;;
+	virtualization)
+		apt_refresh
+		say "Installation de la virtualisation (KVM / virt-manager)"
+		install_opt qemu-system-x86 libvirt-daemon-system virt-manager ovmf swtpm
+		say "virt-manager demandera votre mot de passe pour gérer les machines (aucun groupe spécial ajouté)."
+		;;
+	firewall)
+		apt_refresh
+		say "Installation et activation du pare-feu"
+		install_opt ufw
+		ufw default deny incoming
+		ufw default allow outgoing
+		ufw allow 1714:1764/udp comment KDEConnect >/dev/null
+		ufw allow 1714:1764/tcp comment KDEConnect >/dev/null
+		ufw allow 53317 comment LocalSend >/dev/null
+		ufw --force enable
+		ufw status verbose
+		;;
+	printers)
+		enable_nonfree
+		apt_refresh
+		say "Installation de la prise en charge des imprimantes"
+		install_opt cups cups-browsed ipp-usb printer-driver-all printer-driver-escpr hplip \
+			system-config-printer print-manager
+		systemctl enable --now cups || true
+		say "La gestion des imprimantes demandera votre mot de passe (aucun groupe spécial ajouté)."
+		;;
+	scanner)
+		apt_refresh
+		say "Installation de la prise en charge des scanners"
+		install_opt sane-utils sane-airscan ipp-usb skanlite libsane-hpaio
+		;;
+	fingerprint)
+		apt_refresh
+		say "Installation du lecteur d'empreintes"
+		install_opt fprintd libpam-fprintd
+		pam-auth-update --enable fprintd || true
+		say "Enregistrez votre doigt dans Configuration du système → Utilisateurs."
+		;;
+	backup)
+		apt_refresh
+		say "Installation de Timeshift (sauvegardes du système)"
+		install_opt timeshift
+		;;
+	zram)
+		say "Activation de la mémoire compressée (zram)"
+		install_opt systemd-zram-generator
+		printf '[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n' > /etc/systemd/zram-generator.conf
+		systemctl daemon-reload
+		systemctl restart systemd-zram-setup@zram0.service 2>/dev/null || true
+		swapon --show
+		;;
+	kernel-backports)
+		enable_backports
+		apt_refresh
+		say "Installation du noyau Linux le plus récent"
+		"${APT[@]}" -t trixie-backports install linux-image-amd64 linux-headers-amd64 firmware-linux-nonfree \
+			|| die "Échec de l'installation du noyau"
+		say "Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage)."
+		;;
+	*)
+		echo "Action inconnue : ${1:-<vide>}" >&2
+		exit 2
+		;;
+esac
+
+say "Terminé ✓"

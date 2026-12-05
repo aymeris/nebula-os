@@ -1,0 +1,329 @@
+# ✦ Nébula OS
+
+Un système Linux entièrement personnalisé : **beau, sombre et cosmique**, avec une
+**boîte à outils / app store maison** pour installer des applications et des pilotes en un clic.
+Optimisé pour une **Radeon RX 9060 XT 16 Go + Ryzen 5 4500**, mais compatible avec tout PC 64 bits.
+
+![Fond d'écran](docs/wallpaper.png)
+
+| | |
+|---|---|
+| **Base** | Debian 13 « trixie » + **noyau, Mesa et firmwares des backports** |
+| **Bureau** | KDE Plasma 6, thème Nébula (couleurs, dock flottant, flou, icônes Papirus) |
+| **Apps** | Nébula Store → ~170 applis sélectionnées + tout Flathub en recherche |
+| **Préinstallé** | Roblox (Sober), Steam, ProtonUp-Qt, Flatseal, Firefox, GameMode, MangoHud, CoreCtrl |
+| **Installateur** | Calamares, aux couleurs de Nébula |
+| **Langue** | Français, clavier AZERTY, fuseau Europe/Paris par défaut |
+
+---
+
+## Optimisé pour ta config : RX 9060 XT + Ryzen 5 4500
+
+La RX 9060 XT utilise l'architecture **RDNA 4** (2025). Debian stable seul est trop ancien pour
+elle (noyau 6.12, firmware d'avril 2025). Nébula OS installe donc d'office les versions des
+**backports officiels Debian** (vérifié au moment de l'écriture : noyau **7.3**, Mesa **26.1**,
+firmware AMD de **septembre 2026**). Il les **garde à jour** grâce à `/etc/apt/preferences.d/90-nebula-backports`.
+
+| Optimisation | Où |
+|---|---|
+| Noyau, Mesa (Vulkan RADV, VA-API) et firmware `amdgpu` récents | hook `0500-nebula-system` |
+| `amd_pstate=active` : pilote de fréquence moderne pour Ryzen Zen 2 | `etc/default/grub.d/90-nebula.cfg` |
+| `amdgpu.ppfeaturemask=0xffffffff` : overclock, undervolt, ventilateurs dans **CoreCtrl** | idem |
+| **GameMode** : Radeon en performances max + priorité CPU pendant les jeux | `etc/gamemode.ini` |
+| Mémoire compressée **zram** (zstd, jusqu'à 8 Go) | `etc/systemd/zram-generator.conf` |
+| Réglages noyau jeux / réactivité / réseau (BBR) | `etc/sysctl.d/80-nebula-gaming.conf` |
+| Microcode AMD, TRIM SSD hebdomadaire, profils d'énergie | hook |
+
+## Optimisations du système (pour tous les PC)
+
+| Domaine | Optimisation | Fichier |
+|---|---|---|
+| Démarrage | Pas d'attente du réseau, pas de ModemManager ni de découverte d'imprimantes au démarrage | hook `0500-nebula-system` |
+| Démarrage | Menu GRUB réduit à 2 s ; ISO compressée en **zstd** (démarrage live plus rapide que xz) | `grub.d/90-nebula.cfg`, `auto/config` |
+| Arrêt | Un service bloqué n'attend plus 90 s mais **15 s** (10 s pour la session) | `systemd/system.conf.d`, `user.conf.d` |
+| Réactivité | Noyau préemptible (`preempt=full`), pas de chien de garde (`nowatchdog`, modules `sp5100_tco`/`iTCO_wdt` bloqués) | `grub.d/90-nebula.cfg`, `modprobe.d/` |
+| Mémoire | zram zstd, `swappiness` adapté, cache des dossiers conservé (`vfs_cache_pressure=50`) | `sysctl.d/80-nebula-gaming.conf` |
+| Mémoire | **earlyoom** : si la RAM est pleine, ferme l'appli la plus gourmande au lieu de geler le PC, en épargnant le bureau | `etc/default/earlyoom` |
+| Disque | Ordonnanceur adapté : aucun pour NVMe, mq-deadline pour SSD, BFQ pour disques durs | `udev/rules.d/60-nebula-ioschedulers.rules` |
+| Disque | Journaux système limités à 256 Mo et compressés | `systemd/journald.conf.d` |
+| KDE | Recherche de fichiers : noms seulement, sans lire le contenu (Baloo léger) ; caches, Steam et Flatpak exclus | `etc/xdg/baloofilerc` |
+| KDE | Discover et PackageKit retirés (ils tournent en tâche de fond), après une simulation qui vérifie que Plasma n'est pas touché | hook |
+| Store | Icônes et fiches Flathub téléchargées pendant le build : Nébula Store s'affiche **sans réseau** | hook |
+| Jeux | Cache de shaders Mesa de 12 Go (au lieu de 1 Go) : moins de saccades après la première partie | `environment.d/90-nebula.conf` |
+| Processeur | Profil « performances » choisi automatiquement sur un PC fixe (équilibré sur portable) | `usr/lib/nebula/firstboot` |
+| Réseau | TCP Fast Open : connexions plus rapides | `sysctl.d/80-nebula-gaming.conf` |
+| APT | Pas de traductions téléchargées, téléchargements en parallèle : mises à jour plus rapides | `apt.conf.d/90-nebula` |
+
+Aucune optimisation ne désactive de protection de sécurité : les correctifs contre les failles
+du processeur (`mitigations`) restent actifs. Seule exception assumée : `kernel.split_lock_mitigate=0`,
+qui retire une pénalité de performance dans certains jeux sur processeur Intel (sans effet sur ton Ryzen).
+
+## Sécurité
+
+### Failles corrigées dans Nébula Store (audit)
+
+| Gravité | Faille | Correction |
+|---|---|---|
+| **Critique** | Injection de commandes : l'installation passait l'identifiant d'appli (qui peut venir d'Internet) à un shell `sh -c` | Plus aucun shell : arguments passés directement à `flatpak`, identifiant validé (`org.exemple.Appli`) |
+| Élevée | Écriture hors du cache : l'identifiant servait de nom de fichier (`../`) | Même validation stricte avant tout usage |
+| Élevée | Mot de passe administrateur mémorisé 5 min ; ajout aux groupes `docker` / `libvirt` / `lpadmin` (équivalents root) | Mot de passe demandé à chaque action ; aucun groupe privilégié ; Docker remplacé par **Podman** sans privilèges |
+| Moyenne | HTML venu d'Internet interprété (noms, descriptions ; `<img>` passait le filtre) | Texte brut partout ; description filtrée par liste blanche, sans attributs |
+| Moyenne | Thème importé piégé → code injecté dans le script envoyé à Plasma | Chaque réglage validé par liste blanche (valeurs, bornes, couleur, fichier image réel) |
+| Faible | Réseau : `http` accepté, taille illimitée, images sans limite mémoire | HTTPS vers Flathub uniquement, 8 Mo max, délai de 20 s, décodage d'image limité à 64 Mo |
+| Faible | Paquet NVIDIA lu depuis la sortie d'un programme sans contrôle | Nom vérifié (`nvidia-…`) |
+
+Ces corrections sont **vérifiées automatiquement** : `nebula-store --selftest rapport.txt` attaque le
+store avec 30 vérifications sur des entrées piégées (injections, chemins, HTML, thèmes malveillants) et doit répondre « 0 échec ».
+Le workflow GitHub lance ce test à chaque build.
+
+Le binaire est aussi compilé avec les protections modernes : pile protégée, sauts contrôlés (CET),
+`_FORTIFY_SOURCE=3`, exécutable à adresse aléatoire (PIE), liaison en lecture seule (RELRO).
+
+### Durcissement du système
+
+| Protection | Détail | Fichier |
+|---|---|---|
+| **Pare-feu actif** dès le premier démarrage | Tout l'entrant bloqué, sauf KDE Connect et LocalSend | `usr/lib/nebula/firstboot` |
+| **Correctifs de sécurité automatiques** | Dépôt « security » de Debian, chaque jour, sans redémarrage forcé | `apt.conf.d/20auto-upgrades` |
+| **Applis Flatpak à jour** | Mise à jour quotidienne en arrière-plan, priorité minimale | `systemd/user/nebula-flatpak-update.*` |
+| **AppArmor** | Confinement des programmes, profils supplémentaires inclus | liste des paquets |
+| **Noyau durci** | Adresses du noyau cachées, eBPF et `ptrace` restreints, protections `/tmp`, ASLR maximal, anti-usurpation réseau | `sysctl.d/70-nebula-security.conf` |
+| **Modules inutiles bloqués** | Protocoles réseau rares et systèmes de fichiers obsolètes (souvent touchés par des failles) | `modprobe.d/nebula-hardening.conf` |
+| **sudo** | Mot de passe redemandé après 5 min, terminal isolé ; règle validée par `visudo` avant installation | `usr/share/nebula/sudoers-nebula` |
+| **Firefox** | HTTPS uniquement, protection anti-pistage stricte, pas de télémétrie | `etc/firefox/policies/policies.json` |
+| **Build** | Actions GitHub figées sur leur empreinte exacte, droits en lecture seule | `.github/workflows/build-iso.yml` |
+
+**À faire à l'installation :** coche **« Chiffrer le système »** dans l'installateur (protège tes
+données si le PC est volé), choisis un mot de passe solide, et laisse le **Secure Boot** activé.
+
+**Conseils BIOS (à faire toi-même) :**
+- Active le profil **XMP / EXPO** de ta RAM. Le Ryzen 5 4500 gagne beaucoup avec une RAM à 3200–3600 MHz en double canal.
+- Active **Above 4G Decoding** et **Resizable BAR**, si ta carte mère le propose.
+- Le Ryzen 5 4500 est limité au PCIe 3.0. La RX 9060 XT utilise 16 lignes, donc l'impact reste faible.
+
+**Dans Steam** (clic droit sur un jeu → Propriétés → Options de lancement) :
+```
+gamemoderun mangohud %command%
+```
+
+![Pilotes & matériel](docs/drivers.png)
+
+---
+
+## Personnaliser Nébula — tout se modifie
+
+Le centre de personnalisation s'ouvre depuis **Nébula Store → Personnaliser**, depuis l'icône du dock,
+ou avec `nebula-store --customize`. Chaque réglage s'applique **immédiatement** à tout le bureau
+(via `kwriteconfig6`, `plasma-apply-*` et D-Bus, sans mot de passe). Un **aperçu du bureau
+dessiné en direct** montre le résultat avant même de regarder l'écran.
+
+![Personnaliser](docs/customize.png)
+
+| Section | Ce qu'on peut changer |
+|---|---|
+| **Thèmes complets** | Nébula, Aurore, Sakura, Émeraude, Solaire, Abysse, Graphite, Clair : couleur, fond et icônes en un clic |
+| **Couleurs** | 13 couleurs d'accent + sélecteur libre, mode sombre ou clair. Le store se recolore aussi en direct |
+| **Fond d'écran** | 9 fonds Nébula, ou n'importe quelle image (appliqué aussi à l'écran de verrouillage) |
+| **Barre / HUD** | 6 dispositions : dock flottant, barre + dock (macOS), classique (Windows), latérale (Unity), épuré (GNOME), minimal. Réglages : position, taille, flottante, pleine largeur, masquage auto |
+| **Fenêtres** | Boutons à gauche ou à droite, bordures, transparence des menus |
+| **Animations** | Vitesse (instantané → cinématique). Ouverture : zoom, glissement 3D, fondu. Réduction : lampe magique, écrasement. Changement de bureau : glissement, fondu. Fenêtres gélatineuses, explosion à la fermeture, transparence en mouvement, secouer pour trouver le curseur |
+| **Flou & transparence** | Intensité du flou, grain du verre, opacité du terminal |
+| **Icônes, texte, curseur** | Papirus / Breeze (clair ou sombre), police, taille du texte, curseur et sa taille |
+| **Encore plus loin** | Accès direct aux réglages KDE, export / import de ton thème en fichier, réinitialisation |
+
+| Thème Sakura + disposition macOS | Disposition de la barre |
+|---|---|
+| ![Sakura](docs/theme-sakura.png) | ![Disposition](docs/customize-layout.png) |
+
+![Fonds d'écran](docs/wallpapers.png)
+
+### Animations du bureau (par défaut)
+Zoom à l'ouverture des fenêtres, lampe magique à la réduction, glissement entre bureaux virtuels,
+menus qui glissent, verre dépoli partout, fenêtres translucides quand on les déplace, vue
+d'ensemble (coin haut-gauche ou geste à 4 doigts). L'écran de connexion a un fond qui dérive
+lentement, une carte qui monte en fondu et un fondu vers le bureau.
+
+---
+
+## Nébula Store — la boîte à outils
+
+![Nébula Store](docs/discover.png)
+
+**Interface :**
+- fond en **verre dépoli** (ton fond d'écran flouté, teinté par la couleur d'accent) ;
+- **changement de page en glissé avec flou de mouvement** : glisse à deux doigts sur le pavé tactile,
+  utilise les boutons avant/arrière de la souris, ou les raccourcis Ctrl+Tab et Alt+← ;
+- pastille de menu qui suit la page active, halos lumineux autour des cartes survolées ;
+- cartes qui apparaissent en cascade, défilement fluide, bannière animée ;
+- tiroir de progression qui glisse depuis le bas, notifications animées.
+
+![Transition glissée avec flou](docs/transition.png)
+
+- **Roblox à la une** : Roblox (Sober) et Roblox Studio (Vinegar), plus un pack Roblox & Minecraft.
+- **12 catégories, ~170 applications** dont tous les identifiants Flathub ont été vérifiés :
+  Jeux, Émulation, Internet, Communication, Multimédia, Création, Bureautique,
+  Développement, IA locale, Éducation, Sécurité, Utilitaires.
+- **Recherche dans tout Flathub**, avec fiches, captures d'écran et descriptions en direct.
+- **10 packs en un clic** : Roblox & Minecraft, Gaming, Émulation, Streamer, Créateur, Développeur,
+  Étudiant, Bureau, Vie privée, IA locale.
+- **Pilotes & matériel** : détecte la carte graphique, le processeur, le noyau et la version de Mesa,
+  vérifie qu'ils conviennent et propose la bonne action :
+  - **AMD** : pilotes et firmware récents, Vulkan, accélération vidéo, CoreCtrl ;
+  - **NVIDIA** : pilote propriétaire recommandé par `nvidia-detect`, mode Wayland, Secure Boot ;
+  - **Intel** : accélération vidéo et Vulkan ;
+  - **Wi-Fi Broadcom** ;
+  - **Périphériques** : manettes (Xbox, PlayStation, Switch), imprimantes, scanners,
+    lecteur d'empreintes, codecs.
+- **Boîte à outils** : tout mettre à jour, nettoyer, firmwares (fwupd), noyau récent,
+  modes performance et économie, zram, pare-feu, Timeshift, thème clair/sombre, Wine,
+  optimisations gaming, polices Microsoft, Java, Docker, machines virtuelles, outils de dev.
+
+Les applications s'installent **sans mot de passe** (Flatpak en mode utilisateur). Les actions
+système passent par `pkexec` et un seul script, `/usr/libexec/nebula-tools`, qui n'accepte
+qu'une liste fixe d'actions. Ce script ignore proprement un paquet absent au lieu d'échouer.
+
+| Explorer | Boîte à outils |
+|---|---|
+| ![Explorer](docs/explore.png) | ![Outils](docs/tools.png) |
+
+### Code natif C++ / Qt 6
+
+Nébula Store est écrit en **C++17 avec Qt 6**, comme KDE Plasma lui-même. Il réutilise donc
+les bibliothèques déjà présentes sur le système, et le binaire ne pèse que **0,7 Mo**.
+
+| Mesuré sous Windows (mêmes écrans) | Démarrage | Mémoire privée | Processeur au repos |
+|---|---|---|---|
+| Ancienne version Python (PyQt6) | 3,1 s | 112 Mo | ~9 % d'un cœur |
+| **Version C++ optimisée** | **≈ 0,5 s** jusqu'au 1er affichage | **36 Mo** | **0 %** |
+
+Ce qui rend le store léger :
+- **code natif** compilé avec LTO, suppression du code mort, liaison allégée ;
+- **pages construites à leur première ouverture**, et cartes ajoutées par lots de 24 pour ne jamais bloquer ;
+- **icônes chargées seulement quand elles apparaissent à l'écran** ;
+- **fond en verre calculé une seule fois** puis mis en cache, avec le fond d'écran décodé directement en petite taille ;
+- **animations qui dorment** : la bannière n'anime que quelques secondes ou au survol, et jamais en arrière-plan.
+
+Pour chronométrer le démarrage : `NEBULA_PROFILE=temps.txt nebula-store`.
+
+```
+store/
+├── CMakeLists.txt        projet CMake (Qt6 Widgets, Svg, Network)
+├── resources.qrc         logo, icône du store, fond de secours (intégrés au binaire)
+└── src/
+    ├── main.cpp          options de ligne de commande, fondu d'ouverture
+    ├── data.cpp/.h       catalogue : ~170 applis, 12 catégories, packs, outils, réglages
+    ├── theme.cpp/.h      feuille de style « verre dépoli », recolorée par l'accent
+    ├── fx.cpp/.h         glissé flou, verre, pastille de menu, halos, cascade, notifications
+    ├── backend.cpp/.h    file Flatpak, API Flathub, cache d'icônes, détection du matériel
+    ├── desktop.cpp/.h    personnalisation KDE (kwriteconfig6, plasma-apply-*, D-Bus)
+    ├── widgets.cpp/.h    cartes, bannière animée, grille fluide, défilement fluide
+    ├── pages.cpp/.h      Découvrir, Explorer, Installées, Mises à jour, Outils, Pilotes…
+    ├── customize.cpp/.h  centre de personnalisation et aperçu du bureau
+    └── mainwindow.cpp/.h navigation animée, gestes, tiroir des opérations
+```
+
+**Compiler sous Linux (Debian 13) :**
+```bash
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-svg-dev
+cmake -S store -B store/build -G Ninja && cmake --build store/build
+./store/build/nebula-store --customize
+```
+`build.sh` le compile automatiquement et l'intègre à l'ISO.
+
+**Compiler sous Windows (pour tester, mode démo) :** avec Visual Studio 2022 et Qt 6.8
+(`msvc2022_64`), ouvre « x64 Native Tools Command Prompt » puis :
+```bat
+cmake -S store -B build -G Ninja -DCMAKE_PREFIX_PATH=C:\Qt\6.8.3\msvc2022_64
+cmake --build build
+```
+
+Options : `--customize`, `--tools`, `--drivers`, `--search roblox`, `--details org.vinegarhq.Sober`,
+et `--tour DOSSIER` qui parcourt toutes les pages et enregistre des captures (tests).
+En mode démo, les réglages sont affichés dans la console au lieu d'être appliqués, et la page
+Pilotes montre une configuration RX 9060 XT + Ryzen 5 4500 d'exemple.
+
+Pour ajouter une application au catalogue, ajoute une ligne dans `store/src/data.cpp`.
+
+---
+
+## Ce qui est personnalisé (look)
+
+| Élément | Fichier(s) |
+|---|---|
+| Menu de démarrage de la clé USB | `livebuild/config/includes.binary/boot/nebula/` + hook `9000-nebula-bootsplash` |
+| Animation de démarrage (Plymouth) | `usr/share/plymouth/themes/nebula/` |
+| Menu GRUB du système installé | `boot/grub/themes/nebula/` |
+| Écran de connexion (SDDM) | `usr/share/sddm/themes/nebula/Main.qml` |
+| Écran de chargement + dock flottant | `usr/share/plasma/look-and-feel/org.nebula.desktop/` |
+| Couleurs, effets, flou, éclairage nocturne | `usr/share/color-schemes/Nebula.colors`, `etc/xdg/kwinrc` |
+| Terminal (Konsole translucide, invite colorée, fastfetch) | `etc/skel/…`, `usr/share/nebula/bashrc` |
+| Installateur | `etc/calamares/branding/nebula/` |
+
+Tous les chemins `usr/…`, `etc/…`, `boot/…` se trouvent dans `livebuild/config/includes.chroot_after_packages/`.
+
+![Connexion](docs/sddm.png)
+
+### Personnaliser le contenu de l'ISO
+
+- `livebuild/config/package-lists/nebula.list.chroot` : paquets **obligatoires**
+  (tous vérifiés dans Debian 13).
+- `…/usr/share/nebula/build/optional-packages.list` : paquets installés **s'ils existent**
+  (pilotes, firmwares, outils).
+- `…/usr/share/nebula/build/flatpaks.list` : applis Flathub **préinstallées**
+  (Roblox, Steam…). Ajoute Discord, Heroic, etc. si tu veux, mais chaque appli grossit l'ISO.
+
+---
+
+## Construire l'ISO
+
+La construction demande Linux. Trois possibilités :
+
+### 1. GitHub Actions (le plus simple depuis Windows)
+1. Crée un dépôt GitHub et pousse-y le contenu de ce dossier.
+2. Onglet **Actions** → « Construire l'ISO Nébula OS » → **Run workflow**.
+3. Après 30 à 90 minutes, télécharge l'ISO dans les *Artifacts* du run.
+
+### 2. WSL2 sous Windows
+```powershell
+wsl --install -d Debian
+```
+Puis dans Debian (copie le projet dans ton dossier Linux, pas dans `/mnt/c`) :
+```bash
+sudo apt update && sudo apt install -y live-build
+cp -r /mnt/c/chemin/vers/nebula-os ~/ && cd ~/nebula-os
+sudo ./build.sh
+```
+
+### 3. Une machine Linux avec Docker
+```bash
+sudo ./build.sh --docker
+```
+
+L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 5 à 6 Go avec Steam et Roblox préinstallés).
+
+## Installer
+
+- **Clé USB (8 Go minimum)** : flashe l'ISO avec [Rufus](https://rufus.ie) en mode « image DD », ou avec balenaEtcher.
+- Démarre dessus (touche F8, F11 ou F12 selon ta carte mère). Profite de la session live,
+  puis double-clique sur **Installer Nébula OS**. L'utilisateur live est `nebula`, sans mot de passe.
+- Après l'installation : ouvre **Nébula Store → Pilotes & matériel → Tout configurer automatiquement**.
+
+## Régénérer les images
+
+```powershell
+pip install PyQt6
+python tools/generate-assets.py
+```
+
+Ce petit script Python n'est qu'un **outil de création d'images**, utilisé une seule fois pendant
+le développement. Il n'est pas inclus dans le système : Nébula OS ne contient aucun code Python à lui.
+
+## Limites connues
+
+- L'ISO n'a pas encore été construite ni démarrée pour de vrai : ce PC n'a ni Linux, ni WSL,
+  ni Docker. Le premier build peut révéler des ajustements à faire.
+- Sans Internet pendant l'installation, le chargeur de démarrage s'installe seulement sur les PC
+  **UEFI**. C'est le cas de ta carte mère AM4.
+- La préinstallation de Steam et Roblox se fait pendant le build. Si Flathub ne répond pas à ce
+  moment-là, le build continue sans eux, et ils restent installables en un clic depuis le store.
+- Le Secure Boot fonctionne avec le noyau signé. Le pilote NVIDIA demandera d'enrôler une clé (MOK).

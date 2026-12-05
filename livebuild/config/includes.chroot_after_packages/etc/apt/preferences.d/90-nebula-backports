@@ -1,0 +1,5 @@
+# Le noyau, les pilotes graphiques Mesa et les firmwares suivent les backports
+# (versions récentes) ; tout le reste du système reste sur Debian stable.
+Package: /^(linux-(image|headers|kbuild|compiler-gcc)-.*|linux-base|firmware-.*|amd64-microcode|.*mesa.*|libgbm1|libdrm.*|libglapi.*|libllvm.*|libclc.*|.*spirv.*|libwayland.*|libdisplay-info.*|libvulkan.*|libva.*)$/
+Pin: release n=trixie-backports
+Pin-Priority: 990

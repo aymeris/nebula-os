@@ -1,0 +1,138 @@
+// Moteur de Nébula Store : file d'opérations Flatpak / outils système, API Flathub, matériel.
+// Sans la commande `flatpak` (développement sous Windows/macOS), le backend passe en « mode démo ».
+#pragma once
+#include <QHash>
+#include <QJsonObject>
+#include <QMap>
+#include <QObject>
+#include <QPixmap>
+#include <QPointer>
+#include <QStringList>
+#include <functional>
+
+class QNetworkAccessManager;
+class QNetworkReply;
+class QProcess;
+struct Tool;
+struct Pack;
+
+bool isLiveSession();
+// Identifiant Flatpak valide (forme « org.exemple.Appli ») : protège des injections.
+bool isValidAppId(const QString& id);
+
+// ── Matériel ─────────────────────────────────────────────────────────
+struct Device {
+    QString kind, vendor, name, full, driver, deviceId;
+    bool rdna4 = false;
+};
+struct CpuInfo {
+    QString model, driver, profile;
+    int threads = 0;
+};
+struct Hardware {
+    QList<Device> devices;
+    CpuInfo cpu;
+    QString kernel, mesa;
+};
+QPair<int, int> versionTuple(const QString& text);
+
+// ── Opérations ───────────────────────────────────────────────────────
+class Operation : public QObject {
+    Q_OBJECT
+public:
+    Operation(const QString& kind, const QString& title, const QStringList& argv, const QString& appId = {},
+              const QString& icon = {}, QObject* parent = nullptr);
+    void addOutput(const QString& text);
+
+    QString kind;   // install | remove | update | tool
+    QString title;
+    QStringList argv;
+    QString appId, icon;
+    QString state = QStringLiteral("queued");  // queued | running | done | failed
+    int percent = -1;
+    QStringList log;
+
+signals:
+    void progress(int pct);
+    void output(const QString& line);
+    void finished(bool ok);
+};
+
+class Backend : public QObject {
+    Q_OBJECT
+public:
+    explicit Backend(QObject* parent = nullptr);
+
+    bool demo() const { return m_demo; }
+    QString state(const QString& appId) const;
+    int progressOf(const QString& appId) const;
+    bool busy() const { return m_current || !m_queue.isEmpty(); }
+    const QMap<QString, QString>& installed() const { return m_installed; }
+    const QStringList& updates() const { return m_updates; }
+    int queued() const { return m_queue.size(); }
+    Operation* current() const { return m_current; }
+
+    void refresh();
+    void refreshInstalled();
+    void refreshUpdates();
+    void detectHardware(QObject* ctx, std::function<void(const Hardware&)> cb);
+
+    void install(const QString& appId, const QString& name);
+    void remove(const QString& appId, const QString& name);
+    void launch(const QString& appId);
+    void updateApps();
+    void runTool(const Tool& tool);
+    void installPack(const Pack& pack, const QHash<QString, QString>& names);
+
+signals:
+    void appStateChanged(const QString& appId);
+    void appProgress(const QString& appId, int pct);
+    void installedChanged();
+    void updatesChanged();
+    void operationStarted(Operation* op);
+    void operationFinished(Operation* op, bool ok);
+    void queueChanged();
+
+private:
+    void capture(const QStringList& argv, std::function<void(const QString&)> done);
+    void enqueue(Operation* op);
+    void next();
+    void runProcess(Operation* op);
+    void runDemo(Operation* op);
+    void finish(Operation* op, bool ok);
+
+    QString m_flatpak;
+    bool m_demo = false;
+    bool m_remoteReady = false;
+    QMap<QString, QString> m_installed;  // app_id -> nom
+    QStringList m_updates;
+    QList<Operation*> m_queue;
+    Operation* m_current = nullptr;
+};
+
+// ── API Flathub + cache d'icônes ─────────────────────────────────────
+struct SearchHit {
+    QString id, name, summary, icon;
+};
+
+class Flathub : public QObject {
+    Q_OBJECT
+public:
+    explicit Flathub(QObject* parent = nullptr);
+    void icon(const QString& appId, QObject* ctx, std::function<void(const QPixmap&)> cb, const QString& url = {});
+    void details(const QString& appId, QObject* ctx, std::function<void(const QJsonObject&)> cb);
+    void search(const QString& query, QObject* ctx, std::function<void(const QList<SearchHit>&)> cb);
+    void image(const QString& url, QObject* ctx, std::function<void(const QPixmap&)> cb);
+
+private:
+    void get(const QString& url, std::function<void(const QByteArray&, bool)> done);
+    QPixmap localIcon(const QString& appId) const;
+    void downloadIcon(const QString& appId, const QString& url);
+    void deliverIcon(const QString& appId, const QPixmap& pm);
+
+    QNetworkAccessManager* m_nam;
+    QString m_cacheDir;
+    QHash<QString, QPixmap> m_icons;
+    QHash<QString, QList<QPair<QPointer<QObject>, std::function<void(const QPixmap&)>>>> m_waiters;
+    QHash<QString, QJsonObject> m_details;
+};

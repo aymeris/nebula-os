@@ -1,0 +1,24 @@
+#!/bin/sh
+# Remplace les images du menu de démarrage de l'ISO (GRUB et ISOLINUX)
+# par celles de Nébula OS. Exécuté juste avant la création de l'ISO.
+set -e
+
+if [ -d binary/boot/nebula ]; then B=binary; else B=.; fi
+SRC="$B/boot/nebula"
+[ -d "$SRC" ] || { echo "[nebula] pas d'images de démarrage"; exit 0; }
+
+find "$B" -path "$SRC" -prune -o -type f -name 'splash*.png' -print | while read -r f; do
+	case "$f" in
+		*isolinux*splash800x600.png|*syslinux*splash800x600.png) cp "$SRC/splash-800.png" "$f" ;;
+		*isolinux*|*syslinux*) cp "$SRC/splash-640.png" "$f" ;;
+		*) cp "$SRC/splash-1920.png" "$f" ;;
+	esac
+	echo "[nebula] image de démarrage remplacée : $f"
+done
+
+# Titres des entrées de menu
+find "$B/boot" "$B/isolinux" -name '*.cfg' 2>/dev/null | while read -r f; do
+	sed -i -e 's/Live system/Nébula OS/g' -e 's/Debian GNU\/Linux Live/Nébula OS/g' "$f" || true
+done
+
+rm -rf "$SRC"

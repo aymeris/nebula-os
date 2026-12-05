@@ -1,0 +1,523 @@
+#include "backend.h"
+
+#include <memory>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSet>
+#include <QStandardPaths>
+#include <QSysInfo>
+#include <QThread>
+#include <QTimer>
+
+#include "data.h"
+
+static const QString FLATHUB_REPO = QStringLiteral("https://dl.flathub.org/repo/flathub.flatpakrepo");
+static const QString FLATHUB_API = QStringLiteral("https://flathub.org/api/v2");
+static const QString TOOLS_HELPER = QStringLiteral("/usr/libexec/nebula-tools");
+
+bool isLiveSession() { return QFileInfo(QStringLiteral("/run/live/medium")).isDir(); }
+
+// ─────────────────────────────────────────────────────────────── matériel
+static Hardware demoHardware() {
+    Hardware hw;
+    hw.devices.append({"gpu", "amd", "Radeon RX 9060 XT",
+                       "Advanced Micro Devices, Inc. [AMD/ATI] Navi 44 [Radeon RX 9060 XT]", "amdgpu", "7590", true});
+    hw.devices.append({"net", "realtek", "RTL8111/8168/8211/8411 Gigabit Ethernet",
+                       "Realtek Semiconductor Co., Ltd. RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller",
+                       "r8169", "8168", false});
+    hw.cpu = {"AMD Ryzen 5 4500 6-Core Processor", "amd-pstate-epp", "balanced", 12};
+    hw.kernel = QStringLiteral("7.3.4+bpo-amd64");
+    hw.mesa = QStringLiteral("26.1.6-1~bpo13+1");
+    return hw;
+}
+
+static QList<Device> parseLspci(const QString& text) {
+    static const QHash<QString, QString> vendors = {
+        {"10de", "nvidia"}, {"1002", "amd"}, {"8086", "intel"}, {"14e4", "broadcom"}, {"10ec", "realtek"},
+        {"168c", "atheros"}, {"17cb", "qualcomm"}, {"14c3", "mediatek"}};
+    static const QSet<QString> rdna4 = {"7550", "7551", "7590", "7591"};
+    static const QRegularExpression re(
+        QStringLiteral(R"(^(\S+)\s+(.+?)\s+\[([0-9a-f]{4})\]:\s+(.+?)\s+\[([0-9a-f]{4}):([0-9a-f]{4})\])"),
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression brackets(QStringLiteral(R"(\[([^\]]+)\])"));
+    QList<Device> devices;
+    int cur = -1;
+    for (const QString& line : text.split('\n')) {
+        const auto m = re.match(line);
+        if (m.hasMatch()) {
+            const QString cls = m.captured(3);
+            QString kind;
+            if (cls == "0300" || cls == "0302" || cls == "0380") kind = "gpu";
+            else if (cls == "0280") kind = "wifi";
+            else if (cls == "0200") kind = "net";
+            cur = -1;
+            if (!kind.isEmpty()) {
+                const QString full = m.captured(4);
+                QString name = full;
+                QStringList parts;
+                for (auto it = brackets.globalMatch(full); it.hasNext();) parts << it.next().captured(1);
+                if (!parts.isEmpty() && !parts.last().startsWith("AMD/ATI")) name = parts.last();
+                const QString dev = m.captured(6).toLower();
+                devices.append({kind, vendors.value(m.captured(5).toLower(), "other"), name, full, QString(), dev,
+                                full.contains("Navi 4") || rdna4.contains(dev)});
+                cur = devices.size() - 1;
+            }
+        } else if (cur >= 0 && line.contains("Kernel driver in use:")) {
+            devices[cur].driver = line.section(':', 1).trimmed();
+        }
+    }
+    return devices;
+}
+
+static QString readFile(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).trimmed() : QString();
+}
+
+static CpuInfo readCpu() {
+    CpuInfo info;
+    info.threads = QThread::idealThreadCount();
+    for (const QString& line : readFile("/proc/cpuinfo").split('\n'))
+        if (line.startsWith("model name")) { info.model = line.section(':', 1).trimmed(); break; }
+    info.driver = readFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
+    info.profile = readFile("/sys/firmware/acpi/platform_profile");
+    return info;
+}
+
+QPair<int, int> versionTuple(const QString& text) {
+    static const QRegularExpression num(QStringLiteral("\\d+"));
+    QList<int> n;
+    for (auto it = num.globalMatch(text); it.hasNext() && n.size() < 2;) n << it.next().captured().toInt();
+    return n.size() >= 2 ? qMakePair(n[0], n[1]) : qMakePair(0, 0);
+}
+
+// ─────────────────────────────────────────────────────────────── opérations
+Operation::Operation(const QString& k, const QString& t, const QStringList& a, const QString& id, const QString& ic,
+                     QObject* parent)
+    : QObject(parent), kind(k), title(t), argv(a), appId(id), icon(ic) {}
+
+void Operation::addOutput(const QString& text) {
+    static const QRegularExpression split(QStringLiteral("[\\r\\n]+"));
+    static const QRegularExpression pct(QStringLiteral("(\\d{1,3})\\s?%"));
+    for (QString line : text.split(split, Qt::SkipEmptyParts)) {
+        while (line.endsWith(' ')) line.chop(1);
+        if (line.isEmpty()) continue;
+        log << line;
+        emit output(line);
+        int last = -1;
+        for (auto it = pct.globalMatch(line); it.hasNext();) last = it.next().captured(1).toInt();
+        if (last >= 0) {
+            last = qBound(0, last, 100);
+            if (last != percent) {
+                percent = last;
+                emit progress(last);
+            }
+        }
+    }
+}
+
+Backend::Backend(QObject* parent) : QObject(parent) {
+    m_flatpak = QStandardPaths::findExecutable("flatpak");
+    m_demo = m_flatpak.isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1";
+    if (m_demo) {
+        m_installed = {{"org.mozilla.firefox", "Firefox"}, {"org.videolan.VLC", "VLC"},
+                       {"com.discordapp.Discord", "Discord"}, {"org.libreoffice.LibreOffice", "LibreOffice"}};
+        m_updates = {"com.discordapp.Discord", "org.mozilla.firefox"};
+    }
+}
+
+QString Backend::state(const QString& appId) const {
+    if (m_current && m_current->appId == appId) return m_current->kind == "remove" ? "removing" : "installing";
+    for (auto* op : m_queue)
+        if (op->appId == appId) return "queued";
+    return m_installed.contains(appId) ? "installed" : "available";
+}
+
+int Backend::progressOf(const QString& appId) const {
+    return (m_current && m_current->appId == appId) ? m_current->percent : -1;
+}
+
+void Backend::refresh() {
+    refreshInstalled();
+    refreshUpdates();
+}
+
+void Backend::capture(const QStringList& argv, std::function<void(const QString&)> done) {
+    auto* proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [proc, done](int, QProcess::ExitStatus) {
+        done(QString::fromUtf8(proc->readAllStandardOutput()));
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [proc, done](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            done(QString());
+            proc->deleteLater();
+        }
+    });
+    proc->start(argv.first(), argv.mid(1));
+}
+
+void Backend::detectHardware(QObject* ctx, std::function<void(const Hardware&)> cb) {
+    QPointer<QObject> guard(ctx);
+    if (m_demo) {
+        QTimer::singleShot(0, ctx, [cb] { cb(demoHardware()); });
+        return;
+    }
+    capture({"sh", "-c", "lspci -nnk; echo =====; dpkg-query -W -f='${Version}' mesa-vulkan-drivers 2>/dev/null"},
+            [guard, cb](const QString& out) {
+                if (!guard) return;
+                Hardware hw;
+                hw.devices = parseLspci(out.section("=====", 0, 0));
+                hw.mesa = out.section("=====", 1).trimmed();
+                hw.cpu = readCpu();
+                hw.kernel = QSysInfo::kernelVersion();
+                cb(hw);
+            });
+}
+
+void Backend::refreshInstalled() {
+    if (m_demo) {
+        emit installedChanged();
+        return;
+    }
+    capture({m_flatpak, "list", "--app", "--columns=application,name"}, [this](const QString& out) {
+        QMap<QString, QString> inst;
+        for (const QString& line : out.split('\n')) {
+            const QStringList parts = line.split('\t');
+            const QString id = parts.value(0).trimmed();
+            if (!id.isEmpty()) inst.insert(id, parts.size() > 1 ? parts[1].trimmed() : id);
+        }
+        QSet<QString> changed;
+        for (auto it = inst.cbegin(); it != inst.cend(); ++it)
+            if (!m_installed.contains(it.key())) changed << it.key();
+        for (auto it = m_installed.cbegin(); it != m_installed.cend(); ++it)
+            if (!inst.contains(it.key())) changed << it.key();
+        m_installed = inst;
+        for (const QString& id : changed) emit appStateChanged(id);
+        emit installedChanged();
+    });
+}
+
+void Backend::refreshUpdates() {
+    if (m_demo) {
+        emit updatesChanged();
+        return;
+    }
+    capture({m_flatpak, "remote-ls", "--updates", "--app", "--columns=application"}, [this](const QString& out) {
+        QSet<QString> ids;
+        for (const QString& l : out.split('\n'))
+            if (!l.trimmed().isEmpty()) ids << l.trimmed();
+        m_updates = QStringList(ids.begin(), ids.end());
+        m_updates.sort();
+        emit updatesChanged();
+    });
+}
+
+// ─────────────────────────────────────────────────────────────── actions
+// Sécurité : un identifiant d'application vient parfois d'Internet (recherche Flathub).
+// On n'accepte que la forme officielle « org.exemple.Appli » : pas d'espace, pas de « / »,
+// pas de « .. », pas de tiret initial (qui serait lu comme une option de commande).
+bool isValidAppId(const QString& id) {
+    static const QRegularExpression re(QStringLiteral("^[A-Za-z][A-Za-z0-9_\\-]*(\\.[A-Za-z0-9_\\-]+){2,}$"));
+    return id.size() <= 255 && re.match(id).hasMatch();
+}
+
+void Backend::install(const QString& appId, const QString& name) {
+    if (!isValidAppId(appId) || state(appId) != "available") return;
+    const QString flatpak = m_flatpak.isEmpty() ? QStringLiteral("flatpak") : m_flatpak;
+    // Aucun shell : chaque argument est passé tel quel au programme (pas d'injection possible).
+    if (!m_remoteReady) {
+        m_remoteReady = true;
+        enqueue(new Operation("setup", QStringLiteral("Préparation de Flathub"),
+                              {flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_REPO}));
+    }
+    enqueue(new Operation("install", QStringLiteral("Installation de %1").arg(name),
+                          {flatpak, "install", "--user", "-y", "--noninteractive", "flathub", appId}, appId));
+}
+
+void Backend::remove(const QString& appId, const QString& name) {
+    if (!isValidAppId(appId) || state(appId) != "installed") return;
+    enqueue(new Operation("remove", QStringLiteral("Désinstallation de %1").arg(name),
+                          {m_flatpak.isEmpty() ? "flatpak" : m_flatpak, "uninstall", "-y", "--noninteractive", appId},
+                          appId));
+}
+
+void Backend::launch(const QString& appId) {
+    if (!isValidAppId(appId)) return;
+    if (m_demo) {
+        qInfo("[démo] flatpak run %s", qPrintable(appId));
+        return;
+    }
+    QProcess::startDetached(m_flatpak, {"run", appId});
+}
+
+void Backend::updateApps() {
+    enqueue(new Operation("update", QStringLiteral("Mise à jour des applications"),
+                          {m_flatpak.isEmpty() ? "flatpak" : m_flatpak, "update", "-y", "--noninteractive"}));
+}
+
+void Backend::runTool(const Tool& tool) {
+    const QStringList argv = !tool.action.isEmpty() ? QStringList{"pkexec", TOOLS_HELPER, tool.action}
+                                                    : QStringList{"sh", "-c", tool.shell};
+    enqueue(new Operation("tool", tool.name, argv, QString(), tool.icon));
+}
+
+void Backend::installPack(const Pack& pack, const QHash<QString, QString>& names) {
+    if (!pack.tool.isEmpty())
+        enqueue(new Operation("tool", QStringLiteral("%1 : composants système").arg(pack.name),
+                              {"pkexec", TOOLS_HELPER, pack.tool}, QString(), pack.icon));
+    for (const QString& id : pack.apps) install(id, names.value(id, id));
+}
+
+// ─────────────────────────────────────────────────────────────── file d'attente
+void Backend::enqueue(Operation* op) {
+    op->setParent(this);
+    m_queue.append(op);
+    if (!op->appId.isEmpty()) emit appStateChanged(op->appId);
+    emit queueChanged();
+    QTimer::singleShot(0, this, &Backend::next);
+}
+
+void Backend::next() {
+    if (m_current || m_queue.isEmpty()) return;
+    Operation* op = m_current = m_queue.takeFirst();
+    op->state = "running";
+    connect(op, &Operation::progress, this, [this, op](int pct) {
+        if (!op->appId.isEmpty()) emit appProgress(op->appId, pct);
+    });
+    if (!op->appId.isEmpty()) emit appStateChanged(op->appId);
+    emit operationStarted(op);
+    emit queueChanged();
+    if (m_demo) runDemo(op);
+    else runProcess(op);
+}
+
+void Backend::runProcess(Operation* op) {
+    auto* proc = new QProcess(this);
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "fr_FR.UTF-8");
+    proc->setProcessEnvironment(env);
+    connect(proc, &QProcess::readyReadStandardOutput, op,
+            [proc, op] { op->addOutput(QString::fromUtf8(proc->readAllStandardOutput())); });
+    connect(proc, &QProcess::finished, this, [this, proc, op](int code, QProcess::ExitStatus st) {
+        finish(op, code == 0 && st == QProcess::NormalExit);
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, op](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) {
+            op->addOutput(QStringLiteral("Impossible de lancer : %1").arg(op->argv.first()));
+            finish(op, false);
+            proc->deleteLater();
+        }
+    });
+    op->addOutput("$ " + op->argv.join(' '));
+    proc->start(op->argv.first(), op->argv.mid(1));
+}
+
+void Backend::runDemo(Operation* op) {
+    op->addOutput("[mode démo] $ " + op->argv.join(' '));
+    static const QHash<QString, QStringList> steps = {
+        {"install", {"Recherche des dépendances…", "Téléchargement du runtime…", "Téléchargement de l'application…",
+                     "Installation…"}},
+        {"remove", {"Suppression des fichiers…"}},
+        {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
+        {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
+                  "Configuration…"}}};
+    const QStringList st = steps.value(op->kind);
+    auto* timer = new QTimer(this);
+    auto pct = std::make_shared<int>(0);
+    connect(timer, &QTimer::timeout, this, [this, op, timer, pct, st] {
+        *pct += op->kind == "remove" ? 12 : 4;
+        const int p = qMin(100, *pct);
+        const int idx = qMin(int(st.size()) - 1, p * int(st.size()) / 101);
+        op->addOutput(QStringLiteral("%1 %2%").arg(st.value(idx)).arg(p));
+        if (p >= 100) {
+            timer->stop();
+            timer->deleteLater();
+            finish(op, true);
+        }
+    });
+    timer->start(90);
+}
+
+void Backend::finish(Operation* op, bool ok) {
+    if (op->state == "done" || op->state == "failed") return;
+    op->state = ok ? "done" : "failed";
+    op->addOutput(ok ? QStringLiteral("✓ Terminé") : QStringLiteral("✗ Échec de l'opération"));
+    if (m_demo && ok && !op->appId.isEmpty()) {
+        if (op->kind == "install") {
+            const App* a = findApp(op->appId);
+            m_installed.insert(op->appId, a ? a->name : op->appId);
+        } else if (op->kind == "remove") {
+            m_installed.remove(op->appId);
+        }
+    }
+    if (m_demo && ok && op->kind == "update") m_updates.clear();
+    m_current = nullptr;
+    emit op->finished(ok);
+    emit operationFinished(op, ok);
+    if (!op->appId.isEmpty()) emit appStateChanged(op->appId);
+    emit queueChanged();
+    refresh();
+    QTimer::singleShot(0, this, &Backend::next);
+}
+
+// ─────────────────────────────────────────────────────────────── Flathub
+Flathub::Flathub(QObject* parent) : QObject(parent), m_nam(new QNetworkAccessManager(this)) {
+    m_cacheDir = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/nebula-store/icons";
+    QDir().mkpath(m_cacheDir);
+}
+
+static bool isSafeUrl(const QUrl& u) {
+    // Uniquement du HTTPS vers Flathub (API et images) : pas de http en clair, pas de fichiers locaux.
+    return u.isValid() && u.scheme() == "https" &&
+           (u.host() == "flathub.org" || u.host().endsWith(".flathub.org"));
+}
+
+void Flathub::get(const QString& url, std::function<void(const QByteArray&, bool)> done) {
+    const QUrl qurl(url);
+    if (!isSafeUrl(qurl)) {
+        QTimer::singleShot(0, this, [done] { done(QByteArray(), false); });
+        return;
+    }
+    QNetworkRequest req{qurl};
+    req.setTransferTimeout(20000);
+    req.setHeader(QNetworkRequest::UserAgentHeader, "NebulaStore/1.0");
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply* reply = m_nam->get(req);
+    // Une réponse anormalement grosse est interrompue (protection mémoire).
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
+        if (received > 8 * 1024 * 1024) reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [reply, done] {
+        const bool ok = reply->error() == QNetworkReply::NoError;
+        done(ok ? reply->readAll() : QByteArray(), ok);
+        reply->deleteLater();
+    });
+}
+
+QPixmap Flathub::localIcon(const QString& id) const {
+    const QString home = QDir::homePath();
+    const QStringList candidates = {
+        home + "/.local/share/flatpak/exports/share/icons/hicolor/128x128/apps/" + id + ".png",
+        "/var/lib/flatpak/exports/share/icons/hicolor/128x128/apps/" + id + ".png",
+        home + "/.local/share/flatpak/appstream/flathub/x86_64/active/icons/128x128/" + id + ".png",
+        "/var/lib/flatpak/appstream/flathub/x86_64/active/icons/128x128/" + id + ".png",
+        m_cacheDir + "/" + id + ".png"};
+    for (const QString& path : candidates) {
+        if (QFileInfo(path).isFile()) {
+            QPixmap pm(path);
+            if (!pm.isNull()) return pm;
+        }
+    }
+    return {};
+}
+
+void Flathub::icon(const QString& appId, QObject* ctx, std::function<void(const QPixmap&)> cb, const QString& url) {
+    if (!isValidAppId(appId)) return;  // l'identifiant sert aussi de nom de fichier en cache
+    if (m_icons.contains(appId)) {
+        cb(m_icons.value(appId));
+        return;
+    }
+    const QPixmap local = localIcon(appId);
+    if (!local.isNull()) {
+        m_icons.insert(appId, local);
+        cb(local);
+        return;
+    }
+    const bool waiting = m_waiters.contains(appId);
+    m_waiters[appId].append({QPointer<QObject>(ctx), cb});
+    if (waiting) return;
+    if (!url.isEmpty()) {
+        downloadIcon(appId, url);
+    } else {
+        details(appId, this, [this, appId](const QJsonObject& d) { downloadIcon(appId, d.value("icon").toString()); });
+    }
+}
+
+void Flathub::downloadIcon(const QString& appId, const QString& url) {
+    if (url.isEmpty()) {
+        deliverIcon(appId, QPixmap());
+        return;
+    }
+    get(url, [this, appId](const QByteArray& data, bool ok) {
+        QPixmap pm;
+        if (ok && pm.loadFromData(data)) {
+            pm.save(m_cacheDir + "/" + appId + ".png", "PNG");
+            m_icons.insert(appId, pm);
+        }
+        deliverIcon(appId, pm);
+    });
+}
+
+void Flathub::deliverIcon(const QString& appId, const QPixmap& pm) {
+    const auto waiters = m_waiters.take(appId);
+    if (pm.isNull()) return;
+    for (const auto& w : waiters)
+        if (w.first) w.second(pm);
+}
+
+void Flathub::details(const QString& appId, QObject* ctx, std::function<void(const QJsonObject&)> cb) {
+    if (!isValidAppId(appId)) {
+        QPointer<QObject> guard(ctx);
+        QTimer::singleShot(0, this, [guard, cb] { if (guard) cb(QJsonObject()); });
+        return;
+    }
+    if (m_details.contains(appId)) {
+        cb(m_details.value(appId));
+        return;
+    }
+    QPointer<QObject> guard(ctx);
+    get(FLATHUB_API + "/appstream/" + appId, [this, appId, guard, cb](const QByteArray& data, bool ok) {
+        QJsonObject obj;
+        if (ok) obj = QJsonDocument::fromJson(data).object();
+        if (!obj.isEmpty()) m_details.insert(appId, obj);
+        if (guard) cb(obj);
+    });
+}
+
+void Flathub::search(const QString& query, QObject* ctx, std::function<void(const QList<SearchHit>&)> cb) {
+    QNetworkRequest req{QUrl(FLATHUB_API + "/search")};
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    req.setHeader(QNetworkRequest::UserAgentHeader, "NebulaStore/1.0");
+    req.setTransferTimeout(20000);
+    QNetworkReply* reply = m_nam->post(req, QJsonDocument(QJsonObject{{"query", query.left(100)}}).toJson(QJsonDocument::Compact));
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
+        if (received > 8 * 1024 * 1024) reply->abort();
+    });
+    QPointer<QObject> guard(ctx);
+    connect(reply, &QNetworkReply::finished, this, [reply, guard, cb] {
+        QList<SearchHit> hits;
+        if (reply->error() == QNetworkReply::NoError) {
+            const QJsonArray arr = QJsonDocument::fromJson(reply->readAll()).object().value("hits").toArray();
+            for (const auto& v : arr) {
+                const QJsonObject h = v.toObject();
+                QString id = h.value("app_id").toString();
+                if (id.isEmpty()) id = h.value("id").toString().replace('_', '.');
+                if (isValidAppId(id) && h.value("type").toString("desktop-application") == "desktop-application")
+                    hits.append({id, h.value("name").toString(id), h.value("summary").toString(),
+                                 h.value("icon").toString()});
+            }
+        }
+        reply->deleteLater();
+        if (guard) cb(hits);
+    });
+}
+
+void Flathub::image(const QString& url, QObject* ctx, std::function<void(const QPixmap&)> cb) {
+    QPointer<QObject> guard(ctx);
+    get(url, [guard, cb](const QByteArray& data, bool ok) {
+        QPixmap pm;
+        if (ok) pm.loadFromData(data);
+        if (guard) cb(pm);
+    });
+}

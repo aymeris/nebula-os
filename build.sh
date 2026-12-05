@@ -1,0 +1,64 @@
+#!/bin/bash
+# Construit l'ISO de Nébula OS.
+#
+#   sudo ./build.sh            → sur une machine Debian 13 (ou WSL2 Debian)
+#   sudo ./build.sh --docker   → dans un conteneur Debian 13 (il faut Docker)
+#
+# Étapes : compilation de Nébula Store (C++ / Qt 6), puis construction de l'ISO avec live-build.
+# L'ISO finale est placée dans le dossier out/.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+ROOT=$PWD
+
+BUILD_DEPS="live-build debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
+	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates
+	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev"
+
+if [ "${1:-}" = "--docker" ]; then
+	exec docker run --rm --privileged \
+		-v "$ROOT":/nebula -w /nebula \
+		debian:trixie bash -c "
+			set -e
+			apt-get update
+			apt-get install -y --no-install-recommends $(echo $BUILD_DEPS)
+			./build.sh"
+fi
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "Ce script doit être lancé en root : sudo ./build.sh" >&2
+	exit 1
+fi
+for tool in lb cmake ninja g++; do
+	command -v "$tool" >/dev/null || {
+		echo "Outil manquant : $tool. Installez les dépendances :" >&2
+		echo "  sudo apt install $(echo $BUILD_DEPS)" >&2
+		exit 1
+	}
+done
+
+LB=$ROOT/livebuild
+INC=$LB/config/includes.chroot_after_packages
+
+echo "▸ Fins de ligne Unix et droits d'exécution des scripts"
+find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/libexec" -type f ! -name nebula-store \
+	-exec sed -i 's/\r$//' {} +
+chmod +x "$LB"/auto/* "$LB"/config/hooks/normal/*
+chmod 755 "$INC/usr/bin/nebula-live-setup" "$INC/usr/libexec/nebula-tools"
+
+echo "▸ Compilation de Nébula Store (C++ / Qt 6)"
+cmake -S "$ROOT/store" -B "$ROOT/store/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$ROOT/store/build"
+install -Dm755 "$ROOT/store/build/nebula-store" "$INC/usr/bin/nebula-store"
+strip "$INC/usr/bin/nebula-store" || true
+ls -lh "$INC/usr/bin/nebula-store"
+
+echo "▸ Construction de l'ISO (cela prend 30 à 90 minutes)"
+cd "$LB"
+lb clean --binary >/dev/null 2>&1 || true
+lb config
+lb build
+
+mkdir -p "$ROOT/out"
+mv -f "$LB"/*.iso "$ROOT/out/"
+ls -lh "$ROOT"/out/*.iso
+echo "✓ ISO prête dans out/"

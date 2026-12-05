@@ -1,0 +1,7 @@
+# Nébula OS — sudo plus sûr
+# Le mot de passe est redemandé après 5 minutes (au lieu de 15)
+Defaults timestamp_timeout=5
+# Chaque commande sudo s'exécute dans son propre terminal (empêche l'injection de frappes)
+Defaults use_pty
+# Message clair en cas d'erreur de mot de passe
+Defaults passwd_tries=3

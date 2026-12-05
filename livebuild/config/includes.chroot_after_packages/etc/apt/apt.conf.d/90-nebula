@@ -1,0 +1,10 @@
+// Nébula OS — APT plus rapide et plus léger
+// Pas de téléchargement des descriptions traduites (mises à jour de listes plus rapides)
+Acquire::Languages "none";
+// Pas de paquets « suggérés » installés en plus
+APT::Install-Suggests "false";
+// Plusieurs téléchargements en parallèle
+Acquire::Queue-Mode "host";
+// Les correctifs de sécurité ne redémarrent jamais l'ordinateur tout seuls
+Unattended-Upgrade::Automatic-Reboot "false";
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";

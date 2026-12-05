@@ -1,0 +1,17 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Nébula OS"
+            }
+        ],
+        "Category": "",
+        "Description": "Le thème global de Nébula OS : sombre, violet et cosmique",
+        "Id": "org.nebula.desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "Nébula",
+        "Version": "1.0"
+    },
+    "X-Plasma-APIVersion": "2"
+}

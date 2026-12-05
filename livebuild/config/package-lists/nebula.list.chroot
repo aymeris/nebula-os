@@ -1,0 +1,87 @@
+# ─── Bureau KDE Plasma 6 ───────────────────────────────
+kde-plasma-desktop
+plasma-nm
+plasma-pa
+plasma-systemmonitor
+plasma-firewall
+kscreen
+powerdevil
+bluedevil
+kde-spectacle
+kde-config-gtk-style
+kde-config-sddm
+breeze-gtk-theme
+sddm
+xorg
+
+# ─── Applications de base ──────────────────────────────
+konsole
+dolphin
+ark
+gwenview
+okular
+kate
+kcalc
+partitionmanager
+filelight
+firefox-esr
+firefox-esr-l10n-fr
+
+# ─── Apparence ─────────────────────────────────────────
+papirus-icon-theme
+fonts-inter
+fonts-jetbrains-mono
+fonts-noto
+fonts-noto-color-emoji
+fonts-dejavu-core
+plymouth
+plymouth-themes
+fastfetch
+
+# ─── Nébula Store (C++ / Qt 6, compilé par build.sh) ───
+flatpak
+libqt6widgets6
+libqt6network6
+libqt6svg6
+qt6-qpa-plugins
+pkexec
+polkit-kde-agent-1
+
+# ─── Sécurité ──────────────────────────────────────────
+ufw
+apparmor
+apparmor-utils
+unattended-upgrades
+
+# ─── Système ───────────────────────────────────────────
+network-manager
+pipewire-audio
+bluez
+sudo
+curl
+wget
+htop
+systemd-zram-generator
+locales
+console-setup
+keyboard-configuration
+grub-common
+
+# ─── Firmware & microcode ──────────────────────────────
+firmware-linux
+firmware-linux-nonfree
+firmware-misc-nonfree
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-amd-graphics
+firmware-sof-signed
+amd64-microcode
+intel-microcode
+
+# ─── Live & installateur ───────────────────────────────
+live-boot
+live-config
+live-config-systemd
+calamares
+calamares-settings-debian

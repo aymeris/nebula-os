@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula — préparation de la session live
+Exec=nebula-live-setup
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

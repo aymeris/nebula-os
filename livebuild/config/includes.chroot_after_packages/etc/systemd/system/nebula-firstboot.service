@@ -1,0 +1,13 @@
+[Unit]
+Description=Nébula OS — pare-feu et profil d'énergie (premier démarrage)
+After=network-pre.target power-profiles-daemon.service
+Wants=power-profiles-daemon.service
+ConditionPathExists=!/var/lib/nebula/firewall-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nebula/firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

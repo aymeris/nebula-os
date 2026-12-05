@@ -1,0 +1,12 @@
+[Unit]
+Description=Nébula OS — mise à jour automatique des applications Flatpak
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Priorité basse : ne gêne jamais ce que vous faites
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/flatpak update --user -y --noninteractive
+ExecStart=/usr/bin/flatpak uninstall --user -y --noninteractive --unused
