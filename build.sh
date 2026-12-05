@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 ROOT=$PWD
 
-BUILD_DEPS="live-build debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
+BUILD_DEPS="live-build apt-utils debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
 	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates
 	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev"
 
@@ -28,7 +28,7 @@ if [ "$(id -u)" -ne 0 ]; then
 	echo "Ce script doit être lancé en root : sudo ./build.sh" >&2
 	exit 1
 fi
-for tool in lb cmake ninja g++; do
+for tool in lb apt-ftparchive cmake ninja g++; do
 	command -v "$tool" >/dev/null || {
 		echo "Outil manquant : $tool. Installez les dépendances :" >&2
 		echo "  sudo apt install $(echo $BUILD_DEPS)" >&2

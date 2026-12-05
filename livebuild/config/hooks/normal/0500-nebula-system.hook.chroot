@@ -184,6 +184,8 @@ if [ -n "$REMOVE" ]; then
 		echo "[nebula] Retrait de :$REMOVE"
 		# shellcheck disable=SC2086
 		DEBIAN_FRONTEND=noninteractive apt-get purge -y $REMOVE || true
+		# leurs dépendances devenues inutiles (bibliothèques de Discover, icônes APT…)
+		DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y || true
 	fi
 fi
 

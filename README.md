@@ -58,6 +58,35 @@ Aucune optimisation ne désactive de protection de sécurité : les correctifs c
 du processeur (`mitigations`) restent actifs. Seule exception assumée : `kernel.split_lock_mitigate=0`,
 qui retire une pénalité de performance dans certains jeux sur processeur Intel (sans effet sur ton Ryzen).
 
+## Boîte à outils OSINT
+
+Nébula OS embarque une boîte à outils de **renseignement en sources ouvertes** (enquête,
+cybersécurité, journalisme). Tape `osint` dans un terminal, ou ouvre **Boîte à outils OSINT**
+dans le menu, pour la liste complète avec un exemple pour chaque outil.
+
+| Domaine | Outils |
+|---|---|
+| Pseudos, e-mails, téléphones | sherlock, maigret, holehe, h8mail, socialscan, ghunt, toutatis, ignorant, phoneinfoga, instaloader |
+| Domaines et infrastructure | theHarvester, recon-ng, amass, subfinder, sublist3r, dnsrecon, dnsenum, fierce, dnstwist, whois, whatweb, waybackpy, shodan, censys, nmap |
+| Fichiers et métadonnées | exiftool, mat2, binwalk, steghide, foremost, sleuthkit, testdisk, yara |
+| Anonymat | Tor, torsocks, proxychains4, OnionShare, Tor Browser |
+| Applications (store, catégorie « OSINT & cyber ») | Wireshark, Ghidra, ZAP, ImHex, Angry IP Scanner, Metadata Cleaner, draw.io, Kleopatra, Cryptomator |
+| Audit de sécurité *(uniquement avec autorisation)* | nikto, sqlmap, gobuster, ffuf, wfuzz, dirb, masscan, hashcat, john |
+
+**Installation sûre** : paquets Debian signés en priorité ; outils Python en **versions figées**,
+chacun isolé avec `pipx` dans `/opt/nebula-osint` ; binaires GitHub (amass, subfinder,
+phoneinfoga) en versions figées, **vérifiés par somme SHA-256** avant installation.
+Le paquet PyPI nommé « theHarvester » n'étant pas l'officiel, theHarvester est installé depuis
+son dépôt officiel. Pour réinstaller ou compléter : Nébula Store → Boîte à outils →
+« Boîte à outils OSINT ».
+
+Non inclus : **Maltego** (logiciel propriétaire, à télécharger sur maltego.com) et **SpiderFoot**
+(ni dans Debian ni installable proprement par pipx ; il reste utilisable dans un conteneur Podman
+en suivant les instructions de son dépôt officiel, smicallef/spiderfoot).
+
+> Ces outils ne servent qu'à des informations publiques ou à des systèmes que tu as le droit
+> d'analyser. Les utiliser contre quelqu'un sans autorisation peut être illégal.
+
 ## Sécurité
 
 ### Failles corrigées dans Nébula Store (audit)
