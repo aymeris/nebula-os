@@ -161,6 +161,8 @@ dessiné en direct** montre le résultat avant même de regarder l'écran.
 
 | Section | Ce qu'on peut changer |
 |---|---|
+| **Packs de personnalisation** | Une direction artistique complète en un clic (matière, couleurs, fond, disposition, animations, flou, police) : **Liquid Glass 27** (jour et nuit), Nébula Origine, Néon Gaming, Zen, Studio, Classique clair |
+| **Matière** | Verre Nébula, **Liquid Glass** (fenêtres, menus et boutons translucides via Kvantum) ou Breeze classique |
 | **Thèmes complets** | Nébula, Aurore, Sakura, Émeraude, Solaire, Abysse, Graphite, Clair : couleur, fond et icônes en un clic |
 | **Couleurs** | 13 couleurs d'accent + sélecteur libre, mode sombre ou clair. Le store se recolore aussi en direct |
 | **Fond d'écran** | 9 fonds Nébula, ou n'importe quelle image (appliqué aussi à l'écran de verrouillage) |
@@ -210,7 +212,10 @@ lentement, une carte qui monte en fondu et un fondu vers le bureau.
   vérifie qu'ils conviennent et propose la bonne action :
   - **AMD** : pilotes et firmware récents, Vulkan, accélération vidéo, CoreCtrl ;
   - **NVIDIA** : pilote propriétaire recommandé par `nvidia-detect`, mode Wayland, Secure Boot ;
-  - **Intel** : accélération vidéo et Vulkan ;
+    modules ouverts pour les RTX 20 à RTX 50 ; CUDA et OpenCL ;
+  - **AMD** (calcul) : OpenCL rusticl et ROCm ;
+  - **Intel** : accélération vidéo et Vulkan ; Intel Arc / Xe : OpenCL et Level Zero ;
+  - **Vulkan 64 + 32 bits** pour toutes les cartes, et **tous les firmwares** (Wi-Fi, Bluetooth, son) ;
   - **Wi-Fi Broadcom** ;
   - **Périphériques** : manettes (Xbox, PlayStation, Switch), imprimantes, scanners,
     lecteur d'empreintes, codecs.

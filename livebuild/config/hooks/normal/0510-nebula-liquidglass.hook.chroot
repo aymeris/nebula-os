@@ -1,0 +1,48 @@
+#!/bin/sh
+# Pack « Liquid Glass 27 » : thèmes Kvantum translucides (jour et nuit).
+# Les formes (SVG) viennent des thèmes Kvantum de Debian ; Nébula fournit la
+# matière : transparence, flou derrière les fenêtres et menus, couleurs.
+set -e
+KV=/usr/share/Kvantum
+
+# set_key FICHIER SECTION CLÉ VALEUR : remplace ou ajoute une clé dans une section INI
+set_key() {
+	awk -v sec="[$2]" -v key="$3" -v val="$4" '
+		BEGIN { insec = 0; done = 0 }
+		/^\[/ {
+			if (insec && !done) { print key "=" val; done = 1 }
+			insec = ($0 == sec)
+		}
+		insec && index($0, key "=") == 1 { if (!done) print key "=" val; done = 1; next }
+		{ print }
+		END {
+			if (!done) { if (!insec) print "\n" sec; print key "=" val }
+		}' "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
+make_theme() {  # make_theme NOM BASE OPACITÉ_FENÊTRE OPACITÉ_MENU FOND VUE TEXTE BOUTON
+	name=$1 base=$2
+	if [ ! -f "$KV/$base/$base.kvconfig" ]; then
+		echo "Kvantum : thème de base $base absent, $name ignoré" >&2
+		return 0
+	fi
+	mkdir -p "$KV/$name"
+	cp "$KV/$base/$base.svg" "$KV/$name/$name.svg"
+	cp "$KV/$base/$base.kvconfig" "$KV/$name/$name.kvconfig"
+	f="$KV/$name/$name.kvconfig"
+	for kv in "composite=true" "translucent_windows=true" "blurring=true" "popup_blurring=true" \
+		"reduce_window_opacity=$3" "reduce_menu_opacity=$4" "menu_blur_radius=12" "tooltip_blur_radius=12" \
+		"animate_states=true" "scroll_arrows=false" "transient_scrollbar=true" "transient_groove=true" \
+		"menu_shadow_depth=6" "tooltip_shadow_depth=4" "spread_progressbar=true" "small_icon_size=16" \
+		"large_icon_size=32" "button_icon_size=16" "tree_branch_line=false" "click_behavior=1"; do
+		set_key "$f" "%General" "${kv%%=*}" "${kv#*=}"
+	done
+	for kv in "window.color=$5" "base.color=$6" "alt.base.color=$6" "button.color=$8" "light.color=$8" \
+		"text.color=$7" "window.text.color=$7" "button.text.color=$7" "highlight.color=#0a84ff" \
+		"highlight.text.color=#ffffff" "link.color=#0a84ff" "progress.indicator.text.color=#ffffff"; do
+		set_key "$f" "GeneralColors" "${kv%%=*}" "${kv#*=}"
+	done
+}
+
+make_theme LiquidGlass     KvFlatLight  14 18 "#f2f2f7" "#ffffff" "#1d1d1f" "#ffffff"
+make_theme LiquidGlassDark KvRoughGlass 18 22 "#1c1c1e" "#121214" "#f5f5f7" "#2c2c2e"

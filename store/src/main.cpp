@@ -71,6 +71,33 @@ static int runSelfTest(const QString& reportPath) {
     check(fonts().contains(d.str("font")), "police inconnue refusée");
     d.set("inconnu", QStringLiteral("x"), false);
     check(!d.settings().contains("inconnu"), "réglage inconnu ignoré");
+    d.set("material", QStringLiteral("liquidglass;reboot"), false);
+    check(d.str("material") == "nebula", "matière piégée refusée");
+
+    // 4. Packs de personnalisation : chaque valeur doit passer la liste blanche telle quelle
+    //    (sinon le pack appliquerait autre chose que ce qu'il annonce)
+    for (const ThemePack& pk : themePacks()) {
+        QStringList bad;
+        for (auto it = pk.settings.cbegin(); it != pk.settings.cend(); ++it) {
+            const QVariant v = sanitizeSetting(it.key(), it.value());
+            if (!v.isValid() || v.toString() != it.value().toString()) bad << it.key();
+        }
+        check(bad.isEmpty(), QStringLiteral("pack « %1 » : réglages valides%2")
+                                 .arg(pk.id, bad.isEmpty() ? QString() : " — refusés : " + bad.join(", ")));
+    }
+    Desktop dp(true);
+    dp.applyPack(*findThemePack("liquid-glass"));
+    check(dp.str("pack") == "liquid-glass" && dp.str("material") == "liquidglass" && dp.str("layout") == "island",
+          "pack Liquid Glass appliqué (matière, disposition)");
+    const QString cmds = [&] {
+        QStringList all;
+        for (const QStringList& c : dp.commands("material")) all << c.join(' ');
+        return all.join('\n');
+    }();
+    check(cmds.contains("LiquidGlass") && cmds.contains("widgetStyle kvantum"),
+          "Liquid Glass : palette et style Kvantum demandés à KDE");
+    dp.set("accent", QStringLiteral("#ff0000"), false);
+    check(dp.str("pack") == "custom", "retouche manuelle : le pack passe en « personnalisé »");
 
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);

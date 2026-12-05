@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Nébula OS"
+      }
+    ],
+    "Id": "LiquidGlass",
+    "License": "CC-BY-SA-4.0",
+    "Name": "Liquid Glass"
+  }
+}

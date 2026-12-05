@@ -53,8 +53,12 @@ void drawDesktop(QPainter& p, const QRectF& r, const QVariantMap& s, const QPixm
         p.fillRect(r, g);
     }
     const qreal u = r.width() / 100.0;
-    const QColor panelBg = light ? QColor(255, 255, 255, 215) : QColor(12, 13, 28, 200);
-    const QColor border = light ? QColor(0, 0, 0, 25) : QColor(255, 255, 255, 40);
+    // Liquid Glass : panneaux beaucoup plus transparents, bord lumineux et reflet en haut
+    const bool glass = s.value("material").toString() == "liquidglass";
+    const QColor panelBg = glass ? (light ? QColor(255, 255, 255, 105) : QColor(28, 28, 36, 120))
+                                 : (light ? QColor(255, 255, 255, 215) : QColor(12, 13, 28, 200));
+    const QColor border = glass ? QColor(255, 255, 255, light ? 190 : 90)
+                                : (light ? QColor(0, 0, 0, 25) : QColor(255, 255, 255, 40));
 
     auto iconRow = [&](qreal x, qreal y, int n, qreal size, bool vertical) {
         static const char* cols[] = {"#60a5fa", "#f97316", "#22c55e", "#e5e7eb", "#a78bfa", "#f43f5e", "#14b8a6"};
@@ -73,9 +77,18 @@ void drawDesktop(QPainter& p, const QRectF& r, const QVariantMap& s, const QPixm
         }
     };
     auto bar = [&](const QRectF& rect, qreal radius) {
-        p.setPen(QPen(border, 1));
+        if (glass && radius > 0) radius = qMin(rect.width(), rect.height()) / 2;  // forme de capsule
+        p.setPen(QPen(border, glass ? 1.2 : 1));
         p.setBrush(panelBg);
         p.drawRoundedRect(rect, radius, radius);
+        if (glass) {  // reflet spéculaire sur la moitié haute
+            QLinearGradient hl(rect.topLeft(), QPointF(rect.left(), rect.center().y()));
+            hl.setColorAt(0, QColor(255, 255, 255, light ? 150 : 70));
+            hl.setColorAt(1, QColor(255, 255, 255, 0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(hl);
+            p.drawRoundedRect(rect.adjusted(1, 1, -1, -rect.height() / 2), radius, radius);
+        }
         p.setPen(Qt::NoPen);
     };
 
@@ -85,10 +98,11 @@ void drawDesktop(QPainter& p, const QRectF& r, const QVariantMap& s, const QPixm
     const qreal gap = s.value("panel_floating").toBool() ? 1.6 * u : 0;
     const bool hidden = s.value("panel_autohide").toBool() || layout == "minimal";
     const qreal topH = 3.4 * u;
-    const bool reserveTop = layout == "macos" || layout == "unity" || layout == "gnome";
+    const bool reserveTop = layout == "macos" || layout == "unity" || layout == "gnome" || layout == "island";
 
     if (windows) {
-        const QColor wbg = light ? QColor(250, 250, 253, 238) : QColor(24, 26, 48, 225);
+        const QColor wbg = glass ? (light ? QColor(255, 255, 255, 175) : QColor(30, 30, 40, 185))
+                                 : (light ? QColor(250, 250, 253, 238) : QColor(24, 26, 48, 225));
         const QColor tbg = light ? QColor(238, 238, 246, 245) : QColor(16, 17, 34, 240);
         const QColor line = light ? QColor(0, 0, 0, 30) : QColor(255, 255, 255, 30);
         const qreal y0 = r.top() + (reserveTop ? topH : 0);
@@ -97,12 +111,15 @@ void drawDesktop(QPainter& p, const QRectF& r, const QVariantMap& s, const QPixm
             const QRectF wr(r.left() + win.x * r.width(), y0 + win.y * r.height(), win.w * r.width(), win.h * r.height());
             p.setPen(Qt::NoPen);
             p.setBrush(QColor(0, 0, 0, win.active ? 70 : 40));
-            p.drawRoundedRect(wr.translated(0, 1.2 * u), 1.4 * u, 1.4 * u);
+            const qreal wrad = glass ? 2.6 * u : 1.4 * u;
+            p.drawRoundedRect(wr.translated(0, 1.2 * u), wrad, wrad);
             p.setBrush(wbg);
-            p.drawRoundedRect(wr, 1.4 * u, 1.4 * u);
+            if (glass) p.setPen(QPen(QColor(255, 255, 255, light ? 200 : 80), 1));
+            p.drawRoundedRect(wr, wrad, wrad);
+            p.setPen(Qt::NoPen);
             const QRectF tb(wr.left(), wr.top(), wr.width(), 3.6 * u);
             QPainterPath tp;
-            tp.addRoundedRect(tb, 1.4 * u, 1.4 * u);
+            tp.addRoundedRect(tb, wrad, wrad);
             p.fillPath(tp, tbg);
             const qreal d = 1.3 * u;
             const bool left = s.value("buttons_left").toBool();
@@ -165,7 +182,16 @@ void drawDesktop(QPainter& p, const QRectF& r, const QVariantMap& s, const QPixm
         p.drawRoundedRect(QRectF(cx, r.top() + 1.2 * u, 6 * u, 1.0 * u), 0.5 * u, 0.5 * u);
         if (hidden) p.setOpacity(0.35);
     };
-    if (layout == "macos") {
+    if (layout == "island") {
+        // barre d'état transparente : heure à gauche, indicateurs à droite
+        p.setOpacity(1.0);
+        p.setBrush(light ? QColor(0, 0, 0, 150) : QColor(255, 255, 255, 190));
+        p.drawRoundedRect(QRectF(r.left() + 2.4 * u, r.top() + 1.2 * u, 5 * u, 1.1 * u), 0.55 * u, 0.55 * u);
+        for (int i = 0; i < 3; ++i)
+            p.drawEllipse(QRectF(r.right() - 3.6 * u - i * 2 * u, r.top() + 1.15 * u, 1.2 * u, 1.2 * u));
+        if (hidden) p.setOpacity(0.35);
+        dock("bottom", 6, false);
+    } else if (layout == "macos") {
         topbar(false);
         dock(pos == "top" ? "bottom" : pos, 6, false);
     } else if (layout == "windows") {
@@ -352,6 +378,60 @@ void ImageTile::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(0, height() - 24, width(), 22), Qt::AlignCenter, m_title);
 }
 
+// ─────────────────────────────────────────────────────────────── carte de pack
+PackCard::PackCard(const ThemePack& pack, Desktop* desktop) : m_pack(pack) {
+    setObjectName("card");
+    setFixedWidth(372);
+    auto* v = new QVBoxLayout(this);
+    v->setContentsMargins(14, 14, 14, 16);
+    v->setSpacing(10);
+    const ThemePack pk = pack;
+    auto paint = [pk](QPainter& p, const QRectF& r) {
+        const QPixmap wp = loadScaled(wallpaperPath(pk.settings.value("wallpaper").toString()), int(r.width() * 2),
+                                      int(r.height() * 2));
+        drawDesktop(p, r, pk.settings, wp);
+    };
+    m_preview = new ImageTile(QString(), paint, 344, 214, desktop->str("pack") == pack.id);
+    connect(m_preview, &ClickableFrame::clicked, this, &PackCard::apply);
+    v->addWidget(m_preview);
+
+    auto* titleRow = new QHBoxLayout;
+    titleRow->setSpacing(8);
+    auto* tile = new QLabel;
+    tile->setPixmap(gradientTile(30, pack.color1, pack.color2, "sparkles"));
+    titleRow->addWidget(tile);
+    titleRow->addWidget(makeLabel(pack.name, "h3"));
+    if (!pack.badge.isEmpty()) {
+        QLabel* badge = makeLabel(pack.badge, "small");
+        badge->setStyleSheet(QStringLiteral("color: white; font-weight: 600; padding: 2px 9px; border-radius: 9px;"
+                                            "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 %1, stop:1 %2);")
+                                 .arg(pack.color1, pack.color2));
+        titleRow->addWidget(badge);
+    }
+    titleRow->addStretch(1);
+    v->addLayout(titleRow);
+    v->addWidget(makeLabel(pack.tagline, "small", true));
+
+    auto* chips = new FlowWidget(6);
+    for (const QString& f : pack.features) {
+        QLabel* chip = makeLabel(f, "small");
+        chip->setStyleSheet(QStringLiteral("padding: 3px 9px; border-radius: 10px; color: #dfe2f5;"
+                                           "background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.10);"));
+        chips->add(chip);
+    }
+    v->addWidget(chips);
+
+    m_button = makeButton("Appliquer ce pack", "primary", "sparkles");
+    connect(m_button, &QPushButton::clicked, this, &PackCard::apply);
+    v->addWidget(m_button, 0, Qt::AlignLeft);
+    setSelected(desktop->str("pack") == pack.id);
+}
+
+void PackCard::setSelected(bool on) {
+    m_preview->setSelected(on);
+    m_button->setText(on ? QStringLiteral("Pack actif — réappliquer") : QStringLiteral("Appliquer ce pack"));
+}
+
 SettingsCard::SettingsCard(const QString& title, const QString& subtitle, const QString& icon, const QString& c1,
                            const QString& c2) {
     setObjectName("panel");
@@ -430,6 +510,24 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     header("Personnaliser", "Couleurs, fond d'écran, barre des tâches, fenêtres, animations, flou… "
                             "Chaque réglage s'applique immédiatement à tout le système.");
 
+    // ── Packs de personnalisation ──────────────────────────────────
+    section("Packs de personnalisation");
+    lay->addWidget(makeLabel("Une direction artistique complète en un clic : matière, couleurs, fond d'écran, "
+                             "disposition, animations, flou et police. Vous pouvez tout retoucher ensuite.",
+                             "muted", true));
+    auto* packFlow = new FlowWidget(16);
+    for (const ThemePack& pk : themePacks()) {
+        auto* card = new PackCard(pk, d);
+        connect(card, &PackCard::apply, this, [this, d, pk] {
+            d->applyPack(pk);
+            m_win->toast()->showMessage(QStringLiteral("Pack « %1 » appliqué — rouvrez vos applications pour "
+                                                       "voir la nouvelle matière").arg(pk.name));
+        });
+        m_packCards.insert(pk.id, card);
+        packFlow->add(card);
+    }
+    lay->addWidget(packFlow);
+
     // ── Aperçu + thèmes complets ───────────────────────────────────
     auto* top = new QHBoxLayout;
     top->setSpacing(22);
@@ -494,6 +592,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     swl->addStretch(1);
     c->add(sw);
     c->row("Mode", "Sombre pour le soir, clair pour la journée", seg("mode", {{"dark", "Sombre"}, {"light", "Clair"}}));
+    c->row("Matière", "Liquid Glass rend fenêtres, menus et boutons translucides", seg("material", choices(materials())));
     lay->addWidget(c);
 
     // ── Fond d'écran ───────────────────────────────────────────────
@@ -648,6 +747,7 @@ void CustomizePage::sync(const QString& key, const QVariant& value) {
     else if (key == "accent")
         for (Swatch* s : m_swatches) s->setChecked(s->color().compare(value.toString(), Qt::CaseInsensitive) == 0);
     for (auto it = m_presetTiles.begin(); it != m_presetTiles.end(); ++it) it.value()->setSelected(it.key() == m_d->str("preset"));
+    for (auto it = m_packCards.begin(); it != m_packCards.end(); ++it) it.value()->setSelected(it.key() == m_d->str("pack"));
     if (key == "accent" || key == "mode" || key == "wallpaper") {
         for (ImageTile* t : m_presetTiles) t->update();
         for (ImageTile* t : m_layoutTiles) t->update();

@@ -56,7 +56,10 @@ else()
                             -fvisibility=hidden -fvisibility-inlines-hidden>)
     # code mort supprimé, bibliothèques inutiles non liées, durcissement (RELRO)
     target_link_options(nebula-store PRIVATE
-        $<$<CONFIG:Release>:-Wl,--gc-sections -Wl,-O1 -Wl,--as-needed -Wl,-z,relro,-z,now>)
+        $<$<CONFIG:Release>:-Wl,--gc-sections -Wl,-O1 -Wl,--as-needed>)
+    if(NOT WIN32)  # RELRO : propre aux binaires ELF (Linux)
+        target_link_options(nebula-store PRIVATE $<$<CONFIG:Release>:-Wl,-z,relro,-z,now>)
+    endif()
 endif()
 
 include(GNUInstallDirs)

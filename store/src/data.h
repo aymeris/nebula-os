@@ -48,6 +48,22 @@ struct Preset {
     QString id, name, accent, mode, wallpaper, icons;
 };
 
+// Pack de personnalisation : une direction artistique complète (couleurs, matière, fond,
+// disposition, animations, flou, police…) appliquée en un clic depuis « Personnaliser ».
+struct ThemePack {
+    QString id, name, tagline, badge, color1, color2;
+    QStringList features;   // ce que le pack change, affiché sur la carte
+    QVariantMap settings;   // réglages appliqués (validés comme tous les autres)
+};
+
+const QVector<ThemePack>& themePacks();
+inline const ThemePack* findThemePack(const QString& id) {
+    for (const auto& p : themePacks())
+        if (p.id == id) return &p;
+    return nullptr;
+}
+const QVector<Choice>& materials();
+
 const QVector<Category>& categories();
 const QVector<App>& apps();
 const QVector<Pack>& packs();

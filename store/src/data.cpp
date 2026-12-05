@@ -242,7 +242,13 @@ const QVector<Tool>& tools() {
         {"drivers-auto", "Pilotes automatiques", "Détecte la carte graphique et installe les bons pilotes", "sparkles", "#8b5cf6", "#22d3ee", "drivers", "drivers-auto", "", false},
         {"nvidia", "Pilote NVIDIA", "Pilote propriétaire recommandé pour votre carte (nvidia-detect)", "monitor", "#76b900", "#22c55e", "drivers", "nvidia", "", false},
         {"amd", "Pilotes AMD Radeon", "Vulkan, accélération vidéo, CoreCtrl et outils AMD", "monitor", "#ed1c24", "#f97316", "drivers", "amd", "", false},
+        {"nvidia-open", "NVIDIA RTX 20 à 50 (open)", "Modules noyau ouverts NVIDIA, obligatoires pour les RTX 50 (Blackwell)", "monitor", "#76b900", "#0ea5e9", "drivers", "nvidia-open", "", false},
+        {"nvidia-cuda", "NVIDIA CUDA", "CUDA et OpenCL NVIDIA pour Blender, l'IA locale et le montage", "chip", "#76b900", "#a855f7", "drivers", "nvidia-cuda", "", false},
+        {"amd-compute", "AMD ROCm / OpenCL", "Calcul GPU Radeon : Blender, Darktable, IA locale (ROCm, rusticl)", "chip", "#ed1c24", "#a855f7", "drivers", "amd-compute", "", false},
         {"intel", "Pilotes Intel", "Accélération vidéo Intel (VA-API) et Vulkan", "monitor", "#0071c5", "#22d3ee", "drivers", "intel", "", false},
+        {"intel-compute", "Intel Arc / calcul GPU", "Intel Arc, Xe et iGPU : OpenCL, oneAPI Level Zero, encodage vidéo", "chip", "#0071c5", "#a855f7", "drivers", "intel-compute", "", false},
+        {"vulkan", "Vulkan complet (64 + 32 bits)", "Vulkan pour toutes les cartes, y compris les jeux 32 bits et Proton", "layers", "#a41e22", "#f43f5e", "drivers", "vulkan", "", false},
+        {"firmware-all", "Tous les firmwares", "Wi-Fi, Bluetooth, son et GPU : Realtek, Intel, MediaTek, Atheros, Broadcom…", "wifi", "#64748b", "#22d3ee", "drivers", "firmware-all", "", false},
         {"broadcom", "Wi-Fi Broadcom", "Pilote pour les puces Wi-Fi Broadcom anciennes", "wifi", "#0ea5e9", "#6366f1", "drivers", "broadcom-wifi", "", false},
         {"controllers", "Manettes de jeu", "Xbox, PlayStation, Switch, Steam Controller…", "gamepad", "#f43f5e", "#8b5cf6", "drivers", "controllers", "", false},
         {"printers", "Imprimantes", "Pilotes pour la plupart des imprimantes (HP, Canon, Epson, Brother…)", "printer", "#0ea5e9", "#6366f1", "drivers", "printers", "", false},
@@ -374,7 +380,7 @@ const QVector<Speed>& speeds() {
 }
 
 const QStringList& accents() {
-    static const QStringList v = QStringList{"#8b5cf6", "#6366f1", "#3b82f6", "#0ea5e9", "#14b8a6", "#10b981", "#84cc16", "#eab308", "#f97316", "#ef4444", "#ec4899", "#d946ef", "#94a3b8"};
+    static const QStringList v = QStringList{"#8b5cf6", "#6366f1", "#0a84ff", "#3b82f6", "#0ea5e9", "#14b8a6", "#10b981", "#84cc16", "#eab308", "#f97316", "#ef4444", "#ec4899", "#d946ef", "#94a3b8"};
     return v;
 }
 
@@ -391,6 +397,7 @@ const QVector<LayoutInfo>& layouts() {
         {"unity", "Latérale", "Lanceur vertical à gauche et barre en haut"},
         {"gnome", "Épuré", "Une seule barre en haut, horloge au centre"},
         {"minimal", "Minimal", "Un dock qui se cache tout seul : rien que vos fenêtres"},
+        {"island", "Îlot", "Barre d'état transparente en haut, dock de verre qui flotte en bas"},
     };
     return v;
 }
@@ -424,6 +431,7 @@ const QVector<QPair<QString, QString>>& kcms() {
 const QHash<QString, QString>& settingMessages() {
     static const QHash<QString, QString> v = {
         {"accent", "Couleur d'accent appliquée"},
+        {"material", "Matière des fenêtres appliquée (rouvrez les applications)"},
         {"mode", "Mode de couleur appliqué"},
         {"wallpaper", "Fond d'écran appliqué"},
         {"layout", "Nouvelle disposition du bureau"},
@@ -458,7 +466,9 @@ const QHash<QString, QString>& settingMessages() {
 
 QVariantMap defaultSettings() {
     QVariantMap m;
+    m.insert("pack", QVariant(QString("nebula")));
     m.insert("preset", QVariant(QString("nebula")));
+    m.insert("material", QVariant(QString("nebula")));
     m.insert("accent", QVariant(QString("#8b5cf6")));
     m.insert("mode", QVariant(QString("dark")));
     m.insert("wallpaper", QVariant(QString("Nebula")));
@@ -489,6 +499,73 @@ QVariantMap defaultSettings() {
     m.insert("cursor", QVariant(QString("breeze_cursors")));
     m.insert("cursor_size", QVariant(24));
     return m;
+}
+
+const QVector<Choice>& materials() {
+    static const QVector<Choice> v = {
+        {QVariant(QString("nebula")), "Verre Nébula"},
+        {QVariant(QString("liquidglass")), "Liquid Glass"},
+        {QVariant(QString("breeze")), "Breeze classique"},
+    };
+    return v;
+}
+
+// Réglages communs, puis spécifiques à chaque pack.
+static QVariantMap packSettings(std::initializer_list<std::pair<const char*, QVariant>> values) {
+    QVariantMap m = defaultSettings();
+    m.insert("preset", QString("custom"));
+    for (const auto& kv : values) m.insert(QString::fromUtf8(kv.first), kv.second);
+    return m;
+}
+
+const QVector<ThemePack>& themePacks() {
+    static const QVector<ThemePack> v = {
+        {"liquid-glass", "Liquid Glass 27", "Le verre liquide inspiré d'iOS 27 : reflets, transparence et formes arrondies",
+         "Nouveau", "#0a84ff", "#5ac8fa",
+         {"Matière Liquid Glass : fenêtres et menus translucides", "Palette claire, accent bleu vif",
+          "Disposition Îlot : barre d'état + dock de verre", "Flou maximal, sans grain",
+          "Animations douces et ressorts", "Fond d'écran Liquid Glass (jour)", "Terminal en verre"},
+         packSettings({{"material", QString("liquidglass")}, {"mode", QString("light")}, {"accent", QString("#0a84ff")},
+                       {"wallpaper", QString("LiquidGlass")}, {"icons", QString("Papirus")}, {"layout", QString("island")},
+                       {"panel_size", 64}, {"panel_floating", true}, {"panel_fill", false}, {"panel_autohide", false},
+                       {"panel_position", QString("bottom")}, {"menu_opacity", 55}, {"anim_speed", 5},
+                       {"open_effect", QString("scale")}, {"minimize_effect", QString("magiclamp")},
+                       {"desktop_effect", QString("slide")}, {"translucent_move", true}, {"wobbly", false},
+                       {"blur", 15}, {"noise", 0}, {"terminal_opacity", 72}, {"font", QString("Inter")},
+                       {"font_size", 10}, {"borders", QString("None")}})},
+        {"liquid-glass-night", "Liquid Glass 27 · Nuit", "La même matière de verre, en version sombre pour le soir",
+         "Nouveau", "#0a84ff", "#bf5af2",
+         {"Matière Liquid Glass sombre", "Accent bleu, reflets violets", "Disposition Îlot", "Flou maximal",
+          "Fond d'écran Liquid Glass (nuit)", "Icônes sombres"},
+         packSettings({{"material", QString("liquidglass")}, {"mode", QString("dark")}, {"accent", QString("#0a84ff")},
+                       {"wallpaper", QString("LiquidGlassDark")}, {"icons", QString("Papirus-Dark")},
+                       {"layout", QString("island")}, {"panel_size", 64}, {"panel_floating", true},
+                       {"menu_opacity", 50}, {"anim_speed", 5}, {"blur", 15}, {"noise", 0},
+                       {"terminal_opacity", 70}, {"borders", QString("None")}})},
+        {"nebula", "Nébula Origine", "Le style d'origine : violet profond, dock flottant et verre dépoli", "", "#8b5cf6",
+         "#22d3ee", {"Verre Nébula", "Accent violet", "Dock flottant", "Fond Nébula"},
+         packSettings({{"preset", QString("nebula")}})},
+        {"neon", "Néon Gaming", "Rouge néon, barre complète et animations rapides pour jouer", "", "#f43f5e", "#f97316",
+         {"Accent rouge néon", "Barre classique pleine largeur", "Animations rapides", "Fenêtres élastiques"},
+         packSettings({{"accent", QString("#f43f5e")}, {"wallpaper", QString("Solar")}, {"layout", QString("windows")},
+                       {"panel_size", 46}, {"anim_speed", 1}, {"wobbly", true}, {"blur", 10},
+                       {"open_effect", QString("glide")}})},
+        {"zen", "Zen", "Rien que l'essentiel : un dock qui se cache et des tons graphite", "", "#94a3b8", "#14b8a6",
+         {"Tons graphite", "Dock auto-masqué", "Animations lentes", "Police Noto Sans"},
+         packSettings({{"accent", QString("#94a3b8")}, {"wallpaper", QString("NebulaCalm")}, {"layout", QString("minimal")},
+                       {"icons", QString("breeze-dark")}, {"anim_speed", 5}, {"blur", 8},
+                       {"font", QString("Noto Sans")}, {"open_effect", QString("fade")}})},
+        {"studio", "Studio", "Barre en haut avec menu global et dock : pour travailler concentré", "", "#6366f1", "#0ea5e9",
+         {"Barre + dock", "Menu global", "Fond Abysse", "Menus opaques et nets"},
+         packSettings({{"accent", QString("#6366f1")}, {"wallpaper", QString("Abyss")}, {"layout", QString("macos")},
+                       {"menu_opacity", 100}, {"anim_speed", 2}, {"blur", 9}, {"buttons_left", true}})},
+        {"classic", "Classique clair", "Clair, sobre et familier, avec la matière Breeze de KDE", "", "#3b82f6", "#22c55e",
+         {"Matière Breeze", "Mode clair", "Barre des tâches classique", "Sans transparence"},
+         packSettings({{"material", QString("breeze")}, {"mode", QString("light")}, {"accent", QString("#3b82f6")},
+                       {"wallpaper", QString("NebulaLight")}, {"icons", QString("breeze")}, {"layout", QString("windows")},
+                       {"panel_size", 44}, {"menu_opacity", 100}, {"translucent_move", false}, {"blur", 5}})},
+    };
+    return v;
 }
 
 const QHash<QString, QString>& toggleEffects() {

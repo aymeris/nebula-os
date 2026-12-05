@@ -67,7 +67,7 @@ QList<Wallpaper> listWallpapers() {
                           QFileInfo(shot).isFile() ? shot : smallest.absoluteFilePath()});
         }
     }
-    static const QStringList order = {"Nebula", "Aurora", "Sakura", "Emerald", "Solar", "Abyss", "Graphite",
+    static const QStringList order = {"LiquidGlass", "LiquidGlassDark", "Nebula", "Aurora", "Sakura", "Emerald", "Solar", "Abyss", "Graphite",
                                       "NebulaLight", "NebulaCalm"};
     std::stable_sort(cache.begin(), cache.end(), [](const Wallpaper& a, const Wallpaper& b) {
         const int ia = order.contains(a.id) ? order.indexOf(a.id) : 99;
@@ -120,6 +120,12 @@ static QString layoutJs(const QVariantMap& s) {
         body = QStringLiteral("var t=new Panel;t.location=\"top\";t.height=34;t.floating=%2;t.lengthMode=\"fill\";kick(t);"
                               "spacer(t);clock(t);spacer(t);tray(t);var d=new Panel;d.location=\"bottom\";d.height=%1;"
                               "d.floating=true;d.lengthMode=\"fit\";d.hiding=\"autohide\";tasks(d);").arg(h).arg(fl);
+    else if (layout == "island")
+        // barre d'état fine et transparente en haut (heure à gauche, état à droite), dock de verre en bas
+        body = QStringLiteral("var t=new Panel;t.location=\"top\";t.height=28;t.floating=false;t.lengthMode=\"fill\";"
+                              "clock(t);spacer(t);tray(t);var d=new Panel;d.location=\"bottom\";d.height=%1;"
+                              "d.floating=true;d.lengthMode=\"fit\";d.alignment=\"center\";d.hiding=\"%2\";kick(d);"
+                              "sep(d);tasks(d);").arg(h).arg(hide);
     else if (layout == "minimal")
         body = QStringLiteral("var p=new Panel;p.location=\"bottom\";p.height=%1;p.floating=true;p.lengthMode=\"fit\";"
                               "p.alignment=\"center\";p.hiding=\"autohide\";kick(p);sep(p);tasks(p);sep(p);tray(p);"
@@ -152,7 +158,7 @@ static bool inChoices(const QVector<Choice>& list, const QString& v) {
     return false;
 }
 
-static QVariant sanitize(const QString& key, const QVariant& value) {
+QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     const QVariant def = defaultSettings().value(key);
     if (!def.isValid()) return {};  // clé inconnue : ignorée
     const QString s = value.toString();
@@ -172,6 +178,12 @@ static QVariant sanitize(const QString& key, const QVariant& value) {
         for (const auto& p : presets()) ids << p.id;
         return oneOf(ids);
     }
+    if (key == "pack") {
+        QStringList ids = {"custom"};
+        for (const auto& p : themePacks()) ids << p.id;
+        return oneOf(ids);
+    }
+    if (key == "material") return inChoices(materials(), s) ? QVariant(s) : def;
     if (key == "mode") return oneOf({"dark", "light"});
     if (key == "layout") {
         QStringList ids;
@@ -219,7 +231,7 @@ Desktop::Desktop(bool demo, QObject* parent) : QObject(parent), m_settings(defau
     if (f.open(QIODevice::ReadOnly)) {
         const QVariantMap saved = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
         for (auto it = saved.cbegin(); it != saved.cend(); ++it) {
-            const QVariant v = sanitize(it.key(), it.value());
+            const QVariant v = sanitizeSetting(it.key(), it.value());
             if (v.isValid()) m_settings.insert(it.key(), v);
         }
     }
@@ -235,10 +247,11 @@ void Desktop::save() const {
 }
 
 void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
-    const QVariant value = sanitize(key, raw);
+    const QVariant value = sanitizeSetting(key, raw);
     if (!value.isValid()) return;
     m_settings.insert(key, value);
     if (QStringList{"accent", "mode", "wallpaper", "icons"}.contains(key)) m_settings.insert("preset", "custom");
+    if (key != "pack" && key != "preset") m_settings.insert("pack", "custom");
     save();
     emit changed(key, value);
     if (apply) run(commands(key), settingMessages().value(key, QStringLiteral("Réglage appliqué")));
@@ -260,9 +273,21 @@ void Desktop::applyPreset(const Preset& p) {
     run(cmds, QStringLiteral("Thème « %1 » appliqué").arg(p.name));
 }
 
+void Desktop::applyPack(const ThemePack& pack) {
+    // chaque valeur du pack passe par la même liste blanche que l'interface
+    for (auto it = pack.settings.cbegin(); it != pack.settings.cend(); ++it) {
+        const QVariant v = sanitizeSetting(it.key(), it.value());
+        if (v.isValid()) m_settings.insert(it.key(), v);
+    }
+    m_settings.insert("pack", pack.id);
+    save();
+    emit changed("pack", pack.id);
+    applyAll(QStringLiteral("Pack « %1 » appliqué").arg(pack.name));
+}
+
 void Desktop::applyAll(const QString& message) {
     QList<QStringList> cmds;
-    QStringList keys = {"mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
+    QStringList keys = {"material", "mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor"};
@@ -292,7 +317,7 @@ bool Desktop::importFrom(const QString& path) {
     if (f.size() > 64 * 1024) return false;  // un thème fait quelques centaines d'octets
     const QVariantMap data = doc.object().toVariantMap();
     for (auto it = data.cbegin(); it != data.cend(); ++it) {
-        const QVariant v = sanitize(it.key(), it.value());
+        const QVariant v = sanitizeSetting(it.key(), it.value());
         if (v.isValid()) m_settings.insert(it.key(), v);
     }
     save();
@@ -339,9 +364,21 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     const QVariantMap& s = m_settings;
     auto S = [&s](const char* k) { return s.value(k).toString(); };
     if (key == "accent") return {{"plasma-apply-colorscheme", "--accent-color", S("accent")}};
-    if (key == "mode")
-        return {{"plasma-apply-colorscheme", S("mode") == "dark" ? "Nebula" : "BreezeLight"},
-                {"plasma-apply-colorscheme", "--accent-color", S("accent")}};
+    if (key == "mode" || key == "material") {
+        const bool dark = S("mode") == "dark";
+        const QString material = S("material");
+        const QString scheme = material == "liquidglass" ? (dark ? "LiquidGlassDark" : "LiquidGlass")
+                               : material == "breeze"    ? (dark ? "BreezeDark" : "BreezeLight")
+                                                         : (dark ? "Nebula" : "BreezeLight");
+        QList<QStringList> cmds = {{"plasma-apply-colorscheme", scheme},
+                                   {"plasma-apply-colorscheme", "--accent-color", S("accent")}};
+        // Liquid Glass : style Kvantum translucide (fenêtres, menus et boutons en verre)
+        const bool glass = material == "liquidglass";
+        cmds << kw(QDir::homePath() + "/.config/Kvantum/kvantum.kvconfig", {"General"}, "theme",
+                   dark ? "LiquidGlassDark" : "LiquidGlass")
+             << kw("kdeglobals", {"KDE"}, "widgetStyle", glass ? "kvantum" : "Breeze") << notifyChange(2);
+        return cmds;
+    }
     if (key == "wallpaper") {
         const QString path = wallpaperPath(S("wallpaper"));
         if (path.isEmpty()) return {};

@@ -82,6 +82,24 @@ private:
     QVariantAnimation* m_anim;
 };
 
+struct ThemePack;
+
+// Carte d'un pack de personnalisation : aperçu du bureau, points forts et bouton « Appliquer ».
+class PackCard : public QFrame {
+    Q_OBJECT
+public:
+    PackCard(const ThemePack& pack, Desktop* desktop);
+    void setSelected(bool on);
+
+signals:
+    void apply();
+
+private:
+    const ThemePack& m_pack;
+    ImageTile* m_preview;
+    QPushButton* m_button;
+};
+
 class SettingsCard : public QFrame {
 public:
     SettingsCard(const QString& title, const QString& subtitle, const QString& icon, const QString& c1, const QString& c2);
@@ -106,5 +124,6 @@ private:
     MainWindow* m_win;
     Desktop* m_d;
     QHash<QString, ImageTile*> m_presetTiles, m_wallTiles, m_layoutTiles;
+    QHash<QString, PackCard*> m_packCards;
     QList<Swatch*> m_swatches;
 };

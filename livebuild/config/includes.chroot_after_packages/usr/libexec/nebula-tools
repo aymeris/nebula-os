@@ -156,6 +156,81 @@ do_broadcom() {
 	modprobe wl 2>/dev/null || warn "Le module sera chargé au prochain redémarrage."
 }
 
+# NVIDIA RTX 20 → RTX 50 : modules noyau ouverts (obligatoires pour Blackwell / RTX 50).
+# On prend la version des backports si elle existe (pilote plus récent), sinon celle de Debian.
+do_nvidia_open() {
+	has_gpu 10de || warn "Aucune carte NVIDIA détectée : installation quand même."
+	enable_nonfree
+	enable_backports
+	apt_refresh
+	kernel_headers
+	say "Pilote NVIDIA avec modules noyau ouverts (RTX 20, 30, 40 et 50)"
+	if ! "${APT[@]}" -t trixie-backports install nvidia-open-kernel-dkms nvidia-driver firmware-nvidia-gsp 2>/dev/null; then
+		install_opt nvidia-open-kernel-dkms nvidia-driver firmware-nvidia-gsp
+	fi
+	install_opt firmware-misc-nonfree nvidia-settings nvidia-vaapi-driver nvidia-suspend-common \
+		libnvidia-egl-wayland1 nvtop
+	if dpkg --print-foreign-architectures | grep -qx i386; then
+		install_opt nvidia-driver-libs:i386
+	fi
+	echo "options nvidia-drm modeset=1 fbdev=1" > /etc/modprobe.d/nebula-nvidia.conf
+	update-initramfs -u
+	if command -v mokutil >/dev/null && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
+		warn "Secure Boot est actif : au redémarrage, choisissez « Enroll MOK » et saisissez le mot de passe demandé."
+	fi
+	say "Redémarrez pour activer le pilote. Les cartes GTX 10xx et plus anciennes utilisent « Pilote NVIDIA »."
+}
+
+do_nvidia_cuda() {
+	enable_nonfree
+	apt_refresh
+	say "CUDA et OpenCL NVIDIA (Blender, IA locale, montage)"
+	install_opt nvidia-cuda-toolkit nvidia-opencl-icd libcuda1 libnvidia-encode1 clinfo
+	say "Vérifiez avec « nvidia-smi » et « clinfo » après le redémarrage."
+}
+
+do_amd_compute() {
+	enable_nonfree
+	apt_refresh
+	say "Calcul GPU AMD : OpenCL (rusticl), ROCm et outils"
+	install_opt mesa-opencl-icd clinfo rocminfo rocm-smi libamdhip64-6 hipcc radeontop
+	mkdir -p /etc/environment.d
+	echo "RUSTICL_ENABLE=radeonsi" > /etc/environment.d/90-nebula-rusticl.conf
+	say "OpenCL Radeon activé (rusticl). Reconnectez-vous pour l'appliquer."
+}
+
+do_intel_compute() {
+	enable_nonfree
+	apt_refresh
+	say "Intel Arc / Xe / iGPU : OpenCL, Level Zero et encodage vidéo"
+	install_opt firmware-intel-graphics intel-opencl-icd libze1 libze-intel-gpu1 intel-media-va-driver-non-free \
+		libvpl2 libmfx-gen1.2 intel-gpu-tools clinfo vainfo
+}
+
+do_vulkan() {
+	enable_nonfree
+	enable_i386
+	apt_refresh
+	say "Vulkan 64 et 32 bits pour toutes les cartes (Proton, Wine, jeux natifs)"
+	install_opt libvulkan1 libvulkan1:i386 mesa-vulkan-drivers mesa-vulkan-drivers:i386 vulkan-tools \
+		libgl1-mesa-dri:i386 libglx-mesa0:i386
+	if has_gpu 10de && dpkg -l nvidia-driver 2>/dev/null | grep -q '^ii'; then
+		install_opt nvidia-driver-libs:i386 nvidia-vulkan-icd nvidia-vulkan-icd:i386
+	fi
+}
+
+do_firmware_all() {
+	enable_nonfree
+	apt_refresh
+	say "Tous les firmwares : Wi-Fi, Bluetooth, son, cartes graphiques, microcode"
+	install_opt firmware-linux firmware-linux-nonfree firmware-misc-nonfree firmware-realtek firmware-iwlwifi \
+		firmware-atheros firmware-mediatek firmware-brcm80211 firmware-libertas firmware-sof-signed \
+		firmware-amd-graphics firmware-intel-graphics firmware-nvidia-graphics firmware-intel-sound \
+		bluez-firmware amd64-microcode intel-microcode
+	update-initramfs -u || true
+	say "Redémarrez pour charger les nouveaux firmwares."
+}
+
 do_drivers_auto() {
 	say "Détection du matériel"
 	gpu_lines || true
@@ -194,6 +269,12 @@ case "${1:-}" in
 		;;
 	drivers-auto)   do_drivers_auto ;;
 	nvidia)         do_nvidia ;;
+	nvidia-open)    do_nvidia_open ;;
+	nvidia-cuda)    do_nvidia_cuda ;;
+	amd-compute)    do_amd_compute ;;
+	intel-compute)  do_intel_compute ;;
+	vulkan)         do_vulkan ;;
+	firmware-all)   do_firmware_all ;;
 	amd)            do_amd ;;
 	intel)          do_intel ;;
 	broadcom-wifi)  do_broadcom ;;

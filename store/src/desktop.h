@@ -8,12 +8,15 @@
 #include <QVariantMap>
 
 struct Preset;
+struct ThemePack;
 
 struct Wallpaper {
     QString id, name, path, thumb;
 };
 QList<Wallpaper> listWallpapers();
 QString wallpaperPath(const QString& id);
+// Valide une valeur de réglage (liste blanche) ; QVariant invalide si la clé est inconnue.
+QVariant sanitizeSetting(const QString& key, const QVariant& value);
 
 class Desktop : public QObject {
     Q_OBJECT
@@ -26,6 +29,7 @@ public:
 
     void set(const QString& key, const QVariant& value, bool apply = true);
     void applyPreset(const Preset& preset);
+    void applyPack(const ThemePack& pack);
     void applyAll(const QString& message = QStringLiteral("Tous les réglages ont été appliqués"));
     void reset();
     bool exportTo(const QString& path) const;

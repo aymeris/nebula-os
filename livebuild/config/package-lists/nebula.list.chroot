@@ -29,6 +29,10 @@ firefox-esr-l10n-fr
 
 # ─── Apparence ─────────────────────────────────────────
 papirus-icon-theme
+# Pack Liquid Glass : style Kvantum translucide (applications Qt 6 et Qt 5)
+qt6-style-kvantum
+qt5-style-kvantum
+qt-style-kvantum-themes
 fonts-inter
 fonts-jetbrains-mono
 fonts-noto
