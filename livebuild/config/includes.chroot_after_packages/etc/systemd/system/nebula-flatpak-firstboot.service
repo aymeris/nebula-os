@@ -1,0 +1,18 @@
+[Unit]
+Description=Nébula OS — applications Flathub préinstallées (premier démarrage)
+Wants=network-online.target
+After=network-online.target
+# Pas dans la session live (inutile de télécharger à chaque démarrage de la clé USB)
+ConditionPathIsDirectory=!/run/live/medium
+ConditionPathExists=!/var/lib/nebula/flatpaks-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nebula/flatpak-firstboot
+# Téléchargement discret : ne ralentit pas le bureau
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=2h
+
+[Install]
+WantedBy=multi-user.target

@@ -11,7 +11,7 @@ Optimisé pour une **Radeon RX 9060 XT 16 Go + Ryzen 5 4500**, mais compatible a
 | **Base** | Debian 13 « trixie » + **noyau, Mesa et firmwares des backports** |
 | **Bureau** | KDE Plasma 6, thème Nébula (couleurs, dock flottant, flou, icônes Papirus) |
 | **Apps** | Nébula Store → ~170 applis sélectionnées + tout Flathub en recherche |
-| **Préinstallé** | Roblox (Sober), Steam, ProtonUp-Qt, Flatseal, Firefox, GameMode, MangoHud, CoreCtrl |
+| **Préinstallé** | Firefox, GameMode, MangoHud, CoreCtrl ; Roblox (Sober), Steam, ProtonUp-Qt et Flatseal s'installent tout seuls au premier démarrage |
 | **Installateur** | Calamares, aux couleurs de Nébula |
 | **Langue** | Français, clavier AZERTY, fuseau Europe/Paris par défaut |
 
@@ -269,8 +269,8 @@ Tous les chemins `usr/…`, `etc/…`, `boot/…` se trouvent dans `livebuild/co
   (tous vérifiés dans Debian 13).
 - `…/usr/share/nebula/build/optional-packages.list` : paquets installés **s'ils existent**
   (pilotes, firmwares, outils).
-- `…/usr/share/nebula/build/flatpaks.list` : applis Flathub **préinstallées**
-  (Roblox, Steam…). Ajoute Discord, Heroic, etc. si tu veux, mais chaque appli grossit l'ISO.
+- `…/usr/share/nebula/build/flatpaks.list` : applis Flathub **installées automatiquement au premier
+  démarrage** du système installé (Roblox, Steam…). Ajoute Discord, Heroic, etc. si tu veux.
 
 ---
 
@@ -279,9 +279,10 @@ Tous les chemins `usr/…`, `etc/…`, `boot/…` se trouvent dans `livebuild/co
 La construction demande Linux. Trois possibilités :
 
 ### 1. GitHub Actions (le plus simple depuis Windows)
-1. Crée un dépôt GitHub et pousse-y le contenu de ce dossier.
-2. Onglet **Actions** → « Construire l'ISO Nébula OS » → **Run workflow**.
-3. Après 30 à 90 minutes, télécharge l'ISO dans les *Artifacts* du run.
+Le projet est sur **https://github.com/aymeris/nebula-os**.
+1. Onglet **Actions** → « Construire l'ISO Nébula OS » → **Run workflow**.
+2. Après 30 à 90 minutes, télécharge l'ISO dans les *Artifacts* du run (`nebula-os-iso`),
+   avec son empreinte `SHA256SUMS`, et les captures du test de démarrage (`boot-screenshots`).
 
 ### 2. WSL2 sous Windows
 ```powershell
@@ -299,7 +300,7 @@ sudo ./build.sh
 sudo ./build.sh --docker
 ```
 
-L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 5 à 6 Go avec Steam et Roblox préinstallés).
+L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 4 Go).
 
 ## Installer
 
@@ -320,10 +321,9 @@ le développement. Il n'est pas inclus dans le système : Nébula OS ne contient
 
 ## Limites connues
 
-- L'ISO n'a pas encore été construite ni démarrée pour de vrai : ce PC n'a ni Linux, ni WSL,
-  ni Docker. Le premier build peut révéler des ajustements à faire.
 - Sans Internet pendant l'installation, le chargeur de démarrage s'installe seulement sur les PC
   **UEFI**. C'est le cas de ta carte mère AM4.
-- La préinstallation de Steam et Roblox se fait pendant le build. Si Flathub ne répond pas à ce
-  moment-là, le build continue sans eux, et ils restent installables en un clic depuis le store.
+- Roblox, Steam, ProtonUp-Qt et Flatseal se téléchargent au premier démarrage du système installé
+  (connexion Internet nécessaire) : Flatpak ne peut pas s'exécuter pendant la construction de l'ISO.
+  Sans réseau, le téléchargement est réessayé au démarrage suivant.
 - Le Secure Boot fonctionne avec le noyau signé. Le pilote NVIDIA demandera d'enrôler une clé (MOK).

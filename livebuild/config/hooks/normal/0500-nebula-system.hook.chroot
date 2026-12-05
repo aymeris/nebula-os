@@ -3,6 +3,17 @@
 set -e
 echo "[nebula] Application de l'identité Nébula OS"
 
+# ── dpkg : jamais de question sur les fichiers de configuration ───────
+# Nébula fournit ses propres réglages (earlyoom…) : on les garde, sans demander,
+# pendant le build comme lors des mises à jour automatiques du système installé.
+cat > /etc/apt/apt.conf.d/10-nebula-dpkg <<'EOF'
+Dpkg::Options {
+   "--force-confdef";
+   "--force-confold";
+};
+EOF
+export DEBIAN_FRONTEND=noninteractive
+
 # ── Identité du système ─────────────────────────────────────────────
 cat > /usr/lib/os-release <<'EOF'
 PRETTY_NAME="Nébula OS 1.0"
@@ -111,18 +122,13 @@ if [ -f "$LIST" ]; then
 	fi
 fi
 
-# ── Applications Flathub préinstallées (Roblox, Steam…) ────────────
-FLIST=/usr/share/nebula/build/flatpaks.list
-if [ -f "$FLIST" ] && command -v flatpak >/dev/null; then
-	for app in $(grep -vE '^\s*(#|$)' "$FLIST"); do
-		echo "[nebula] Préinstallation Flatpak : $app"
-		flatpak install --system -y --noninteractive flathub "$app" || echo "[nebula] ATTENTION : $app non préinstallé"
-	done
-fi
+# ── Applications Flathub (Roblox, Steam…) ──────────────────────────
+# Flatpak ne peut pas s'exécuter dans l'environnement de build (bwrap) : la liste est
+# installée au premier démarrage du système installé, en arrière-plan.
+install -Dm644 /usr/share/nebula/build/flatpaks.list /usr/share/nebula/flatpaks.list
 rm -rf /usr/share/nebula/build
-
-# ── Icônes et fiches Flathub hors ligne (Nébula Store sans réseau) ─
-flatpak update --appstream --system -y --noninteractive 2>/dev/null || true
+chmod 755 /usr/lib/nebula/flatpak-firstboot
+systemctl enable nebula-flatpak-firstboot.service 2>/dev/null || true
 
 # ── Services utiles ────────────────────────────────────────────────
 systemctl enable power-profiles-daemon.service 2>/dev/null || true
