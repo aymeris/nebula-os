@@ -21,11 +21,17 @@ class QPropertyAnimation;
 class QPushButton;
 class QTimer;
 class Toast;
+class ActivityRing;
+class ClickableFrame;
+class PerfEngine;
+class SearchPopup;
+class QVariantAnimation;
 struct Pack;
 
 class OperationsDrawer : public QFrame {
 public:
     explicit OperationsDrawer(Backend* backend);
+    void toggle();  // bouton d'activité de la barre du haut
 
 private:
     void slideIn();
@@ -57,9 +63,14 @@ public:
     Desktop* desktop() const { return m_desktop; }
     Toast* toast() const { return m_toast; }
     QLineEdit* searchBox() const { return m_search; }
+    PerfEngine* perfEngine() const { return m_perf; }  // partagé par le menu, la barre du haut et la page
+    SearchPopup* searchPopup() const { return m_popup; }
 
     void go(const QString& key, bool remember = true, int direction = 0);
     void back();
+    void forward();
+    void setCompact(bool on, bool remember = true);  // menu latéral réduit aux icônes (Ctrl+B)
+    void toggleShortcuts();
     void step(int delta);
     void showExplore(const QString& category);
     void showDetails(const QString& appId);
@@ -87,6 +98,10 @@ private:
     void desktopChanged(const QString& key, const QVariant& value);
     void operationToast(Operation* op, bool ok);
     void updateBadge();
+    void updatePerfStatus();
+    void updateHistoryButtons();
+    void applyCompact(bool on, bool animate);
+    QWidget* buildShortcutsSheet();
 
     Backend* m_backend;
     Flathub* m_flathub;
@@ -106,5 +121,26 @@ private:
     QHash<QString, QPushButton*> m_navButtons;
     QStringList m_navOrder;
     QList<QPointer<QWidget>> m_history;
+    QList<QPointer<QWidget>> m_forward;
+    PerfEngine* m_perf;
+    SearchPopup* m_popup = nullptr;
+    ActivityRing* m_ring = nullptr;
+    QWidget* m_sidebar = nullptr;
+    QList<QLabel*> m_sideTexts;  // textes cachés quand le menu est réduit
+    QHash<QString, QString> m_navTexts;
+    ClickableFrame* m_statusCard = nullptr;
+    QLabel* m_statusTile = nullptr;
+    QLabel* m_statusName = nullptr;
+    QLabel* m_statusDetail = nullptr;
+    QPushButton* m_backBtn = nullptr;
+    QPushButton* m_fwdBtn = nullptr;
+    QPushButton* m_perfChip = nullptr;
+    QPushButton* m_updChip = nullptr;
+    QPushButton* m_collapseBtn = nullptr;
+    QWidget* m_sheet = nullptr;
+    QVariantAnimation* m_sideAnim = nullptr;
+    bool m_compact = false;
+    bool m_userCompact = false;
+    bool m_lastOk = true;
     QHash<QString, QString> m_names;
 };

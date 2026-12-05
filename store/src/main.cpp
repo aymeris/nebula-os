@@ -22,6 +22,7 @@
 #include "backend.h"
 #include "desktop.h"
 #include "data.h"
+#include "hud.h"
 #include "mainwindow.h"
 #include "pages.h"
 #include "profile.h"
@@ -240,9 +241,10 @@ int main(int argc, char* argv[]) {
     QCommandLineOption welcome("welcome", "Assistant d'accueil (type de PC, mode, bascules automatiques)");
     QCommandLineOption firstRun("first-run", "Avec --welcome : seulement si l'assistant n'a jamais été terminé");
     QCommandLineOption step("step", "Avec --welcome : étape affichée (tests)", "n", "0");
+    QCommandLineOption palette("palette", "Afficher la palette de recherche pour ce texte (tests)", "texte");
     QCommandLineOption setting("setting", "Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »", "page:carte");
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
-                    welcome, firstRun, step, setting});
+                    welcome, firstRun, step, setting, palette});
     cli.process(app);
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
@@ -300,6 +302,11 @@ int main(int argc, char* argv[]) {
         win.doSearch();
     }
     if (cli.isSet(details)) win.showDetails(cli.value(details));
+    if (cli.isSet(palette))
+        QTimer::singleShot(300, &win, [&win, q = cli.value(palette)] {
+            win.searchBox()->setText(q);
+            QTimer::singleShot(250, &win, [&win] { win.searchPopup()->refresh(true); });
+        });
     if (cli.isSet(setting)) {
         const QString target = cli.value(setting);
         win.goToSetting(target.section(':', 0, 0), target.section(':', 1));

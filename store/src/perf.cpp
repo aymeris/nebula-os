@@ -376,7 +376,7 @@ QWidget* PerformancePage::metricTile(const QString& key, const QString& title, c
 }
 
 PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
-    m_engine = new PerfEngine(win->desktop()->demo(), this);
+    m_engine = win->perfEngine();  // moteur partagé avec la barre du haut et le menu
     header("Performance & Batterie",
            "Choisissez en un clic l'équilibre entre autonomie, fluidité et effets visuels. "
            "Tout s'applique immédiatement, sans redémarrer, et reste choisi au prochain démarrage.");

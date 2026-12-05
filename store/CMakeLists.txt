@@ -43,7 +43,7 @@ add_executable(nebula-store WIN32
     src/pages.cpp src/pages.h
     src/customize.cpp src/customize.h
     src/perf.cpp src/perf.h
-    src/quicksettings.cpp src/quicksettings.h
+    src/hud.cpp src/hud.h src/quicksettings.cpp src/quicksettings.h
     src/settingsindex.cpp src/settingsindex.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
