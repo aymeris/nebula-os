@@ -125,6 +125,10 @@ fi
 # ── Boîte à outils OSINT (préinstallée) ────────────────────────────
 chmod 755 /usr/lib/nebula/install-osint /usr/bin/osint
 chmod 755 /usr/bin/img /usr/bin/gif /usr/bin/vid /usr/bin/qrc /usr/bin/fond /usr/bin/palette /usr/bin/titre /usr/bin/terminal-aide
+# Modes de performance : programme root (pkexec + polkit) et commande utilisateur
+chmod 755 /usr/libexec/nebula-perfmode-helper /usr/bin/nebula-perf
+chown root:root /usr/libexec/nebula-perfmode-helper /usr/bin/nebula-perf /usr/share/nebula/perf-modes.json
+chmod 644 /usr/share/nebula/perf-modes.json /usr/share/polkit-1/actions/org.nebula.perfmode.policy
 /usr/lib/nebula/install-osint || echo "[nebula] ATTENTION : boîte à outils OSINT incomplète"
 
 # ── Applications Flathub (Roblox, Steam…) ──────────────────────────
@@ -146,6 +150,7 @@ chmod 755 /usr/lib/nebula/firstboot
 systemctl enable nebula-firstboot.service 2>/dev/null || true
 # Optimisation automatique selon le matériel, à chaque démarrage (voir /usr/lib/nebula/autotune)
 systemctl enable nebula-autotune.service 2>/dev/null || true
+systemctl enable nebula-perfmode.service 2>/dev/null || true
 # AppArmor : confinement des programmes sensibles
 systemctl enable apparmor.service 2>/dev/null || true
 # Correctifs de sécurité Debian installés automatiquement chaque jour

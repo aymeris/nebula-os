@@ -105,3 +105,9 @@ calamares-settings-debian
 # Optimisation automatique : notifications et lecture du rapport matériel
 libnotify-bin
 python3
+# Modes de performance : profils d'énergie du processeur
+power-profiles-daemon
+# Réglages rapides de la barre : luminosité, son, Bluetooth
+brightnessctl
+pulseaudio-utils
+rfkill

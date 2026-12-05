@@ -68,6 +68,7 @@ QString makeStyle(const QString& accent) {
         "#card:hover { background: rgba(34,37,72,0.72); border: 1px solid @RGBA1_0.55@; }\n"
         "#panel { background: rgba(20,22,44,0.55); border: 1px solid rgba(255,255,255,0.07); border-radius: 22px; }\n"
         "#cardTitle { font-size: 15px; font-weight: 650; }\n"
+        "ClickableFrame:focus, #card:focus, #panel:focus { border: 2px solid @A1@; }\n"
         "#cardText { color: #a2a5c4; font-size: 12px; }\n"
         "#chip { background: rgba(255,255,255,0.08); color: #c3c6e2; border-radius: 9px; padding: 2px 9px; font-size: 11px; }\n"
         "\n"

@@ -20,6 +20,7 @@
 #include "fx.h"
 #include "icons.h"
 #include "mainwindow.h"
+#include "settingsindex.h"
 
 // ─────────────────────────────────────────────────────────────── bandeau Roblox
 static QFrame* robloxSpotlight(MainWindow* win) {
@@ -506,6 +507,39 @@ void SearchPage::search(const QString& query) {
     const int gen = ++m_generation;
     clear();
     header(QStringLiteral("Résultats pour « %1 »").arg(query));
+
+    // ── réglages : on cherche avec ses mots (« batterie », « lag », « flou »…) ──
+    const QList<SettingEntry> settings = searchSettings(query);
+    if (!settings.isEmpty()) {
+        section("Réglages");
+        auto* box = new QVBoxLayout;
+        box->setSpacing(8);
+        for (const SettingEntry& e : settings) {
+            auto* row = new ClickableFrame;
+            row->setObjectName("panel");
+            row->setFocusPolicy(Qt::StrongFocus);
+            row->setCursor(Qt::PointingHandCursor);
+            row->setAccessibleName(e.title);
+            row->setAccessibleDescription(e.hint);
+            row->setMaximumWidth(860);
+            auto* h = new QHBoxLayout(row);
+            h->setContentsMargins(14, 10, 14, 10);
+            h->setSpacing(12);
+            auto* ic = new QLabel;
+            ic->setPixmap(gradientTile(34, "#8b5cf6", "#0ea5e9", e.icon));
+            h->addWidget(ic);
+            auto* col = new QVBoxLayout;
+            col->setSpacing(1);
+            col->addWidget(makeLabel(e.title, "cardTitle"));
+            col->addWidget(makeLabel(e.hint, "muted", true));
+            h->addLayout(col, 1);
+            h->addWidget(makeLabel("Ouvrir ›", "muted"));
+            connect(row, &ClickableFrame::clicked, this, [this, e] { m_win->goToSetting(e.page, e.anchor); });
+            box->addWidget(row);
+        }
+        lay->addLayout(box);
+    }
+
     QStringList known;
     auto* flow = new FlowWidget;
     for (const App& a : apps()) {

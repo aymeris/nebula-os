@@ -1,5 +1,6 @@
 // Nébula Store — applications, pilotes, personnalisation et boîte à outils de Nébula OS.
 // Usage : nebula-store [--tools|--drivers|--customize|--page NOM] [--search TEXTE] [--details ID]
+//         nebula-store --tray (réglages rapides dans la barre des tâches)
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFont>
@@ -7,6 +8,7 @@
 #include <QKeySequence>
 #include <QFile>
 #include <QLineEdit>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QPropertyAnimation>
@@ -23,6 +25,9 @@
 #include "mainwindow.h"
 #include "pages.h"
 #include "profile.h"
+#include "quicksettings.h"
+#include "settingsindex.h"
+#include "welcome.h"
 #include "theme.h"
 
 // ─────────────────────────────────────────────────────────────── auto-test de sécurité
@@ -180,6 +185,21 @@ static int runSelfTest(const QString& reportPath) {
     check(dp.get("files_view").toInt() == 1 && dp.str("layout") == "windows",
           "pack Bureau familier : explorateur en détails et barre classique");
 
+    // ── recherche des réglages : avec ses propres mots ──
+    auto firstHit = [](const QString& q) {
+        const QList<SettingEntry> hits = searchSettings(q);
+        return hits.isEmpty() ? QString() : hits.first().page + ":" + hits.first().anchor;
+    };
+    check(normalizeForSearch("  Économie d'ÉNERGIE ! ") == "economie d energie", "recherche : accents et majuscules ignorés");
+    check(firstHit("lag") == "perf:" && firstHit("ventilateur") == "perf:" && firstHit("batterie").startsWith("perf:"),
+          "recherche : « lag », « ventilateur », « batterie » mènent aux modes de performance");
+    check(firstHit("flou") == "customize:Flou et transparence", "recherche : « flou » mène au flou et à la transparence");
+    check(firstHit("raccourci clavier") == "customize:Raccourcis clavier", "recherche : plusieurs mots");
+    check(firstHit("lumière bleue") == "customize:Confort", "recherche : « lumière bleue » mène au mode nuit");
+    check(searchSettings("zzqx").isEmpty() && searchSettings("   ").isEmpty() &&
+              searchSettings(QString(5000, QChar('a'))).isEmpty(),
+          "recherche : rien d'inventé, entrée vide ou énorme sans effet");
+
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write(report.join('\n').toUtf8() + '\n');
@@ -216,9 +236,52 @@ int main(int argc, char* argv[]) {
     QCommandLineOption selftest("selftest", "Auto-test de sécurité (rapport dans un fichier)", "fichier");
     QCommandLineOption tour("tour", "Visite automatique de toutes les pages avec captures (tests)", "dossier");
     QCommandLineOption scroll("scroll", "Défilement de la page avant la capture, en pixels (tests)", "pixels", "0");
-    cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll});
+    QCommandLineOption tray("tray", "Réglages rapides dans la barre des tâches (lancé à la connexion)");
+    QCommandLineOption welcome("welcome", "Assistant d'accueil (type de PC, mode, bascules automatiques)");
+    QCommandLineOption firstRun("first-run", "Avec --welcome : seulement si l'assistant n'a jamais été terminé");
+    QCommandLineOption step("step", "Avec --welcome : étape affichée (tests)", "n", "0");
+    QCommandLineOption setting("setting", "Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »", "page:carte");
+    cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
+                    welcome, firstRun, step, setting});
     cli.process(app);
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
+
+    if (cli.isSet(welcome)) {
+        if (cli.isSet(firstRun) && !WelcomeWizard::shouldRun()) return 0;
+        const bool demo = QStandardPaths::findExecutable("flatpak").isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1";
+        const Desktop desk(demo);
+        app.setStyleSheet(makeStyle(desk.str("accent")));
+        WelcomeWizard wizard(demo);
+        wizard.setStep(cli.value(step).toInt());
+        if (cli.isSet(screenshot))
+            QTimer::singleShot(cli.value(delay).toInt(), &wizard, [&] {
+                wizard.grab().save(cli.value(screenshot));
+                wizard.reject();
+            });
+        wizard.exec();
+        return 0;
+    }
+
+    if (cli.isSet(tray)) {
+        // une seule icône par session
+        QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+        if (runtime.isEmpty()) runtime = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+        QLockFile lock(runtime + "/nebula-tray.lock");
+        lock.setStaleLockTime(0);
+        if (!cli.isSet(screenshot) && !lock.tryLock(0)) return 0;
+        QApplication::setQuitOnLastWindowClosed(false);
+        Desktop desktop(QStandardPaths::findExecutable("flatpak").isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1");
+        app.setStyleSheet(makeStyle(desktop.str("accent")));
+        QuickSettings quick(&desktop, desktop.demo());
+        if (cli.isSet(screenshot)) {
+            quick.panel()->popupAt(QGuiApplication::primaryScreen()->availableGeometry().center());
+            QTimer::singleShot(cli.value(delay).toInt(), &quick, [&] {
+                quick.panel()->grab().save(cli.value(screenshot));
+                QApplication::quit();
+            });
+        }
+        return QApplication::exec();
+    }
 
     Backend backend;
     Desktop desktop(backend.demo());
@@ -237,6 +300,10 @@ int main(int argc, char* argv[]) {
         win.doSearch();
     }
     if (cli.isSet(details)) win.showDetails(cli.value(details));
+    if (cli.isSet(setting)) {
+        const QString target = cli.value(setting);
+        win.goToSetting(target.section(':', 0, 0), target.section(':', 1));
+    }
 
     // apparition en fondu de la fenêtre
     win.setWindowOpacity(0.0);

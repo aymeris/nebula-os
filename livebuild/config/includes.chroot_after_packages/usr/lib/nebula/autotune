@@ -160,8 +160,9 @@ park_cores=no
 pin_cores=no
 
 [custom]
-start=notify-send -a GameMode -i applications-games \"Mode jeu activé\" \"Performances maximales\"
-end=notify-send -a GameMode -i applications-games \"Mode jeu désactivé\"" || true
+; bascule vers le mode de performance « jeu » (nebula-perf), puis retour au mode précédent
+start=nebula-perf game-start
+end=nebula-perf game-end" || true
 	did "$GMSG"
 fi
 

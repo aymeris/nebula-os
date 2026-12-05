@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <QDateTime>
+#include <QDialog>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -101,6 +103,30 @@ QPixmap roundedPixmap(const QPixmap& src, int size, qreal radiusRatio) {
     return out;
 }
 
+bool askConfirm(QWidget* parent, const QString& title, const QString& text, const QString& okText) {
+    QDialog dlg(parent);
+    dlg.setWindowTitle(title);
+    dlg.setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }");
+    auto* v = new QVBoxLayout(&dlg);
+    v->setContentsMargins(24, 22, 24, 18);
+    v->setSpacing(12);
+    v->addWidget(makeLabel(title, "h3"));
+    QLabel* body = makeLabel(text, "muted", true);
+    body->setMinimumWidth(380);
+    v->addWidget(body);
+    auto* buttons = new QHBoxLayout;
+    buttons->addStretch(1);
+    QPushButton* cancel = makeButton("Annuler", "ghost");
+    QPushButton* ok = makeButton(okText, "danger");
+    buttons->addWidget(cancel);
+    buttons->addWidget(ok);
+    v->addLayout(buttons);
+    cancel->setDefault(true);  // Entrée n'efface rien par erreur
+    QObject::connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+    QObject::connect(ok, &QPushButton::clicked, &dlg, &QDialog::accept);
+    return dlg.exec() == QDialog::Accepted;
+}
+
 void clearLayout(QLayout* layout) {
     while (QLayoutItem* item = layout->takeAt(0)) {
         if (QWidget* w = item->widget()) w->deleteLater();
@@ -127,11 +153,20 @@ void AppIcon::paintEvent(QPaintEvent* e) {
 ClickableFrame::ClickableFrame(QWidget* parent) : QFrame(parent) {
     setCursor(Qt::PointingHandCursor);
     setAttribute(Qt::WA_Hover);
+    setFocusPolicy(Qt::TabFocus);  // atteignable au clavier (Tab), activé par Entrée ou Espace
 }
 
 void ClickableFrame::mouseReleaseEvent(QMouseEvent* e) {
     if (e->button() == Qt::LeftButton && rect().contains(e->position().toPoint())) emit clicked();
     QFrame::mouseReleaseEvent(e);
+}
+
+void ClickableFrame::keyPressEvent(QKeyEvent* e) {
+    if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_Space) {
+        emit clicked();
+        return;
+    }
+    QFrame::keyPressEvent(e);
 }
 
 // ─────────────────────────────────────────────────────────────── boutons d'action

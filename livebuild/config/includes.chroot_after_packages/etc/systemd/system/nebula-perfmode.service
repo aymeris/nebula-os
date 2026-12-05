@@ -1,0 +1,15 @@
+[Unit]
+Description=Nébula OS — réapplique le dernier mode de performance choisi
+After=nebula-autotune.service power-profiles-daemon.service
+ConditionPathExists=/var/lib/nebula/perfmode.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/nebula-perfmode-helper restore
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,93 @@
+#include "settingsindex.h"
+
+#include <QRegularExpression>
+#include <algorithm>
+
+const QList<SettingEntry>& settingsIndex() {
+    static const QList<SettingEntry> v = {
+        // ── Performance & batterie ──
+        {"Modes de performance", "Ultra Éco, Éco, Équilibré, Performance, Qualité : autonomie ou fluidité en un clic",
+         "perf", "", "zap",
+         "performance batterie autonomie lag lent lente ramer rame saccade saccades fps jeu jeux economie eco "
+         "consommation ventilateur ventilo bruit bruyant chauffe chaud chaleur silencieux fluidite fluide rapide "
+         "puissance mode qualite beau"},
+        {"Bascules automatiques", "Change de mode tout seul : sur batterie, sur secteur, batterie faible, pendant un jeu",
+         "perf", "Bascules automatiques", "refresh",
+         "batterie secteur chargeur branche debranche automatique auto faible jeu jeux gamemode steam autonomie"},
+        {"Profil personnalisé (avancé)", "Processeur, turbo, carte graphique, fréquence d'écran, ombres, indexation…",
+         "perf", "Profil personnalisé", "wrench",
+         "avance avancee turbo processeur cpu gouverneur gpu carte graphique pcie aspm disque hz frequence ecran "
+         "60hz 144hz rafraichissement indexation baloo ombres tearing"},
+        {"Gestionnaire des tâches", "Voir et arrêter les programmes qui ralentissent le PC (Ctrl+Maj+Échap)",
+         "perf", "", "activity", "taches processus programme bloque plante ram memoire lent ralenti cpu usage"},
+        // ── Personnaliser ──
+        {"Packs de personnalisation", "Un style complet en un clic : couleurs, fond, barre, animations", "customize",
+         "", "sparkles", "pack packs theme themes style look apparence"},
+        {"Couleurs", "Couleur d'accent, thème sombre ou clair", "customize", "Couleurs", "palette",
+         "couleur couleurs accent sombre clair dark light theme"},
+        {"Fond d'écran", "Image du bureau et de l'écran de verrouillage", "customize", "Fond d'écran", "monitor",
+         "fond ecran wallpaper image photo bureau verrouillage"},
+        {"Barre des tâches et disposition", "Position, taille, barre flottante, dock", "customize",
+         "Barre des tâches et disposition", "grid", "barre taches panneau dock taskbar hud disposition menu demarrer"},
+        {"Fenêtres", "Boutons, bordures et transparence des menus", "customize", "Fenêtres", "layers",
+         "fenetre fenetres boutons bordures menus transparence titre macos"},
+        {"Animations", "Vitesse et style des mouvements du bureau", "customize", "Animations", "zap",
+         "animation animations vitesse lent lag rapide effet effets ouverture reduction gelatineuse"},
+        {"Flou et transparence", "Le verre dépoli de la barre, des menus et des fenêtres", "customize",
+         "Flou et transparence", "sparkles", "flou blur transparence transparent verre illisible effet effets"},
+        {"Icônes, texte et curseur", "Police, taille du texte, icônes et curseur de la souris", "customize",
+         "Icônes, texte et curseur", "type",
+         "police texte taille gros petit lisible illisible icones curseur souris pointeur flou"},
+        {"Confort et mode nuit", "Lumière nocturne, simple clic, coin actif", "customize", "Confort", "moon",
+         "nuit nocturne lumiere bleue yeux fatigue soir clic coin confort"},
+        {"Alt+Tab", "Animation du sélecteur de fenêtres", "customize", "Alt+Tab", "layers",
+         "alt tab alttab selecteur fenetres basculer changer"},
+        {"Explorateur de fichiers", "Dolphin : vue, aperçus, fichiers cachés", "customize", "Explorateur de fichiers",
+         "folder", "dolphin fichiers dossiers explorateur apercu miniatures caches documents images musique"},
+        {"Raccourcis clavier", "Changer les touches : capture d'écran, terminal, verrouillage…", "customize",
+         "Raccourcis clavier", "command", "raccourci raccourcis clavier touche touches meta windows combinaison"},
+        {"Réglages complets de KDE", "Écrans, son, réseau, comptes… et export de votre thème", "customize",
+         "Encore plus loin", "wrench", "kde plasma reglages systeme parametres exporter importer son reseau ecran"},
+        // ── Autres pages ──
+        {"Boîte à outils", "Mises à jour, nettoyage, sauvegarde, réparation", "tools", "", "toolbox",
+         "outils nettoyage nettoyer place disque plein sauvegarde reparer reparation mise jour lent"},
+        {"Pilotes & matériel", "Carte graphique, Wi-Fi, imprimante, micrologiciels", "drivers", "", "chip",
+         "pilote pilotes driver nvidia amd intel wifi imprimante materiel carte graphique bluetooth firmware"},
+    };
+    return v;
+}
+
+QString normalizeForSearch(const QString& text) {
+    QString s = text.normalized(QString::NormalizationForm_D).toLower();
+    s.remove(QRegularExpression(QStringLiteral("[\\x{0300}-\\x{036f}]")));  // accents
+    s.replace(QRegularExpression(QStringLiteral("[^a-z0-9+]+")), QStringLiteral(" "));
+    return s.simplified();
+}
+
+QList<SettingEntry> searchSettings(const QString& query, int max) {
+    const QStringList words = normalizeForSearch(query).split(' ', Qt::SkipEmptyParts);
+    if (words.isEmpty()) return {};
+    QList<QPair<int, SettingEntry>> scored;
+    for (const SettingEntry& e : settingsIndex()) {
+        const QString title = normalizeForSearch(e.title);
+        const QStringList hay = (title + ' ' + normalizeForSearch(e.hint) + ' ' + e.keywords).split(' ');
+        int score = 0;
+        bool all = true;
+        for (const QString& w : words) {
+            bool found = false;
+            for (const QString& h : hay)
+                if (h.startsWith(w) || (w.size() >= 4 && h.contains(w))) found = true;
+            if (!found) {
+                all = false;
+                break;
+            }
+            score += title.contains(w) ? 10 : 3;
+        }
+        if (all) scored.append({score, e});
+    }
+    std::stable_sort(scored.begin(), scored.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    QList<SettingEntry> out;
+    for (const auto& s : scored)
+        if (out.size() < max) out << s.second;
+    return out;
+}

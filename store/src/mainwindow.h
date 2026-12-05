@@ -64,6 +64,8 @@ public:
     void showExplore(const QString& category);
     void showDetails(const QString& appId);
     void doSearch();
+    // Ouvre une page et amène la carte « anchor » à l'écran (en dépliant les réglages avancés si besoin).
+    void goToSetting(const QString& page, const QString& anchor);
     void runTool(const QString& toolId);
     void installPack(const Pack& pack);
     QString appName(const QString& appId) const;

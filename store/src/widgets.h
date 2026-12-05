@@ -21,6 +21,8 @@ QPixmap gradientTile(int size, const QString& c1, const QString& c2, const QStri
 QPixmap letterAvatar(const QString& name, int size, const QString& appId = {});
 QPixmap roundedPixmap(const QPixmap& pm, int size, qreal radiusRatio = 0.22);
 void clearLayout(QLayout* layout);
+// Demande de confirmation claire avant une action importante (Rétablir…). Vrai si l'utilisateur confirme.
+bool askConfirm(QWidget* parent, const QString& title, const QString& text, const QString& okText);
 
 // Icône chargée paresseusement : seulement quand elle est réellement dessinée à l'écran.
 class AppIcon : public QLabel {
@@ -47,6 +49,7 @@ signals:
 
 protected:
     void mouseReleaseEvent(QMouseEvent* e) override;
+    void keyPressEvent(QKeyEvent* e) override;
 };
 
 class AppActions : public QWidget {

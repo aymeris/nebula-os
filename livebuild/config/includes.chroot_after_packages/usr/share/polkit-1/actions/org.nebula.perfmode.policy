@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Modes de performance : l'utilisateur assis devant le PC change de mode sans mot de passe.
+     Le programme autorisé n'accepte que les valeurs de /usr/share/nebula/perf-modes.json. -->
+<policyconfig>
+  <vendor>Nébula OS</vendor>
+  <icon_name>nebula-store</icon_name>
+  <action id="org.nebula.perfmode">
+    <description>Change the performance mode</description>
+    <description xml:lang="fr">Changer le mode de performance</description>
+    <message>Authentication is required to change the performance mode</message>
+    <message xml:lang="fr">Changer le mode de performance demande votre mot de passe</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/nebula-perfmode-helper</annotate>
+  </action>
+</policyconfig>

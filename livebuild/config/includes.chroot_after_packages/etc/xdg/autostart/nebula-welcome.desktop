@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Bienvenue dans Nébula OS
+Comment=Assistant du premier démarrage : type de PC, mode de performance, bascules automatiques
+Exec=nebula-store --welcome --first-run
+Icon=nebula-store
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

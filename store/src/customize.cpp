@@ -439,6 +439,7 @@ void PackCard::setSelected(bool on) {
 SettingsCard::SettingsCard(const QString& title, const QString& subtitle, const QString& icon, const QString& c1,
                            const QString& c2) {
     setObjectName("panel");
+    setProperty("anchor", title);  // cible de la recherche des réglages
     m_v = new QVBoxLayout(this);
     m_v->setContentsMargins(24, 20, 24, 20);
     m_v->setSpacing(14);
@@ -917,11 +918,51 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
         if (!path.isEmpty() && !d->importFrom(path)) m_win->toast()->showMessage("Fichier de thème invalide", false);
     });
     QPushButton* rst = makeButton("Réinitialiser", "danger", "history", "#e6e8f5");
-    connect(rst, &QPushButton::clicked, this, [d] { d->reset(); });
-    for (QPushButton* b : {all, exp, imp, rst}) row->addWidget(b);
+    connect(rst, &QPushButton::clicked, this, [this, d] {
+        if (askConfirm(this, "Rétablir l'apparence d'origine ?",
+                       "Couleurs, fond d'écran, barre, animations et effets reviennent au thème Nébula. "
+                       "Vos raccourcis clavier ne changent pas.", "Rétablir"))
+            d->reset();
+    });
+    for (QPushButton* b : {all, exp, imp}) row->addWidget(b);
     row->addStretch(1);
     c->vbox()->addLayout(row);
     lay->addWidget(c);
+
+    // ── Clair / Avancé : les réglages pointus sont repliés ─────────
+    static const QStringList advancedCards = {"Fenêtres", "Alt+Tab", "Explorateur de fichiers", "Raccourcis clavier",
+                                              "Encore plus loin"};
+    auto* advanced = new QWidget;
+    auto* al = new QVBoxLayout(advanced);
+    al->setContentsMargins(0, 0, 0, 0);
+    al->setSpacing(lay->spacing());
+    QList<QWidget*> moved;
+    for (int i = 0; i < lay->count(); ++i)
+        if (QWidget* w = lay->itemAt(i)->widget(); w && advancedCards.contains(w->property("anchor").toString())) moved << w;
+    for (QWidget* w : moved) {
+        lay->removeWidget(w);
+        al->addWidget(w);
+    }
+    auto* foldRow = new QHBoxLayout;
+    foldRow->setSpacing(8);
+    QPushButton* fold = makeButton("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾", "ghost", "wrench",
+                                   "#e6e8f5");
+    fold->setCheckable(true);
+    fold->setAccessibleName("Afficher les réglages avancés");
+    advanced->setProperty("expander", QVariant::fromValue<QObject*>(fold));
+    advanced->hide();
+    connect(fold, &QPushButton::toggled, this, [fold, advanced](bool on) {
+        advanced->setVisible(on);
+        fold->setText(on ? QStringLiteral("Masquer les réglages avancés  ▴")
+                         : QStringLiteral("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾"));
+    });
+    foldRow->addWidget(fold);
+    foldRow->addStretch(1);
+    // toujours visible et sans risque (une confirmation est demandée)
+    rst->setText("Rétablir l'apparence d'origine");
+    foldRow->addWidget(rst);
+    lay->addLayout(foldRow);
+    lay->addWidget(advanced);
     lay->addStretch(1);
 
     connect(d, &Desktop::changed, this, &CustomizePage::sync);

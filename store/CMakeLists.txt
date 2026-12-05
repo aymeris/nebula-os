@@ -14,7 +14,22 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Svg Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Widgets Svg Network)
+
+# Moteur des modes de performance (Qt Core seul) : partagé par le store, nebula-perf et l'outil root
+add_library(nebula-perfcore STATIC src/perfcore.cpp src/perfcore.h)
+target_link_libraries(nebula-perfcore PUBLIC Qt6::Core)
+target_include_directories(nebula-perfcore PUBLIC src)
+
+add_executable(nebula-perf src/perfcli.cpp)
+target_link_libraries(nebula-perf PRIVATE nebula-perfcore)
+add_executable(nebula-perfmode-helper src/perfhelper.cpp)
+target_link_libraries(nebula-perfmode-helper PRIVATE nebula-perfcore)
+# Tests sur un faux /sys (sans root) : ./perf-tests
+add_executable(perf-tests tests/perf_tests.cpp)
+target_link_libraries(perf-tests PRIVATE Qt6::Core)
+target_compile_definitions(perf-tests PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_dependencies(perf-tests nebula-perf nebula-perfmode-helper)
 
 add_executable(nebula-store WIN32
     src/main.cpp
@@ -27,11 +42,15 @@ add_executable(nebula-store WIN32
     src/widgets.cpp src/widgets.h
     src/pages.cpp src/pages.h
     src/customize.cpp src/customize.h
+    src/perf.cpp src/perf.h
+    src/quicksettings.cpp src/quicksettings.h
+    src/settingsindex.cpp src/settingsindex.h
+    src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc
 )
 
-target_link_libraries(nebula-store PRIVATE Qt6::Widgets Qt6::Svg Qt6::Network)
+target_link_libraries(nebula-store PRIVATE nebula-perfcore Qt6::Widgets Qt6::Svg Qt6::Network)
 # Pas de conversions implicites coûteuses, pas de messages de debug en Release
 target_compile_definitions(nebula-store PRIVATE $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>)
 # Développement : retrouve les fonds d'écran de l'arborescence live-build
@@ -41,26 +60,30 @@ target_compile_definitions(nebula-store PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_
 # LTO : optimisation de tout le programme à l'édition de liens
 include(CheckIPOSupported)
 check_ipo_supported(RESULT NEBULA_IPO OUTPUT NEBULA_IPO_MSG LANGUAGES CXX)
+set(NEBULA_TARGETS nebula-store nebula-perfcore nebula-perf nebula-perfmode-helper perf-tests)
+foreach(t ${NEBULA_TARGETS})
 if(NEBULA_IPO)
-    set_property(TARGET nebula-store PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    set_property(TARGET ${t} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 endif()
 
 if(MSVC)
-    target_compile_options(nebula-store PRIVATE /utf-8 /W3 /permissive- /guard:cf /GS $<$<CONFIG:Release>:/O2 /Gy /Gw>)
-    target_link_options(nebula-store PRIVATE /guard:cf /DYNAMICBASE /HIGHENTROPYVA $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)
+    target_compile_options(${t} PRIVATE /utf-8 /W3 /permissive- /guard:cf /GS $<$<CONFIG:Release>:/O2 /Gy /Gw>)
+    target_link_options(${t} PRIVATE /guard:cf /DYNAMICBASE /HIGHENTROPYVA $<$<CONFIG:Release>:/OPT:REF /OPT:ICF>)
 else()
-    target_compile_options(nebula-store PRIVATE -Wall -Wextra -Wformat -Wformat-security
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Wformat -Wformat-security
         # Durcissement (coût négligeable) : pile protégée, sauts contrôlés, vérification des tampons
         -fstack-protector-strong -fstack-clash-protection -fcf-protection
         $<$<CONFIG:Release>:-O2 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -ffunction-sections -fdata-sections -fno-plt
                             -fvisibility=hidden -fvisibility-inlines-hidden>)
     # code mort supprimé, bibliothèques inutiles non liées, durcissement (RELRO)
-    target_link_options(nebula-store PRIVATE
+    target_link_options(${t} PRIVATE
         $<$<CONFIG:Release>:-Wl,--gc-sections -Wl,-O1 -Wl,--as-needed>)
     if(NOT WIN32)  # RELRO : propre aux binaires ELF (Linux)
-        target_link_options(nebula-store PRIVATE $<$<CONFIG:Release>:-Wl,-z,relro,-z,now>)
+        target_link_options(${t} PRIVATE $<$<CONFIG:Release>:-Wl,-z,relro,-z,now>)
     endif()
 endif()
+endforeach()
 
 include(GNUInstallDirs)
-install(TARGETS nebula-store RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS nebula-store nebula-perf RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS nebula-perfmode-helper RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})

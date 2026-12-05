@@ -40,17 +40,19 @@ LB=$ROOT/livebuild
 INC=$LB/config/includes.chroot_after_packages
 
 echo "▸ Fins de ligne Unix et droits d'exécution des scripts"
-find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/libexec" "$INC/usr/lib/nebula" -type f ! -name nebula-store \
+find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/libexec" "$INC/usr/lib/nebula" -type f ! -name nebula-store ! -name nebula-perf ! -name nebula-perfmode-helper \
 	-exec sed -i 's/\r$//' {} +
 chmod +x "$LB"/auto/* "$LB"/config/hooks/normal/*
 chmod 755 "$INC/usr/bin/nebula-live-setup" "$INC/usr/libexec/nebula-tools"
 
-echo "▸ Compilation de Nébula Store (C++ / Qt 6)"
+echo "▸ Compilation de Nébula Store et des modes de performance (C++ / Qt 6)"
 cmake -S "$ROOT/store" -B "$ROOT/store/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$ROOT/store/build"
 install -Dm755 "$ROOT/store/build/nebula-store" "$INC/usr/bin/nebula-store"
-strip "$INC/usr/bin/nebula-store" || true
-ls -lh "$INC/usr/bin/nebula-store"
+install -Dm755 "$ROOT/store/build/nebula-perf" "$INC/usr/bin/nebula-perf"
+install -Dm755 "$ROOT/store/build/nebula-perfmode-helper" "$INC/usr/libexec/nebula-perfmode-helper"
+strip "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper" || true
+ls -lh "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper"
 
 echo "▸ Construction de l'ISO (cela prend 30 à 90 minutes)"
 cd "$LB"

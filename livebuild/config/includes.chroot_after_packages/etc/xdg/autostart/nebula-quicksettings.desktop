@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula — réglages rapides
+Comment=Mode de performance, Wi-Fi, Bluetooth, son, luminosité et mode nuit en un clic
+Exec=nebula-store --tray
+Icon=nebula-store
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

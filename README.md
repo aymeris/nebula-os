@@ -172,6 +172,57 @@ Optimisation automatique**. Un réglage changé à la main n'est pas écrasé ta
 
 Tests : `NEBULA_ROOT=/faux/système DRY_RUN=1 /usr/lib/nebula/autotune` simule un autre PC.
 
+## Modes de performance — façon « paliers de qualité »
+
+Un clic pour choisir l'équilibre entre **autonomie**, **fluidité** et **effets visuels**. Tout s'applique
+immédiatement, sans redémarrer, et reste choisi au démarrage suivant.
+
+| Mode | Pour quoi | Processeur | Effets | Écran |
+|---|---|---|---|---|
+| **Ultra Éco** | Autonomie maximale | économie, sans turbo | aucun, animations instantanées | 60 Hz, veille rapide |
+| **Éco** | Silencieux et frais | économie, sans turbo | légers (sans flou) | 60 Hz |
+| **Équilibré** *(par défaut)* | Le meilleur compromis | équilibré | les vôtres | fréquence native |
+| **Performance** | Réactivité et FPS | performance | légers | native, tearing permis (jeux) |
+| **Qualité** | Ultra visuel | équilibré | tous au maximum | native |
+| **Personnalisé** | Avancé | au choix | au choix | au choix |
+
+Chaque carte montre trois jauges (consommation, fluidité, effets) et explique en clair ce qu'elle change.
+
+- **Bascules automatiques** : Éco sur batterie, votre mode sur secteur, Ultra Éco sous 20 %, Performance
+  pendant un jeu (GameMode ou Steam) puis retour au mode précédent. Un choix manuel est retenu pour la
+  source d'alimentation actuelle.
+- **Mesures en direct** : consommation en watts, autonomie restante, charge du processeur, de la carte
+  graphique et de la mémoire.
+- **Réglages rapides dans la barre** (`nebula-store --tray`) : mode actif d'un coup d'œil, choix du palier,
+  Wi-Fi, Bluetooth, son, luminosité, mode nuit et mode performance en un clic.
+- **Assistant d'accueil** au premier démarrage : portable, PC fixe ou PC modeste / machine virtuelle →
+  mode recommandé → bascules automatiques (3 étapes, relançable depuis la page).
+- **Recherche des réglages** avec ses propres mots : « batterie », « lag », « lent », « flou »,
+  « ventilateur », « lumière bleue »… mène directement à la bonne carte (et déplie les réglages avancés).
+- **Clair / avancé** : les réglages pointus sont repliés ; « Rétablir les réglages par défaut » reste
+  toujours visible et demande confirmation.
+- **Adapté au PC** : sans batterie, en machine virtuelle, sous X11 ou avec une carte NVIDIA, ce qui ne
+  s'applique pas est désactivé et expliqué.
+
+**Architecture (tout en C++ / Qt 6)** — le moteur est séparé de l'interface :
+
+| Élément | Rôle |
+|---|---|
+| `store/src/perfcore.*` | Moteur partagé : profils, matériel, mesures, règles automatiques, effets de session |
+| `nebula-perf` (`store/src/perfcli.cpp`) | Commande utilisateur : `set`, `custom`, `auto`, `reset`, `status --json`, `daemon`, `game-start/end` |
+| `nebula-perfmode-helper` (`store/src/perfhelper.cpp`) | Partie root via **pkexec + polkit** (`org.nebula.perfmode`) : profil d'énergie (power-profiles-daemon), turbo, PCIe, carte graphique, disques. Aucune commande shell, liste blanche stricte, **retour arrière** automatique si le processeur refuse |
+| `/usr/share/nebula/perf-modes.json` | Les profils, lisibles et commentés |
+| `nebula-perfmode.service` | Réapplique le dernier mode au démarrage |
+| `store/tests/perf_tests.cpp` | 46 vérifications sur un faux `/sys` (lancées par la CI et par `build.sh`) |
+
+```bash
+nebula-perf                    # état en clair
+nebula-perf set eco            # ultra-eco | eco | balanced | performance | quality | custom
+nebula-perf custom effects=light refresh=60 turbo=off
+nebula-perf auto on battery=eco ac=balanced low=20 games=on
+nebula-perf reset              # Équilibré + bascules d'origine
+```
+
 ## Personnaliser Nébula — tout se modifie
 
 Le centre de personnalisation s'ouvre depuis **Nébula Store → Personnaliser**, depuis l'icône du dock,

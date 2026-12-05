@@ -11,6 +11,9 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPropertyAnimation>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QAbstractButton>
 #include <QShortcut>
 #include <QTimer>
 #include <QWheelEvent>
@@ -22,6 +25,7 @@
 #include "fx.h"
 #include "icons.h"
 #include "pages.h"
+#include "perf.h"
 #include "profile.h"
 #include "theme.h"
 
@@ -152,7 +156,8 @@ void OperationsDrawer::queueChanged() {
 struct NavEntry { const char* key; const char* text; const char* icon; };
 static const NavEntry NAV[] = {{"discover", "Découvrir", "compass"},      {"explore", "Explorer", "grid"},
                                {"installed", "Installées", "package"},     {"updates", "Mises à jour", "refresh"},
-                               {"customize", "Personnaliser", "palette"},  {"tools", "Boîte à outils", "toolbox"},
+                               {"customize", "Personnaliser", "palette"},  {"perf", "Performance & Batterie", "zap"},
+                               {"tools", "Boîte à outils", "toolbox"},
                                {"drivers", "Pilotes & matériel", "monitor"}};
 
 MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
@@ -194,6 +199,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
                    {"installed", [this] { return new InstalledPage(this); }},
                    {"updates", [this] { return new UpdatesPage(this); }},
                    {"customize", [this] { return new CustomizePage(this); }},
+                   {"perf", [this] { return new PerformancePage(this); }},
                    {"tools", [this] { return new ToolsPage(this); }},
                    {"drivers", [this] { return new DriversPage(this); }},
                    {"search", [this] { return new SearchPage(this); }},
@@ -295,7 +301,7 @@ QWidget* MainWindow::buildTopbar() {
     h->addWidget(backBtn);
     m_search = new QLineEdit;
     m_search->setObjectName("searchBox");
-    m_search->setPlaceholderText("Rechercher parmi des milliers d'applications…");
+    m_search->setPlaceholderText("Rechercher une application ou un réglage (batterie, flou, raccourcis…)");
     m_search->setToolTip("Ctrl+F");
     m_search->setClearButtonEnabled(true);
     m_search->setMaximumWidth(560);
@@ -416,6 +422,35 @@ void MainWindow::doSearch() {
     }
     static_cast<SearchPage*>(searchPage)->search(q);
     if (m_stack->currentWidget() != searchPage) go("search", true, 1);
+}
+
+void MainWindow::goToSetting(const QString& key, const QString& anchor) {
+    go(key);
+    if (anchor.isEmpty()) return;
+    QWidget* p = page(key);
+    QWidget* target = nullptr;
+    for (QWidget* w : p->findChildren<QWidget*>())
+        if (w->property("anchor").toString() == anchor) target = w;
+    if (!target) return;
+    // réglage replié (« Réglages avancés ») : on déplie d'abord
+    for (QWidget* a = target; a && a != p; a = a->parentWidget())
+        if (auto* b = qobject_cast<QAbstractButton*>(a->property("expander").value<QObject*>()); b && !a->isVisibleTo(p))
+            b->setChecked(true);
+    QPointer<QWidget> t(target);
+    QTimer::singleShot(380, this, [p, t] {
+        auto* sa = qobject_cast<QScrollArea*>(p);
+        if (!t || !sa || !sa->widget()) return;
+        sa->verticalScrollBar()->setValue(t->mapTo(sa->widget(), QPoint(0, 0)).y() - 24);
+        // repère visuel pendant 1,6 s, puis le focus clavier va dans la carte
+        const QString before = t->styleSheet();
+        t->setStyleSheet(QStringLiteral("#panel { border: 2px solid %1; }").arg(Accent::primary()));
+        QTimer::singleShot(1600, t, [t, before] { t->setStyleSheet(before); });
+        for (QWidget* w : t->findChildren<QWidget*>())
+            if ((w->focusPolicy() & Qt::TabFocus) && w->isVisible()) {
+                w->setFocus(Qt::TabFocusReason);
+                break;
+            }
+    });
 }
 
 void MainWindow::updateBadge() {
