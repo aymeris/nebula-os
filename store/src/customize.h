@@ -120,6 +120,11 @@ private:
     QWidget* seg(const QString& key, const QList<QPair<QVariant, QString>>& options);
     QWidget* slider(const QString& key, int lo, int hi, std::function<QString(int)> fmt, bool live = false);
     void sync(const QString& key, const QVariant& value);
+    void editShortcut(const QString& id);
+
+    QHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour
+    QHash<QString, QPushButton*> m_shortcutButtons;
+    QHash<QString, ImageTile*> m_switcherTiles;
 
     MainWindow* m_win;
     Desktop* m_d;

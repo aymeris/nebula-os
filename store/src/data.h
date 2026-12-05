@@ -56,6 +56,13 @@ struct ThemePack {
     QVariantMap settings;   // réglages appliqués (validés comme tous les autres)
 };
 
+// Raccourci clavier global modifiable depuis « Personnaliser » (appliqué via KGlobalAccel / D-Bus).
+struct ShortcutDef {
+    QString id, label, component, action, componentName, actionName, def;
+};
+const QVector<ShortcutDef>& shortcutDefs();
+const QVector<Choice>& switchers();
+
 const QVector<ThemePack>& themePacks();
 inline const ThemePack* findThemePack(const QString& id) {
     for (const auto& p : themePacks())

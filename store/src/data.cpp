@@ -1,6 +1,8 @@
 // Fichier GÉNÉRÉ à partir du catalogue Nébula — ne pas modifier à la main sans raison.
 #include "data.h"
 
+#include <iterator>
+
 const QVector<Category>& categories() {
     static const QVector<Category> v = {
         {"games", "Jeux", "gamepad", "#f43f5e", "#8b5cf6"},
@@ -325,6 +327,9 @@ const QVector<Tool>& tools() {
         {"update", "Tout mettre à jour", "Système, pilotes et applications en une seule fois", "refresh", "#8b5cf6", "#22d3ee", "system", "update-all", "", false},
         {"clean", "Nettoyer le système", "Libère de l'espace : caches, paquets et runtimes inutiles", "eraser", "#14b8a6", "#22d3ee", "system", "clean", "", false},
         {"firmware", "Mise à jour des firmwares", "BIOS, SSD, docks… via LVFS (fwupd)", "chip", "#64748b", "#22d3ee", "system", "", "fwupdmgr refresh --force; fwupdmgr get-updates; fwupdmgr update -y --no-reboot-check", false},
+        {"taskmgr", "Gestionnaire des tâches", "Processus, mémoire, processeur, réseau… (Ctrl+Maj+Échap)", "activity", "#22c55e", "#0ea5e9", "system", "", "setsid -f plasma-systemmonitor >/dev/null 2>&1", false},
+        {"files", "Explorateur de fichiers", "Documents, Images, Musique, Vidéos, Téléchargements (Meta+E)", "folder", "#f59e0b", "#ef4444", "system", "", "setsid -f dolphin \"$HOME\" >/dev/null 2>&1", false},
+        {"terminal-images", "Images dans le terminal", "Commandes img, gif, vid, qrc, fond et palette : le mode d'emploi", "image", "#ec4899", "#8b5cf6", "system", "", "setsid -f konsole --hold -e terminal-aide >/dev/null 2>&1", false},
         {"kernel", "Noyau Linux récent", "Noyau des backports Debian : meilleur support du matériel récent", "layers", "#6366f1", "#d946ef", "system", "kernel-backports", "", false},
         {"performance", "Mode performance", "Bascule le processeur en mode performances maximales", "zap", "#f59e0b", "#ef4444", "system", "", "powerprofilesctl set performance && powerprofilesctl get", false},
         {"battery", "Mode économie", "Prolonge l'autonomie sur portable", "battery", "#22c55e", "#14b8a6", "system", "", "powerprofilesctl set power-saver && powerprofilesctl get", false},
@@ -409,6 +414,10 @@ const QHash<QString, QString>& iconPaths() {
         {"wine", "<path d=\"M8 22h8M12 15v7\"/><path d=\"M7 2h10l1 6a6 6 0 0 1-12 0z\"/>"},
         {"type", "<path d=\"M4 7V4h16v3\"/><path d=\"M9 20h6M12 4v16\"/>"},
         {"coffee", "<path d=\"M17 8h1a4 4 0 1 1 0 8h-1\"/><path d=\"M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z\"/><path d=\"M6 2v2M10 2v2M14 2v2\"/>"},
+        {"folder", "<path d=\"M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>"},
+        {"command", "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><path d=\"M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10\"/>"},
+        {"activity", "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>"},
+        {"image", "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"M21 15l-5-5L5 21\"/>"},
         {"box", "<path d=\"M21 8l-9-5-9 5 9 5z\"/><path d=\"M3 8v8l9 5 9-5V8\"/><path d=\"M7.5 5.5l9 5\"/>"},
     };
     return v;
@@ -552,6 +561,13 @@ const QHash<QString, QString>& settingMessages() {
         {"cursor_size", "Taille du curseur appliquée (prochaine session)"},
         {"wobbly", "Effet mis à jour"},
         {"night_light", "Lumière nocturne mise à jour"},
+        {"switcher", "Style d'Alt+Tab appliqué"},
+        {"switcher_highlight", "Alt+Tab mis à jour"},
+        {"files_view", "Affichage de l'explorateur modifié (rouvrez Dolphin)"},
+        {"files_hidden", "Explorateur mis à jour (rouvrez Dolphin)"},
+        {"files_previews", "Explorateur mis à jour (rouvrez Dolphin)"},
+        {"files_fullpath", "Explorateur mis à jour (rouvrez Dolphin)"},
+        {"files_tabs", "Explorateur mis à jour (rouvrez Dolphin)"},
         {"night_temp", "Température de la lumière nocturne réglée"},
         {"single_click", "Ouverture des fichiers mise à jour"},
         {"hot_corner", "Coin actif mis à jour"},
@@ -603,7 +619,50 @@ QVariantMap defaultSettings() {
     m.insert("single_click", QVariant(false));
     m.insert("hot_corner", QVariant(true));
     m.insert("borderless_max", QVariant(false));
+    m.insert("switcher", QVariant(QString("thumbnail_grid")));
+    m.insert("switcher_highlight", QVariant(true));
+    m.insert("files_view", QVariant(0));
+    m.insert("files_hidden", QVariant(false));
+    m.insert("files_previews", QVariant(true));
+    m.insert("files_fullpath", QVariant(false));
+    m.insert("files_tabs", QVariant(true));
+    for (const ShortcutDef& sc : shortcutDefs()) m.insert("sc_" + sc.id, QVariant(sc.def));
     return m;
+}
+
+const QVector<ShortcutDef>& shortcutDefs() {
+    static const QVector<ShortcutDef> v = {
+        {"overview", "Vue d'ensemble (toutes les fenêtres)", "kwin", "Overview", "KWin", "Toggle Overview", "Meta+W"},
+        {"alttab", "Passer d'une fenêtre à l'autre", "kwin", "Walk Through Windows", "KWin", "Walk Through Windows", "Alt+Tab"},
+        {"desktop", "Afficher le bureau", "kwin", "Show Desktop", "KWin", "Peek at Desktop", "Meta+D"},
+        {"close", "Fermer la fenêtre", "kwin", "Window Close", "KWin", "Close Window", "Alt+F4"},
+        {"maximize", "Agrandir la fenêtre", "kwin", "Window Maximize", "KWin", "Maximize Window", "Meta+PgUp"},
+        {"minimize", "Réduire la fenêtre", "kwin", "Window Minimize", "KWin", "Minimize Window", "Meta+PgDown"},
+        {"lock", "Verrouiller la session", "ksmserver", "Lock Session", "ksmserver", "Lock Session", "Meta+L"},
+        {"search", "Recherche (KRunner)", "org.kde.krunner.desktop", "_launch", "KRunner", "Launch", "Alt+Space"},
+        {"terminal", "Ouvrir le terminal", "org.kde.konsole.desktop", "_launch", "Konsole", "Launch", "Ctrl+Alt+T"},
+        {"files", "Ouvrir l'explorateur de fichiers", "org.kde.dolphin.desktop", "_launch", "Dolphin", "Launch", "Meta+E"},
+        {"taskmgr", "Gestionnaire des tâches", "org.kde.plasma-systemmonitor.desktop", "_launch", "System Monitor", "Launch",
+         "Ctrl+Shift+Esc"},
+        {"screenshot", "Capture d'une zone de l'écran", "org.kde.spectacle.desktop", "RectangularRegionScreenShot",
+         "Spectacle", "Capture Rectangular Region", "Meta+Shift+S"},
+        {"store", "Ouvrir Nébula Store", "nebula-store.desktop", "_launch", "Nébula Store", "Launch", "Meta+N"},
+        {"customize", "Ouvrir Personnaliser", "nebula-customize.desktop", "_launch", "Personnaliser Nébula", "Launch", "Meta+I"},
+    };
+    return v;
+}
+
+const QVector<Choice>& switchers() {
+    static const QVector<Choice> v = {
+        {QVariant(QString("thumbnail_grid")), "Grille de miniatures"},
+        {QVariant(QString("coverswitch")), "Cover Flow 3D"},
+        {QVariant(QString("flipswitch")), "Pile 3D"},
+        {QVariant(QString("big_icons")), "Grandes icônes"},
+        {QVariant(QString("sidebar")), "Barre latérale"},
+        {QVariant(QString("compact")), "Liste compacte"},
+        {QVariant(QString("org.kde.breeze.desktop")), "Classique Breeze"},
+    };
+    return v;
 }
 
 const QVector<Choice>& materials() {
@@ -618,6 +677,10 @@ const QVector<Choice>& materials() {
 // Réglages communs, puis spécifiques à chaque pack.
 static QVariantMap packSettings(std::initializer_list<std::pair<const char*, QVariant>> values) {
     QVariantMap m = defaultSettings();
+    // un pack change l'apparence : vos raccourcis et votre explorateur restent à vous,
+    // sauf si le pack les règle explicitement
+    for (auto it = m.begin(); it != m.end();)
+        it = (it.key().startsWith("sc_") || it.key().startsWith("files_")) ? m.erase(it) : std::next(it);
     m.insert("preset", QString("custom"));
     for (const auto& kv : values) m.insert(QString::fromUtf8(kv.first), kv.second);
     return m;
@@ -691,6 +754,49 @@ const QVector<ThemePack>& themePacks() {
          packSettings({{"material", QString("breeze")}, {"mode", QString("light")}, {"accent", QString("#3b82f6")},
                        {"wallpaper", QString("NebulaLight")}, {"icons", QString("breeze")}, {"layout", QString("windows")},
                        {"panel_size", 44}, {"menu_opacity", 100}, {"translucent_move", false}, {"blur", 5}})},
+        {"cinema", "Cinéma", "Noir profond, rouge velours et animations lentes, comme une salle obscure", "Nouveau",
+         "#ef4444", "#7f1d1d",
+         {"Fond Graphite", "Accent rouge velours", "Alt+Tab en Cover Flow 3D", "Animations cinématiques",
+          "Fenêtres inactives assombries", "Lumière nocturne"},
+         packSettings({{"accent", QString("#ef4444")}, {"wallpaper", QString("Graphite")}, {"layout", QString("dock")},
+                       {"icons", QString("Papirus-Dark")}, {"switcher", QString("coverswitch")}, {"anim_speed", 6},
+                       {"open_effect", QString("glide")}, {"minimize_effect", QString("magiclamp")},
+                       {"dim_inactive", true}, {"blur", 12}, {"night_light", true}, {"night_temp", 4200},
+                       {"terminal_opacity", 85}})},
+        {"aurore", "Aurore polaire", "Voiles verts et cyan dans un ciel arctique, en verre liquide", "Nouveau",
+         "#22d3ee", "#10b981",
+         {"Fond Aurore", "Matière Liquid Glass sombre", "Alt+Tab en pile 3D", "Dock flottant", "Flou intense"},
+         packSettings({{"material", QString("liquidglass")}, {"accent", QString("#22d3ee")},
+                       {"wallpaper", QString("Aurora")}, {"layout", QString("dock")}, {"switcher", QString("flipswitch")},
+                       {"panel_floating", true}, {"blur", 13}, {"noise", 2}, {"anim_speed", 5},
+                       {"open_effect", QString("scale")}, {"desktop_effect", QString("slide")}, {"terminal_opacity", 75}})},
+        {"sakura-zen", "Sakura Zen", "Cerisiers en fleurs, mode clair, tout en douceur et sans distraction", "Nouveau",
+         "#f472b6", "#fb7185",
+         {"Fond Sakura", "Mode clair, accent rose", "Disposition épurée", "Alt+Tab en grandes icônes", "Fondus doux"},
+         packSettings({{"mode", QString("light")}, {"accent", QString("#f472b6")}, {"wallpaper", QString("Sakura")},
+                       {"icons", QString("Papirus")}, {"layout", QString("gnome")}, {"switcher", QString("big_icons")},
+                       {"open_effect", QString("fade")}, {"desktop_effect", QString("fadedesktop")},
+                       {"anim_speed", 5}, {"menu_opacity", 85}, {"font", QString("Inter")}})},
+        {"familier", "Bureau familier", "Comme sous Windows : barre en bas, menu Démarrer, Alt+Tab en grille, "
+                                          "explorateur en détails", "Nouveau", "#2563eb", "#38bdf8",
+         {"Barre des tâches classique", "Alt+Tab en grille de miniatures", "Explorateur : vue détaillée",
+          "Coin actif désactivé", "Boutons de fenêtre à droite"},
+         packSettings({{"accent", QString("#2563eb")}, {"wallpaper", QString("Nebula")}, {"layout", QString("windows")},
+                       {"panel_position", QString("bottom")}, {"panel_size", 46}, {"panel_floating", false},
+                       {"panel_fill", true}, {"switcher", QString("thumbnail_grid")}, {"switcher_highlight", true},
+                       {"files_view", 1}, {"files_previews", true}, {"buttons_left", false},
+                       {"hot_corner", false}, {"single_click", false}, {"borders", QString("Tiny")}})},
+        {"performance", "Performance", "Effets allégés pour les PC modestes : tout va plus vite", "PC modestes",
+         "#84cc16", "#22c55e",
+         {"Matière Breeze opaque", "Animations très rapides", "Flou minimal, menus opaques",
+          "Alt+Tab en liste compacte", "Aucun effet coûteux"},
+         packSettings({{"material", QString("breeze")}, {"accent", QString("#84cc16")}, {"wallpaper", QString("Graphite")},
+                       {"layout", QString("windows")}, {"panel_floating", false}, {"anim_speed", 1},
+                       {"open_effect", QString("none")}, {"minimize_effect", QString("none")},
+                       {"desktop_effect", QString("none")}, {"wobbly", false}, {"translucent_move", false},
+                       {"dim_inactive", false}, {"fall_apart", false}, {"shake_cursor", false}, {"blur", 1},
+                       {"noise", 0}, {"menu_opacity", 100}, {"terminal_opacity", 100},
+                       {"switcher", QString("compact")}, {"switcher_highlight", false}})},
     };
     return v;
 }

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Nébula OS — gif : afficher un GIF animé dans le terminal (Ctrl+C pour arrêter). Voir « img -h ».
+NEBULA_IMG_NAME=gif exec img "$@"

@@ -4,11 +4,14 @@
 #include <QCommandLineParser>
 #include <QFont>
 #include <QImageReader>
+#include <QKeySequence>
 #include <QFile>
 #include <QLineEdit>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QPropertyAnimation>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTimer>
 #include <QWheelEvent>
 #include <functional>
@@ -80,6 +83,51 @@ static int runSelfTest(const QString& reportPath) {
     d.set("hot_corner", false, false);
     check(d.commands("hot_corner").value(0).contains("9"), "coin actif désactivé → BorderActivate=9");
 
+    // Alt+Tab, explorateur, raccourcis
+    d.set("switcher", QStringLiteral("../../etc/evil"), false);
+    check(d.str("switcher") == "thumbnail_grid", "style Alt+Tab inconnu refusé");
+    d.set("switcher", QStringLiteral("coverswitch"), false);
+    check(d.commands("switcher").value(0).join(' ').contains("LayoutName coverswitch"), "Alt+Tab Cover Flow → kwinrc [TabBox]");
+    d.set("files_view", 7, false);
+    check(d.get("files_view").toInt() == 2, "affichage de l'explorateur borné (0 à 2)");
+    d.set("files_hidden", true, false);
+    check(d.commands("files_hidden").last().join(' ').contains("HiddenFilesShown true"),
+          "explorateur : fichiers cachés écrits dans la vue globale");
+    {
+        bool ok = false;
+        check(canonicalShortcut("Meta+E", &ok) == "Meta+E" && ok, "raccourci Meta+E accepté");
+        canonicalShortcut("E", &ok);
+        check(!ok, "raccourci lettre seule refusé (bloquerait la saisie)");
+        canonicalShortcut("Ctrl+A, Ctrl+B", &ok);
+        check(!ok, "raccourci à plusieurs touches refusé");
+        canonicalShortcut("Ctrl+Shift", &ok);
+        check(!ok, "raccourci sans vraie touche refusé");
+        canonicalShortcut("Ctrl+Alt+T\nreboot", &ok);
+        check(!ok, "raccourci piégé refusé");
+        canonicalShortcut("", &ok);
+        check(ok, "raccourci vide accepté (aucun)");
+        QStringList bad, seen;
+        for (const ShortcutDef& sc : shortcutDefs()) {
+            const QString canon = canonicalShortcut(sc.def, &ok);
+            if (!ok || canon != sc.def || seen.contains(canon)) bad << sc.id;
+            seen << canon;
+        }
+        check(bad.isEmpty(), QStringLiteral("raccourcis par défaut valides, canoniques et sans conflit%1")
+                                 .arg(bad.isEmpty() ? QString() : " : " + bad.join(", ")));
+    }
+    d.set("sc_files", QStringLiteral("Meta+F"), false);
+    {
+        const QList<QStringList> sc = d.commands("sc_files");
+        const QString call = sc.value(1).join(' ');
+        check(d.str("sc_files") == "Meta+F" && call.contains("setForeignShortcutKeys asa(ai) 4 org.kde.dolphin.desktop _launch") &&
+                  call.endsWith(QString::number(QKeySequence("Meta+F").operator[](0).toCombined()) + " 0 0 0"),
+              "raccourci explorateur → KGlobalAccel (D-Bus)");
+    }
+    d.set("sc_files", QString(), false);
+    check(d.commands("sc_files").value(1).last() == "0", "raccourci « aucun » → liste de touches vide");
+    d.set("sc_files", QStringLiteral("rm -rf"), false);
+    check(d.str("sc_files") == "Meta+E", "raccourci piégé refusé (retour au raccourci par défaut)");
+
     // 4. Catalogue : identifiants valides et uniques, catégories existantes, packs cohérents
     {
         QStringList seen, bad;
@@ -123,6 +171,14 @@ static int runSelfTest(const QString& reportPath) {
           "Liquid Glass : palette et style Kvantum demandés à KDE");
     dp.set("accent", QStringLiteral("#ff0000"), false);
     check(dp.str("pack") == "custom", "retouche manuelle : le pack passe en « personnalisé »");
+    dp.set("sc_files", QStringLiteral("Meta+F"), false);
+    dp.set("files_hidden", true, false);
+    dp.applyPack(*findThemePack("cinema"));
+    check(dp.str("sc_files") == "Meta+F" && dp.get("files_hidden").toBool() && dp.str("switcher") == "coverswitch",
+          "un pack garde vos raccourcis et votre explorateur, et change l'Alt+Tab");
+    dp.applyPack(*findThemePack("familier"));
+    check(dp.get("files_view").toInt() == 1 && dp.str("layout") == "windows",
+          "pack Bureau familier : explorateur en détails et barre classique");
 
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);
@@ -159,7 +215,8 @@ int main(int argc, char* argv[]) {
     QCommandLineOption delay("delay", "Délai avant capture (ms)", "ms", "2500");
     QCommandLineOption selftest("selftest", "Auto-test de sécurité (rapport dans un fichier)", "fichier");
     QCommandLineOption tour("tour", "Visite automatique de toutes les pages avec captures (tests)", "dossier");
-    cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest});
+    QCommandLineOption scroll("scroll", "Défilement de la page avant la capture, en pixels (tests)", "pixels", "0");
+    cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll});
     cli.process(app);
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
@@ -223,6 +280,10 @@ int main(int argc, char* argv[]) {
 
     if (cli.isSet(screenshot)) {
         QTimer::singleShot(cli.value(delay).toInt(), &win, [&] {
+            if (const int px = cli.value(scroll).toInt(); px > 0)
+                for (QScrollArea* sa : win.findChildren<QScrollArea*>())
+                    if (sa->isVisible()) sa->verticalScrollBar()->setValue(px);
+            QCoreApplication::processEvents();
             win.grab().save(cli.value(screenshot));
             QApplication::quit();
         });

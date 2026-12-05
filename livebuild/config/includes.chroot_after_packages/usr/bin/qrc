@@ -1,0 +1,65 @@
+#!/bin/bash
+# Nébula OS — qrc : afficher un QR code dans le terminal (lien, texte ou connexion Wi-Fi).
+set -u
+
+usage() {
+	cat <<'EOF'
+qrc — QR code dans le terminal (à scanner avec un téléphone)
+
+  qrc https://exemple.fr              un lien
+  qrc "Bonjour !"                     un texte
+  echo "texte" | qrc                  depuis une autre commande
+  qrc --wifi "MaBox"                  partager le Wi-Fi (le mot de passe est demandé, jamais affiché)
+  qrc -o code.png "texte"             enregistrer en image PNG
+
+Voir aussi : img, gif, vid, fond, palette, titre, terminal-aide
+EOF
+}
+
+die() { printf 'qrc : %s\n' "$1" >&2; exit "${2:-1}"; }
+command -v qrencode >/dev/null 2>&1 || die "qrencode est absent (sudo apt install qrencode)"
+
+# caractères spéciaux du format Wi-Fi : \ ; , : "
+wifi_escape() {
+	local s=${1//\\/\\\\}
+	s=${s//;/\\;}; s=${s//,/\\,}; s=${s//:/\\:}; s=${s//\"/\\\"}
+	printf '%s' "$s"
+}
+
+out="" text=""
+case ${1:-} in
+-h | --help) usage; exit 0 ;;
+-o)
+	[ $# -ge 2 ] || die "indiquez le fichier PNG" 2
+	out=$2; shift 2 ;;
+esac
+
+if [ "${1:-}" = --wifi ]; then
+	[ $# -ge 2 ] || die "indiquez le nom du réseau : qrc --wifi \"MaBox\"" 2
+	ssid=$2
+	if [ $# -ge 3 ]; then
+		pass=$3
+	else
+		read -rsp "Mot de passe du Wi-Fi « $ssid » (vide = réseau ouvert) : " pass </dev/tty; echo
+	fi
+	if [ -n "$pass" ]; then
+		text="WIFI:T:WPA;S:$(wifi_escape "$ssid");P:$(wifi_escape "$pass");;"
+	else
+		text="WIFI:T:nopass;S:$(wifi_escape "$ssid");;"
+	fi
+elif [ $# -gt 0 ]; then
+	text=$*
+elif [ ! -t 0 ]; then
+	text=$(head -c 4000)
+else
+	usage; exit 0
+fi
+[ -n "$text" ] || die "rien à encoder"
+[ ${#text} -le 2900 ] || die "texte trop long pour un QR code (2900 caractères maximum)"
+
+if [ -n "$out" ]; then
+	case ${out,,} in *.png) ;; *) out=$out.png ;; esac
+	printf '%s' "$text" | qrencode -s 10 -m 2 -o "$out" && printf 'QR code enregistré : %s\n' "$out"
+else
+	printf '%s' "$text" | qrencode -t ANSIUTF8 -m 2
+fi

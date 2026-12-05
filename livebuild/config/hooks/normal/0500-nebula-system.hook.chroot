@@ -124,6 +124,7 @@ fi
 
 # ── Boîte à outils OSINT (préinstallée) ────────────────────────────
 chmod 755 /usr/lib/nebula/install-osint /usr/bin/osint
+chmod 755 /usr/bin/img /usr/bin/gif /usr/bin/vid /usr/bin/qrc /usr/bin/fond /usr/bin/palette /usr/bin/titre /usr/bin/terminal-aide
 /usr/lib/nebula/install-osint || echo "[nebula] ATTENTION : boîte à outils OSINT incomplète"
 
 # ── Applications Flathub (Roblox, Steam…) ──────────────────────────

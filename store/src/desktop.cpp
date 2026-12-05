@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -152,6 +153,31 @@ static QString panelOptionsJs(const QVariantMap& s) {
 // Sécurité : toute valeur (fichier de réglages, thème importé, interface) passe par une liste
 // blanche avant d'être écrite dans KDE ou insérée dans le script envoyé à Plasma.
 // Une valeur inconnue ou hors limites est remplacée par la valeur par défaut.
+QString canonicalShortcut(const QString& text, bool* ok) {
+    if (ok) *ok = false;
+    const QString t = text.trimmed();
+    if (t.isEmpty() || t.compare("none", Qt::CaseInsensitive) == 0) {
+        if (ok) *ok = true;
+        return {};
+    }
+    if (t.size() > 48 || t.contains(',') || t.contains('\t') || t.contains('\n')) return {};
+    const QKeySequence ks = QKeySequence::fromString(t, QKeySequence::PortableText);
+    if (ks.count() != 1) return {};
+    const QKeyCombination kc = ks[0];
+    const int key = kc.key();
+    if (key == 0 || key == Qt::Key_unknown) return {};
+    static const QList<int> modifierKeys = {Qt::Key_Shift, Qt::Key_Control, Qt::Key_Meta, Qt::Key_Alt,
+                                            Qt::Key_AltGr, Qt::Key_Super_L, Qt::Key_Super_R};
+    if (modifierKeys.contains(key)) return {};
+    // une lettre, un chiffre ou une ponctuation sans Ctrl/Alt/Meta empêcherait d'écrire ce caractère
+    const auto mods = kc.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+    if (!mods && key >= Qt::Key_Space && key <= Qt::Key_ydiaeresis) return {};
+    const QString canon = ks.toString(QKeySequence::PortableText);
+    if (canon.isEmpty() || QKeySequence::fromString(canon, QKeySequence::PortableText) != ks) return {};
+    if (ok) *ok = true;
+    return canon;
+}
+
 static bool inChoices(const QVector<Choice>& list, const QString& v) {
     for (const auto& c : list)
         if (c.value.toString() == v) return true;
@@ -206,6 +232,13 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "terminal_opacity") return intIn(30, 100);
     if (key == "font_size") return intIn(6, 24);
     if (key == "night_temp") return intIn(2500, 6500);
+    if (key == "switcher") return inChoices(switchers(), s) ? QVariant(s) : def;
+    if (key == "files_view") return intIn(0, 2);
+    if (key.startsWith("sc_")) {
+        bool ok = false;
+        const QString canon = canonicalShortcut(s, &ok);
+        return ok ? QVariant(canon) : def;
+    }
     if (key == "cursor_size") {
         const int n = value.toInt();
         return (n == 24 || n == 32 || n == 48) ? QVariant(n) : def;
@@ -292,16 +325,33 @@ void Desktop::applyAll(const QString& message) {
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
-             "borderless_max"};
+             "borderless_max", "switcher", "files_view"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
     run(cmds, message);
 }
 
 void Desktop::reset() {
+    // l'apparence revient à l'origine ; les raccourcis clavier ont leur propre bouton
+    QVariantMap keep;
+    for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it)
+        if (it.key().startsWith("sc_")) keep.insert(it.key(), it.value());
     m_settings = defaultSettings();
+    m_settings.insert(keep);
     save();
     applyAll(QStringLiteral("Nébula a retrouvé son apparence d'origine"));
+}
+
+void Desktop::resetShortcuts() {
+    QList<QStringList> cmds;
+    for (const ShortcutDef& sc : shortcutDefs()) {
+        const QString key = "sc_" + sc.id;
+        m_settings.insert(key, sanitizeSetting(key, sc.def));
+        cmds += commands(key);
+        emit changed(key, m_settings.value(key));
+    }
+    save();
+    run(cmds, QStringLiteral("Raccourcis d'origine rétablis"));
 }
 
 bool Desktop::exportTo(const QString& path) const {
@@ -451,6 +501,46 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     if (key == "borderless_max")
         return {kw("kwinrc", {"Windows"}, "BorderlessMaximizedWindows",
                    s.value("borderless_max").toBool() ? "true" : "false"), KWIN_RECONFIGURE};
+    if (key == "switcher" || key == "switcher_highlight")  // style du sélecteur Alt+Tab
+        return {kw("kwinrc", {"TabBox"}, "LayoutName", S("switcher")),
+                kw("kwinrc", {"TabBox"}, "HighlightWindows", s.value("switcher_highlight").toBool() ? "true" : "false"),
+                KWIN_RECONFIGURE};
+    if (key.startsWith("files_")) {  // explorateur Dolphin (vue commune à tous les dossiers)
+        auto b = [&s](const char* k) { return s.value(k).toBool() ? QStringLiteral("true") : QStringLiteral("false"); };
+        const QString props = QDir::homePath() + "/.local/share/dolphin/view_properties/global/.directory";
+        return {kw("dolphinrc", {"General"}, "GlobalViewProps", "true"),
+                kw("dolphinrc", {"General"}, "ShowFullPath", b("files_fullpath")),
+                kw("dolphinrc", {"General"}, "RememberOpenedTabs", b("files_tabs")),
+                kw(props, {"Dolphin"}, "Version", "4"),
+                kw(props, {"Dolphin"}, "ViewMode", S("files_view")),
+                kw(props, {"Dolphin"}, "PreviewsShown", b("files_previews")),
+                kw(props, {"Settings"}, "HiddenFilesShown", b("files_hidden"))};
+    }
+    if (key.startsWith("sc_")) {  // raccourci global : fichier + KGlobalAccel en direct (D-Bus)
+        for (const ShortcutDef& d : shortcutDefs()) {
+            if ("sc_" + d.id != key) continue;
+            const QString cur = s.value(key).toString();
+            const bool service = d.component.endsWith(".desktop");
+            QList<QStringList> cmds;
+            if (service)
+                cmds << kw("kglobalshortcutsrc", {"services", d.component}, d.action, cur.isEmpty() ? "none" : cur);
+            else
+                cmds << kw("kglobalshortcutsrc", {d.component}, d.action,
+                           (cur.isEmpty() ? QStringLiteral("none") : cur) + "," + d.def + "," + d.actionName);
+            QStringList call = {"busctl", "--user", "call", "org.kde.kglobalaccel", "/kglobalaccel",
+                                "org.kde.KGlobalAccel", "setForeignShortcutKeys", "asa(ai)",
+                                "4", d.component, d.action, d.componentName, d.actionName};
+            if (cur.isEmpty()) {
+                call << "0";
+            } else {
+                const int combined = QKeySequence::fromString(cur, QKeySequence::PortableText)[0].toCombined();
+                call << "1" << "4" << QString::number(combined) << "0" << "0" << "0";
+            }
+            cmds << call;
+            return cmds;
+        }
+        return {};
+    }
     if (key == "cursor" || key == "cursor_size")
         return {kw("kcminputrc", {"Mouse"}, "cursorSize", S("cursor_size")), {"plasma-apply-cursortheme", S("cursor")}};
     return {};

@@ -10,6 +10,8 @@ bluedevil
 kde-spectacle
 kde-config-gtk-style
 kde-config-sddm
+# Styles Alt+Tab (Cover Flow, pile 3D, grandes icônes…)
+kwin-addons
 breeze-gtk-theme
 sddm
 xorg
@@ -22,6 +24,16 @@ gwenview
 okular
 kate
 kcalc
+# Explorateur : miniatures des vidéos, PDF, RAW…
+ffmpegthumbs
+kdegraphics-thumbnailers
+# Dossiers personnels Documents, Images, Musique, Vidéos… (comme sous Windows)
+xdg-user-dirs
+# Images, GIF, vidéos et QR codes dans le terminal (img, gif, vid, qrc)
+chafa
+timg
+qrencode
+figlet
 partitionmanager
 filelight
 firefox-esr

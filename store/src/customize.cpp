@@ -5,7 +5,11 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QDialog>
 #include <QHBoxLayout>
+#include <QKeySequenceEdit>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QPainter>
 #include <QPainterPath>
 #include <QSlider>
@@ -470,7 +474,13 @@ void SettingsCard::row(const QString& title, const QString& desc, QWidget* contr
 // ─────────────────────────────────────────────────────────────── la page
 QWidget* CustomizePage::toggle(const QString& key) {
     auto* t = new ToggleSwitch(m_d->get(key).toBool());
-    connect(t, &ToggleSwitch::toggled, this, [this, key](bool on) { m_d->set(key, on); });
+    connect(t, &ToggleSwitch::toggled, this, [this, key](bool on) {
+        if (m_d->get(key).toBool() != on) m_d->set(key, on);
+    });
+    QPointer<ToggleSwitch> guard(t);
+    m_syncers.insert(key, [guard](const QVariant& v) {
+        if (guard && guard->isChecked() != v.toBool()) guard->setChecked(v.toBool());
+    });
     return t;
 }
 
@@ -478,7 +488,14 @@ QWidget* CustomizePage::seg(const QString& key, const QList<QPair<QVariant, QStr
     QVariant current = m_d->get(key);
     if (!options.isEmpty() && options.first().first.typeId() == QMetaType::Int) current = current.toInt();
     auto* s = new Segmented(options, current);
-    connect(s, &Segmented::changed, this, [this, key](const QVariant& v) { m_d->set(key, v); });
+    const bool asInt = !options.isEmpty() && options.first().first.typeId() == QMetaType::Int;
+    connect(s, &Segmented::changed, this, [this, key](const QVariant& v) {
+        if (m_d->get(key).toString() != v.toString()) m_d->set(key, v);
+    });
+    QPointer<Segmented> guard(s);
+    m_syncers.insert(key, [guard, asInt](const QVariant& v) {
+        if (guard) guard->setValue(asInt ? QVariant(v.toInt()) : v);
+    });
     return s;
 }
 
@@ -504,6 +521,105 @@ QWidget* CustomizePage::slider(const QString& key, int lo, int hi, std::function
     h->addWidget(val);
     return box;
 }
+
+// ── Schémas des styles Alt+Tab ─────────────────────────────────────
+static void drawSwitcher(QPainter& p, const QRectF& r, const QString& id, const QColor& accent, const QPixmap& wall) {
+    p.setRenderHint(QPainter::Antialiasing);
+    QPainterPath clip;
+    clip.addRoundedRect(r, 10, 10);
+    p.setClipPath(clip);
+    if (!wall.isNull()) p.drawPixmap(r.toRect(), wall);
+    p.fillRect(r, QColor(6, 8, 20, 150));
+    const qreal w = r.width(), h = r.height();
+    auto win = [&](const QRectF& q, bool sel, qreal op = 1.0) {
+        p.setOpacity(op);
+        p.setPen(sel ? QPen(accent, 2) : QPen(QColor(255, 255, 255, 60), 1));
+        QLinearGradient g(q.topLeft(), q.bottomLeft());
+        g.setColorAt(0, QColor(236, 238, 250));
+        g.setColorAt(1, QColor(190, 196, 225));
+        p.setBrush(g);
+        p.drawRoundedRect(q, 3, 3);
+        p.setPen(Qt::NoPen);
+        p.setBrush(sel ? accent : QColor(120, 126, 160));
+        p.drawRoundedRect(QRectF(q.left(), q.top(), q.width(), qMin(6.0, q.height() * 0.18)), 2, 2);
+        p.setOpacity(1.0);
+    };
+    auto panel = [&](const QRectF& q) {
+        p.setPen(QPen(QColor(255, 255, 255, 40), 1));
+        p.setBrush(QColor(20, 22, 44, 215));
+        p.drawRoundedRect(q, 8, 8);
+    };
+    if (id == "thumbnail_grid") {
+        panel(QRectF(r.left() + w * 0.12, r.top() + h * 0.16, w * 0.76, h * 0.68));
+        for (int i = 0; i < 6; ++i) {
+            const qreal cw = w * 0.2, ch = h * 0.22;
+            win(QRectF(r.left() + w * 0.17 + (i % 3) * (cw + w * 0.04), r.top() + h * 0.24 + (i / 3) * (ch + h * 0.08), cw, ch),
+                i == 1);
+        }
+    } else if (id == "coverswitch") {
+        for (int i = -3; i <= 3; ++i) {
+            if (i == 0) continue;
+            const qreal cx = r.center().x() + i * w * 0.11 + (i > 0 ? w * 0.1 : -w * 0.1);
+            const qreal ww = w * 0.12, hh = h * 0.42;
+            QPolygonF poly;
+            const qreal k = i < 0 ? 1 : -1;
+            poly << QPointF(cx - ww / 2, r.center().y() - hh / 2 + k * -6) << QPointF(cx + ww / 2, r.center().y() - hh / 2 + k * 6)
+                 << QPointF(cx + ww / 2, r.center().y() + hh / 2 - k * 6) << QPointF(cx - ww / 2, r.center().y() + hh / 2 + k * 6);
+            p.setOpacity(1.0 - qAbs(i) * 0.18);
+            p.setPen(QPen(QColor(255, 255, 255, 70), 1));
+            p.setBrush(QColor(200, 205, 232));
+            p.drawPolygon(poly);
+        }
+        p.setOpacity(1.0);
+        win(QRectF(r.center().x() - w * 0.17, r.center().y() - h * 0.27, w * 0.34, h * 0.5), true);
+        p.setOpacity(0.25);
+        win(QRectF(r.center().x() - w * 0.17, r.center().y() + h * 0.25, w * 0.34, h * 0.12), false);
+        p.setOpacity(1.0);
+    } else if (id == "flipswitch") {
+        for (int i = 4; i >= 0; --i)
+            win(QRectF(r.left() + w * 0.22 + i * w * 0.07, r.top() + h * 0.18 + i * h * 0.07, w * 0.42, h * 0.42), i == 0,
+                1.0 - i * 0.14);
+    } else if (id == "big_icons") {
+        panel(QRectF(r.left() + w * 0.1, r.center().y() - h * 0.18, w * 0.8, h * 0.36));
+        const QColor cols[] = {QColor("#ef4444"), QColor("#22c55e"), QColor("#3b82f6"), QColor("#f59e0b")};
+        for (int i = 0; i < 4; ++i) {
+            const QRectF ic(r.left() + w * 0.16 + i * w * 0.18, r.center().y() - h * 0.11, w * 0.13, w * 0.13);
+            if (i == 1) {
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 110));
+                p.drawRoundedRect(ic.adjusted(-5, -5, 5, 5), 8, 8);
+            }
+            p.setPen(Qt::NoPen);
+            p.setBrush(cols[i]);
+            p.drawRoundedRect(ic, 7, 7);
+        }
+    } else if (id == "sidebar") {
+        panel(QRectF(r.left() + 6, r.top() + 6, w * 0.34, h - 12));
+        for (int i = 0; i < 4; ++i)
+            win(QRectF(r.left() + 14, r.top() + 14 + i * (h - 28) / 4, w * 0.34 - 16, (h - 28) / 4 - 7), i == 1);
+    } else if (id == "compact") {
+        panel(QRectF(r.center().x() - w * 0.24, r.top() + h * 0.2, w * 0.48, h * 0.6));
+        for (int i = 0; i < 5; ++i) {
+            const QRectF line(r.center().x() - w * 0.2, r.top() + h * 0.26 + i * h * 0.1, w * 0.4, h * 0.07);
+            p.setPen(Qt::NoPen);
+            p.setBrush(i == 2 ? accent : QColor(255, 255, 255, 50));
+            p.drawRoundedRect(line, 3, 3);
+        }
+    } else {  // Breeze classique : liste avec aperçu à droite
+        panel(QRectF(r.left() + w * 0.14, r.top() + h * 0.18, w * 0.72, h * 0.64));
+        for (int i = 0; i < 4; ++i) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(i == 1 ? accent : QColor(255, 255, 255, 45));
+            p.drawRoundedRect(QRectF(r.left() + w * 0.18, r.top() + h * 0.25 + i * h * 0.13, w * 0.26, h * 0.09), 3, 3);
+        }
+        win(QRectF(r.left() + w * 0.5, r.top() + h * 0.27, w * 0.32, h * 0.44), true);
+    }
+    p.setClipping(false);
+}
+
+// ── Fenêtre de saisie d'un raccourci ───────────────────────────────
+static QString shortcutText(const QString& s) { return s.isEmpty() ? QStringLiteral("Aucun") : s; }
+
 
 CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) {
     Desktop* d = m_d;
@@ -713,6 +829,68 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row("Fenêtres agrandies sans bordure", "Plus de place pour le contenu", toggle("borderless_max"));
     lay->addWidget(c);
 
+    // ── Alt+Tab ────────────────────────────────────────────────────
+    c = new SettingsCard("Alt+Tab", "Choisissez l'animation du sélecteur de fenêtres", "layers", "#0ea5e9", "#a855f7");
+    flow = new FlowWidget(12);
+    for (const Choice& sw : switchers()) {
+        const QString id = sw.value.toString();
+        auto paint = [d, id](QPainter& p, const QRectF& r) {
+            const QPixmap wp = loadScaled(wallpaperPath(d->str("wallpaper")), int(r.width() * 2), int(r.height() * 2));
+            drawSwitcher(p, r, id, QColor(d->str("accent")), wp);
+        };
+        auto* tile = flow->add(new ImageTile(sw.label, paint, 158, 104, d->str("switcher") == id));
+        connect(tile, &ClickableFrame::clicked, this, [d, id] { d->set("switcher", id); });
+        m_switcherTiles.insert(id, tile);
+    }
+    c->add(flow);
+    c->row("Mettre en avant la fenêtre choisie", "Les autres fenêtres s'effacent pendant Alt+Tab",
+           toggle("switcher_highlight"));
+    lay->addWidget(c);
+
+    // ── Explorateur de fichiers ────────────────────────────────────
+    c = new SettingsCard("Explorateur de fichiers", "Dolphin : vos dossiers Documents, Images, Musique…", "folder",
+                         "#f59e0b", "#ef4444");
+    c->row("Affichage", "Valable pour tous les dossiers",
+           seg("files_view", {{0, "Icônes"}, {1, "Détails"}, {2, "Compact"}}));
+    c->row("Aperçus", "Miniatures des photos, vidéos et PDF", toggle("files_previews"));
+    c->row("Fichiers cachés", "Afficher les fichiers qui commencent par un point", toggle("files_hidden"));
+    c->row("Chemin complet", "Afficher /home/… au lieu du fil d'Ariane", toggle("files_fullpath"));
+    c->row("Rouvrir les onglets", "Retrouver les dossiers ouverts la dernière fois", toggle("files_tabs"));
+    QPushButton* openFiles = makeButton("Ouvrir l'explorateur", "ghost", "folder", "#e6e8f5");
+    connect(openFiles, &QPushButton::clicked, this, [d] {
+        if (!d->demo()) QProcess::startDetached("dolphin", {QDir::homePath()});
+    });
+    auto* filesRow = new QHBoxLayout;
+    filesRow->addWidget(openFiles);
+    filesRow->addStretch(1);
+    c->vbox()->addLayout(filesRow);
+    lay->addWidget(c);
+
+    // ── Raccourcis clavier ─────────────────────────────────────────
+    c = new SettingsCard("Raccourcis clavier", "Cliquez sur une touche pour la changer · Meta = touche Windows",
+                         "command", "#6366f1", "#ec4899");
+    for (const ShortcutDef& sc : shortcutDefs()) {
+        auto* key = new QPushButton(shortcutText(d->str("sc_" + sc.id)));
+        key->setObjectName("segment");
+        key->setCursor(Qt::PointingHandCursor);
+        key->setMinimumWidth(170);
+        key->setToolTip("Cliquez pour modifier");
+        connect(key, &QPushButton::clicked, this, [this, id = sc.id] { editShortcut(id); });
+        m_shortcutButtons.insert(sc.id, key);
+        c->row(sc.label, {}, key);
+    }
+    auto* scRow = new QHBoxLayout;
+    scRow->setSpacing(8);
+    QPushButton* scReset = makeButton("Rétablir les raccourcis d'origine", "ghost", "history", "#e6e8f5");
+    connect(scReset, &QPushButton::clicked, this, [d] { d->resetShortcuts(); });
+    QPushButton* scAll = makeButton("Tous les raccourcis de KDE…", "ghost", "wrench", "#e6e8f5");
+    connect(scAll, &QPushButton::clicked, this, [d] { d->openKcm("kcm_keys"); });
+    scRow->addWidget(scReset);
+    scRow->addWidget(scAll);
+    scRow->addStretch(1);
+    c->vbox()->addLayout(scRow);
+    lay->addWidget(c);
+
     // ── Avancé ─────────────────────────────────────────────────────
     c = new SettingsCard("Encore plus loin", "Les réglages complets de KDE Plasma et vos profils", "wrench", "#64748b",
                          "#8b5cf6");
@@ -749,7 +927,81 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     connect(d, &Desktop::changed, this, &CustomizePage::sync);
 }
 
+void CustomizePage::editShortcut(const QString& id) {
+    const ShortcutDef* def = nullptr;
+    for (const ShortcutDef& sc : shortcutDefs())
+        if (sc.id == id) def = &sc;
+    if (!def) return;
+    QDialog dlg(this);
+    dlg.setWindowTitle("Raccourci clavier");
+    dlg.setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }"
+                      "QLineEdit { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18);"
+                      " border-radius: 10px; padding: 10px; color: white; font-size: 16px; }");
+    auto* v = new QVBoxLayout(&dlg);
+    v->setContentsMargins(22, 20, 22, 18);
+    v->setSpacing(10);
+    v->addWidget(makeLabel(def->label, "h3"));
+    v->addWidget(makeLabel("Appuyez sur la nouvelle combinaison de touches (par exemple Meta+E ou Ctrl+Alt+T).", "small", true));
+    auto* edit = new QKeySequenceEdit(QKeySequence::fromString(m_d->str("sc_" + id), QKeySequence::PortableText));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    edit->setMaximumSequenceLength(1);
+#endif
+    edit->setClearButtonEnabled(true);
+    v->addWidget(edit);
+    QLabel* error = makeLabel(QString(), "small", true);
+    error->setStyleSheet("color: #fb7185;");
+    v->addWidget(error);
+    v->addWidget(makeLabel(QStringLiteral("Par défaut : %1").arg(def->def), "small"));
+    auto* buttons = new QHBoxLayout;
+    QPushButton* save = makeButton("Enregistrer", "primary", "check");
+    QPushButton* byDefault = makeButton("Par défaut", "ghost", "history", "#e6e8f5");
+    QPushButton* none = makeButton("Aucun", "ghost", "x", "#e6e8f5");
+    QPushButton* cancel = makeButton("Annuler", "ghost");
+    for (QPushButton* b : {save, byDefault, none}) buttons->addWidget(b);
+    buttons->addStretch(1);
+    buttons->addWidget(cancel);
+    v->addLayout(buttons);
+    save->setDefault(true);
+
+    // pendant la saisie, les raccourcis globaux sont suspendus (sinon Meta+E ouvrirait Dolphin)
+    const QString busctl = m_d->demo() ? QString() : QStandardPaths::findExecutable("busctl");
+    auto block = [busctl](bool on) {
+        if (!busctl.isEmpty())
+            QProcess::startDetached(busctl, {"--user", "call", "org.kde.kglobalaccel", "/kglobalaccel",
+                                             "org.kde.KGlobalAccel", "blockGlobalShortcuts", "b", on ? "true" : "false"});
+    };
+    block(true);
+
+    auto tryApply = [&](const QString& raw) {
+        bool ok = false;
+        const QString canon = canonicalShortcut(raw, &ok);
+        if (!ok) {
+            error->setText("Ce raccourci n'est pas possible : utilisez Ctrl, Alt ou Meta avec une touche.");
+            return;
+        }
+        if (!canon.isEmpty())
+            for (const ShortcutDef& other : shortcutDefs())
+                if (other.id != id && m_d->str("sc_" + other.id) == canon) {
+                    error->setText(QStringLiteral("Déjà utilisé par « %1 ». Changez-le d'abord.").arg(other.label));
+                    return;
+                }
+        m_d->set("sc_" + id, canon);
+        dlg.accept();
+    };
+    connect(save, &QPushButton::clicked, &dlg, [&] { tryApply(edit->keySequence().toString(QKeySequence::PortableText)); });
+    connect(byDefault, &QPushButton::clicked, &dlg, [&] { tryApply(def->def); });
+    connect(none, &QPushButton::clicked, &dlg, [&] { tryApply(QString()); });
+    connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+    dlg.exec();
+    block(false);
+}
+
 void CustomizePage::sync(const QString& key, const QVariant& value) {
+    if (auto it = m_syncers.constFind(key); it != m_syncers.cend()) it.value()(value);
+    if (key.startsWith("sc_"))
+        if (QPushButton* b = m_shortcutButtons.value(key.mid(3))) b->setText(shortcutText(value.toString()));
+    if (key == "switcher")
+        for (auto it = m_switcherTiles.begin(); it != m_switcherTiles.end(); ++it) it.value()->setSelected(it.key() == value.toString());
     if (key == "wallpaper")
         for (auto it = m_wallTiles.begin(); it != m_wallTiles.end(); ++it) it.value()->setSelected(it.key() == value.toString());
     else if (key == "layout")
@@ -761,5 +1013,6 @@ void CustomizePage::sync(const QString& key, const QVariant& value) {
     if (key == "accent" || key == "mode" || key == "wallpaper") {
         for (ImageTile* t : m_presetTiles) t->update();
         for (ImageTile* t : m_layoutTiles) t->update();
+        for (ImageTile* t : m_switcherTiles) t->update();
     }
 }

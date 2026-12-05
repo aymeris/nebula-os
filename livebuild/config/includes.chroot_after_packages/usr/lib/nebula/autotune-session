@@ -3,6 +3,7 @@
 #  1. Écrans : fréquence de rafraîchissement maximale (144 Hz, 165 Hz…), une fois par écran.
 #  2. Pas d'accélération graphique (machine virtuelle…) : effets allégés, une fois par matériel.
 #  3. Carte NVIDIA sans son pilote : notification avec un bouton vers Pilotes & matériel.
+#  4. Dossiers personnels (Documents, Images, Musique…) et 5. raccourcis façon Windows.
 # Chaque réglage n'est fait qu'une fois : si vous le changez ensuite, il n'est pas écrasé.
 set -u
 R=${NEBULA_ROOT:-}  # tests : faux système
@@ -94,6 +95,36 @@ if [ "$(jget nvidia_driver_missing)" = true ] && [ ! -e "$STATE/nvidia-$FP" ] &&
 		[ "$action" = open ] && nebula-store --drivers
 	) &
 fi
+
+# ─────────────────────────────────────────────────────────────── 4. dossiers personnels
+# Comme sous Windows : Bureau, Documents, Images, Musique, Vidéos, Téléchargements (dans la langue du système).
+if have xdg-user-dirs-update; then
+	xdg-user-dirs-update >/dev/null 2>&1 || true
+	done_ "Dossiers personnels prêts : Bureau, Documents, Images, Musique, Vidéos, Téléchargements"
+fi
+
+# ─────────────────────────────────────────────────────────────── 5. raccourcis Nébula (une seule fois)
+# Ctrl+Maj+Échap → gestionnaire des tâches, Meta+Maj+S → capture d'une zone (comme sous Windows).
+# Modifiables ensuite dans Personnaliser › Raccourcis clavier : jamais réécrits.
+if [ ! -e "$STATE/shortcuts-v1" ] && have kwriteconfig6; then
+	TAB=$(printf '\t')
+	kwriteconfig6 --file kglobalshortcutsrc --group services --group org.kde.plasma-systemmonitor.desktop \
+		--key _launch "Ctrl+Shift+Esc${TAB}Ctrl+Esc"
+	kwriteconfig6 --file kglobalshortcutsrc --group services --group org.kde.spectacle.desktop \
+		--key RectangularRegionScreenShot "Meta+Shift+S${TAB}Meta+Shift+Print"
+	if have busctl; then  # application immédiate (sinon : à la prochaine connexion)
+		sc() {
+			busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel \
+				setForeignShortcutKeys "asa(ai)" 4 "$@" >/dev/null 2>&1 || true
+		}
+		# valeurs Qt : Ctrl 0x04000000, Maj 0x02000000, Meta 0x10000000, Échap 0x01000000, Impr 0x01000009
+		sc org.kde.plasma-systemmonitor.desktop _launch "System Monitor" Launch 2 4 117440512 0 0 0 4 83886080 0 0 0
+		sc org.kde.spectacle.desktop RectangularRegionScreenShot Spectacle "Capture Rectangular Region" \
+			2 4 301989971 0 0 0 4 318767113 0 0 0
+	fi
+	touch "$STATE/shortcuts-v1"
+fi
+[ -e "$STATE/shortcuts-v1" ] && done_ "Raccourcis : Ctrl+Maj+Échap ouvre le gestionnaire des tâches, Meta+Maj+S fait une capture"
 
 mv -f "$LOG.tmp" "$LOG"
 exit 0

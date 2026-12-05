@@ -183,7 +183,7 @@ dessiné en direct** montre le résultat avant même de regarder l'écran.
 
 | Section | Ce qu'on peut changer |
 |---|---|
-| **Packs de personnalisation** | Une direction artistique complète en un clic (matière, couleurs, fond, disposition, animations, flou, police) : **Liquid Glass 27** (jour et nuit), Rétro Synthwave, Lagon, Sylve, Dune, Encre, Nébula Origine, Néon Gaming, Zen, Studio, Classique clair (12 packs) |
+| **Packs de personnalisation** | Une direction artistique complète en un clic (matière, couleurs, fond, disposition, animations, flou, police) : **Liquid Glass 27** (jour et nuit), Rétro Synthwave, Lagon, Sylve, Dune, Encre, Nébula Origine, Néon Gaming, Zen, Studio, Classique clair, **Cinéma**, **Aurore polaire**, **Sakura Zen**, **Bureau familier** (façon Windows), **Performance** (PC modestes) — 17 packs. Un pack ne touche jamais à vos raccourcis ni à votre explorateur |
 | **Confort** | Lumière nocturne (température réglable), ouverture en un clic, coin actif (vue d'ensemble), fenêtres agrandies sans bordure |
 | **Matière** | Verre Nébula, **Liquid Glass** (fenêtres, menus et boutons translucides via Kvantum) ou Breeze classique |
 | **Thèmes complets** | Nébula, Aurore, Sakura, Émeraude, Solaire, Abysse, Graphite, Clair : couleur, fond et icônes en un clic |
@@ -194,6 +194,9 @@ dessiné en direct** montre le résultat avant même de regarder l'écran.
 | **Animations** | Vitesse (instantané → cinématique). Ouverture : zoom, glissement 3D, fondu. Réduction : lampe magique, écrasement. Changement de bureau : glissement, fondu. Fenêtres gélatineuses, explosion à la fermeture, transparence en mouvement, secouer pour trouver le curseur |
 | **Flou & transparence** | Intensité du flou, grain du verre, opacité du terminal |
 | **Icônes, texte, curseur** | Papirus / Breeze (clair ou sombre), police, taille du texte, curseur et sa taille |
+| **Alt+Tab** | 7 animations du sélecteur de fenêtres avec aperçu : grille de miniatures, **Cover Flow 3D**, **pile 3D**, grandes icônes, barre latérale, liste compacte, Breeze classique ; mise en avant de la fenêtre choisie |
+| **Explorateur de fichiers** | Dolphin : vue icônes / détails / compact pour tous les dossiers, aperçus (photos, vidéos, PDF), fichiers cachés, chemin complet, réouverture des onglets |
+| **Raccourcis clavier** | 14 raccourcis modifiables en un clic (vue d'ensemble, Alt+Tab, bureau, fermer, agrandir, verrouiller, KRunner, terminal, explorateur, **gestionnaire des tâches Ctrl+Maj+Échap**, capture Meta+Maj+S, store Meta+N, Personnaliser Meta+I). Saisie directe de la combinaison, conflits refusés, retour aux valeurs d'origine |
 | **Encore plus loin** | Accès direct aux réglages KDE, export / import de ton thème en fichier, réinitialisation |
 
 | Thème Sakura + disposition macOS | Disposition de la barre |
@@ -201,6 +204,23 @@ dessiné en direct** montre le résultat avant même de regarder l'écran.
 | ![Sakura](docs/theme-sakura.png) | ![Disposition](docs/customize-layout.png) |
 
 ![Fonds d'écran](docs/wallpapers.png)
+
+### Dossiers personnels et gestionnaire des tâches
+Comme sous Windows, chaque compte a ses dossiers **Bureau, Documents, Images, Musique, Vidéos,
+Téléchargements** (dans la langue du système, créés à la connexion), visibles dans le panneau de
+l'explorateur. **Ctrl+Maj+Échap** ouvre le gestionnaire des tâches (processus, processeur, mémoire,
+réseau), aussi disponible dans la boîte à outils.
+
+### Images, vidéos et couleurs dans le terminal
+| Commande | Effet |
+|---|---|
+| `img photo.jpg` · `img ~/Images` · `img https://…` | Affiche une image, une galerie ou une image du web (pleine qualité dans Konsole grâce aux sixels) |
+| `gif anim.gif` | GIF animé |
+| `vid film.mp4` · `vid -b boucle.webm` | Vidéo dans le terminal (timg) |
+| `qrc https://…` · `qrc --wifi "MaBox"` | QR code (lien, texte, partage du Wi-Fi sans afficher le mot de passe) |
+| `fond photo.jpg` · `fond Lagon` · `fond --hasard` | Change le fond d'écran et l'écran de verrouillage |
+| `palette` · `titre Bonjour` | Test des couleurs, grand texte en dégradé |
+| `terminal-aide` | Le mode d'emploi de toutes ces commandes |
 
 ### Animations du bureau (par défaut)
 Zoom à l'ouverture des fenêtres, lampe magique à la réduction, glissement entre bureaux virtuels,

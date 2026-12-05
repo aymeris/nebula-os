@@ -1,0 +1,53 @@
+#!/bin/bash
+# Nébula OS — vid : lire une vidéo (ou un GIF) dans le terminal, avec timg.
+set -u
+
+usage() {
+	cat <<'EOF'
+vid — lire une vidéo dans le terminal (sans le son)
+
+  vid film.mp4                       lecture
+  vid -b anim.webm                   en boucle (Ctrl+C pour arrêter)
+  vid -l 60 film.mkv                 largeur maximale : 60 colonnes
+  vid -t film.mp4                    mode texte (marche dans tous les terminaux)
+  vid https://exemple.fr/clip.mp4    une vidéo du web (200 Mo max, rien n'est gardé)
+
+Voir aussi : img, gif, qrc, fond, palette, titre, terminal-aide
+EOF
+}
+
+die() { printf 'vid : %s\n' "$1" >&2; exit "${2:-1}"; }
+command -v timg >/dev/null 2>&1 || die "timg est absent (sudo apt install timg)"
+
+loop=0 width="" text=0
+while getopts ":bl:th" o; do
+	case $o in
+	b) loop=1 ;;
+	l) [[ $OPTARG =~ ^[0-9]{1,4}$ ]] && [ "$OPTARG" -gt 0 ] || die "largeur invalide : $OPTARG" 2; width=$OPTARG ;;
+	t) text=1 ;;
+	h) usage; exit 0 ;;
+	*) usage >&2; exit 2 ;;
+	esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 1 ] || { usage; exit 0; }
+
+src=$1
+tmpdir=""
+trap '[ -n "$tmpdir" ] && rm -rf "$tmpdir"' EXIT
+if [[ $src =~ ^https?:// ]]; then
+	tmpdir=$(mktemp -d)
+	printf 'Téléchargement…\r'
+	curl -fsSL --proto '=https,http' --max-filesize 209715200 --max-time 300 -o "$tmpdir/video" -- "$src" 2>/dev/null ||
+		die "téléchargement impossible : $src"
+	src=$tmpdir/video
+fi
+[ -f "$src" ] || die "introuvable : $src"
+
+cols=$(tput cols 2>/dev/null || echo 80)
+lines=$(tput lines 2>/dev/null || echo 24)
+args=(-V --title -g "${width:-$cols}x$((lines > 4 ? lines - 2 : lines))")
+[ $loop = 1 ] && args+=(--loops=-1)
+# sinon timg interroge le terminal et choisit le meilleur mode (kitty, sixels, iTerm2 ou blocs)
+[ $text = 1 ] && args+=(-pq)  # quarts de blocs colorés
+exec timg "${args[@]}" -- "$src"

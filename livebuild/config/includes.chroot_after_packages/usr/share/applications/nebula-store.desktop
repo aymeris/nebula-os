@@ -9,6 +9,7 @@ Terminal=false
 Categories=System;PackageManager;Settings;
 Keywords=store;apps;install;flatpak;flathub;logiciels;outils;mise à jour;
 StartupWMClass=nebula-store
+X-KDE-Shortcuts=Meta+N
 Actions=tools;
 
 [Desktop Action tools]

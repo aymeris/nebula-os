@@ -9,3 +9,4 @@ Terminal=false
 Categories=Settings;DesktopSettings;Qt;
 Keywords=thème;apparence;couleur;fond;écran;barre;dock;animations;flou;icônes;police;theme;appearance;
 StartupWMClass=nebula-store
+X-KDE-Shortcuts=Meta+I

@@ -17,6 +17,9 @@ QList<Wallpaper> listWallpapers();
 QString wallpaperPath(const QString& id);
 // Valide une valeur de réglage (liste blanche) ; QVariant invalide si la clé est inconnue.
 QVariant sanitizeSetting(const QString& key, const QVariant& value);
+// Raccourci clavier : forme canonique (« Meta+E »), "" pour aucun ; ok=false si refusé
+// (touche inconnue, plusieurs touches, lettre seule qui bloquerait la saisie…).
+QString canonicalShortcut(const QString& text, bool* ok = nullptr);
 
 class Desktop : public QObject {
     Q_OBJECT
@@ -32,6 +35,7 @@ public:
     void applyPack(const ThemePack& pack);
     void applyAll(const QString& message = QStringLiteral("Tous les réglages ont été appliqués"));
     void reset();
+    void resetShortcuts();
     bool exportTo(const QString& path) const;
     bool importFrom(const QString& path);
     void openKcm(const QString& kcm);
