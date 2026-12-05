@@ -256,6 +256,10 @@ case "${1:-}" in
 		install_opt podman podman-docker podman-compose uidmap slirp4netns passt
 		say "Utilisez « docker » ou « podman » sans sudo : les conteneurs tournent avec vos propres droits."
 		;;
+	osint)
+		apt_refresh
+		/usr/lib/nebula/install-osint
+		;;
 	virtualization)
 		apt_refresh
 		say "Installation de la virtualisation (KVM / virt-manager)"

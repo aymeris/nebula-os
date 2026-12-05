@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Boîte à outils OSINT
+GenericName=Renseignement en sources ouvertes
+Comment=Terminal avec la liste des outils OSINT et des exemples
+Exec=konsole --workdir %h -e bash -c "osint; exec bash"
+Icon=system-search
+Terminal=false
+Categories=Network;Security;Utility;
+Keywords=osint;sherlock;maigret;recon;theharvester;amass;exiftool;tor;sécurité;enquête;

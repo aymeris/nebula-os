@@ -13,6 +13,7 @@ const QVector<Category>& categories() {
         {"development", "Développement", "code", "#6366f1", "#0ea5e9"},
         {"ai", "IA", "sparkles", "#a855f7", "#ec4899"},
         {"education", "Éducation", "book", "#eab308", "#22c55e"},
+        {"osint", "OSINT & cyber", "scan", "#0ea5e9", "#22c55e"},
         {"security", "Sécurité", "shield", "#ef4444", "#8b5cf6"},
         {"utilities", "Utilitaires", "cpu", "#14b8a6", "#84cc16"},
     };
@@ -168,6 +169,16 @@ const QVector<App>& apps() {
         {"org.kde.marble", "Marble", "Globe virtuel et atlas", "education", false},
         {"org.kde.kalzium", "Kalzium", "Le tableau périodique des éléments", "education", false},
         {"com.github.flxzt.rnote", "Rnote", "Notes manuscrites et croquis au stylet", "education", false},
+        {"org.wireshark.Wireshark", "Wireshark", "Analyse du trafic réseau, paquet par paquet", "osint", true},
+        {"org.zaproxy.ZAP", "ZAP", "Audit de sécurité des sites web (OWASP)", "osint", false},
+        {"org.ghidra_sre.Ghidra", "Ghidra", "Rétro-ingénierie de programmes (NSA, libre)", "osint", false},
+        {"net.werwolv.ImHex", "ImHex", "Éditeur hexadécimal pour analyser des fichiers", "osint", false},
+        {"org.angryip.ipscan", "Angry IP Scanner", "Scanner rapide de réseau local", "osint", false},
+        {"fr.romainvigier.MetadataCleaner", "Metadata Cleaner", "Supprime les métadonnées de vos fichiers", "osint", false},
+        {"org.onionshare.OnionShare", "OnionShare", "Partage de fichiers anonyme via Tor", "osint", false},
+        {"com.jgraph.drawio.desktop", "draw.io", "Cartes de liens et schémas d'enquête", "osint", false},
+        {"org.kde.kleopatra", "Kleopatra", "Chiffrement et signatures GPG", "osint", false},
+        {"org.cryptomator.Cryptomator", "Cryptomator", "Coffres chiffrés pour vos fichiers", "osint", false},
         {"com.bitwarden.desktop", "Bitwarden", "Gestionnaire de mots de passe", "security", true},
         {"org.keepassxc.KeePassXC", "KeePassXC", "Coffre-fort de mots de passe hors ligne", "security", false},
         {"me.proton.Pass", "Proton Pass", "Mots de passe et alias e-mail", "security", false},
@@ -207,6 +218,7 @@ const QVector<Pack>& packs() {
         {"student", "Pack Étudiant", "LibreOffice, Zotero, Anki, Xournal++, Obsidian et GeoGebra", "book", "#eab308", "#22c55e", QStringList{"org.libreoffice.LibreOffice", "org.zotero.Zotero", "net.ankiweb.Anki", "com.github.xournalpp.xournalpp", "md.obsidian.Obsidian", "org.geogebra.GeoGebra"}, ""},
         {"office", "Pack Bureau", "LibreOffice, Thunderbird, Obsidian, Bitwarden + polices Microsoft", "file", "#10b981", "#0ea5e9", QStringList{"org.libreoffice.LibreOffice", "org.mozilla.Thunderbird", "md.obsidian.Obsidian", "com.bitwarden.desktop"}, "ms-fonts"},
         {"privacy", "Pack Vie privée", "Bitwarden, Proton VPN, Tor Browser, Signal + pare-feu activé", "shield", "#ef4444", "#8b5cf6", QStringList{"com.bitwarden.desktop", "com.protonvpn.www", "org.torproject.torbrowser-launcher", "org.signal.Signal"}, "firewall"},
+        {"osint", "Pack OSINT", "Wireshark, Metadata Cleaner, OnionShare, draw.io + sherlock, maigret, theHarvester, amass…", "scan", "#0ea5e9", "#22c55e", QStringList{"org.wireshark.Wireshark", "fr.romainvigier.MetadataCleaner", "org.onionshare.OnionShare", "com.jgraph.drawio.desktop", "org.torproject.torbrowser-launcher"}, "osint"},
         {"ai", "Pack IA locale", "Alpaca (Ollama), GPT4All et Speech Note — tout tourne sur votre PC", "sparkles", "#a855f7", "#ec4899", QStringList{"com.jeffser.Alpaca", "io.gpt4all.gpt4all", "net.mkiol.SpeechNote"}, ""},
     };
     return v;
@@ -243,6 +255,7 @@ const QVector<Tool>& tools() {
         {"java", "Java", "Environnement Java pour les applications et jeux qui en ont besoin", "coffee", "#f97316", "#ef4444", "software", "java", "", false},
         {"docker", "Conteneurs (Podman)", "Compatible Docker, sans privilèges administrateur : plus sûr", "box", "#0ea5e9", "#2563eb", "software", "docker", "", false},
         {"virtualization", "Machines virtuelles", "KVM et virt-manager pour lancer Windows ou d'autres systèmes", "layers", "#6366f1", "#d946ef", "software", "virtualization", "", false},
+        {"osint", "Boîte à outils OSINT", "sherlock, maigret, holehe, theHarvester, recon-ng, amass, exiftool, Tor… (versions vérifiées)", "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
         {"dev-tools", "Outils de développement", "git, compilateurs, Python, Node.js", "code", "#6366f1", "#22d3ee", "software", "dev", "", false},
     };
     return v;

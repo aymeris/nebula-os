@@ -1,0 +1,91 @@
+#!/bin/bash
+# Nébula OS — installe la boîte à outils OSINT (renseignement en sources ouvertes) et sécurité.
+# Utilisé pendant la construction de l'ISO et par Nébula Store (Boîte à outils → OSINT).
+#
+# Sécurité de la chaîne d'approvisionnement :
+#  - paquets Debian signés en priorité ;
+#  - outils Python en versions FIGÉES, isolés chacun dans leur environnement (pipx) ;
+#  - binaires GitHub en versions FIGÉES, vérifiés par somme SHA-256 avant installation.
+set -uo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+
+say()  { printf '\n▸ %s\n' "$*"; }
+warn() { printf '⚠ %s\n' "$*"; }
+FAILED=""
+
+# ── 1. Outils disponibles dans Debian (signés) ───────────────────────
+APT_OSINT="nmap whois bind9-dnsutils dnsrecon dnsenum fierce sublist3r whatweb recon-ng sherlock
+  libimage-exiftool-perl exifprobe mat2 steghide binwalk foremost sleuthkit testdisk yara
+  tor torsocks proxychains4 onionshare tshark httrack geoip-bin traceroute mtr-tiny
+  netcat-openbsd socat curl jq httpie ripgrep git unzip pipx python3-venv"
+# Audit de sécurité — À N'UTILISER QUE sur des systèmes que vous avez le droit de tester.
+APT_AUDIT="nikto sqlmap gobuster ffuf wfuzz dirb masscan hashcat john"
+
+say "Outils OSINT et sécurité depuis les dépôts Debian"
+OK=""
+for p in $APT_OSINT $APT_AUDIT; do
+	if apt-cache show "$p" >/dev/null 2>&1; then OK="$OK $p"; else warn "absent de Debian : $p"; fi
+done
+# shellcheck disable=SC2086
+apt-get install -y $OK || for p in $OK; do apt-get install -y "$p" || FAILED="$FAILED $p"; done
+
+# ── 2. Outils Python (versions figées, isolés avec pipx) ─────────────
+export PIPX_HOME=/opt/nebula-osint/pipx
+export PIPX_BIN_DIR=/usr/local/bin
+export PIPX_MAN_DIR=/usr/local/share/man
+PY_TOOLS="maigret==0.6.7 holehe==1.61 h8mail==2.5.6 socialscan==2.0.1 ghunt==2.3.4 toutatis==1.31
+  ignorant==1.2 waybackpy==3.0.6 shodan==1.31.0 censys==2.3.0 dnstwist==20250130 instaloader==4.16.1"
+if command -v pipx >/dev/null; then
+	say "Outils OSINT Python (versions figées)"
+	for t in $PY_TOOLS; do
+		pipx install --force "$t" >/dev/null 2>&1 && echo "  ✓ ${t%%==*}" || { warn "échec : $t"; FAILED="$FAILED ${t%%==*}"; }
+	done
+	# theHarvester : le paquet PyPI du même nom n'est PAS l'officiel → dépôt officiel, version figée
+	pipx install --force "git+https://github.com/laramies/theHarvester.git@4.11.1" >/dev/null 2>&1 \
+		&& echo "  ✓ theHarvester" || { warn "échec : theHarvester"; FAILED="$FAILED theHarvester"; }
+else
+	warn "pipx indisponible : outils Python ignorés"
+fi
+
+# ── 3. Binaires publiés sur GitHub (versions figées + SHA-256) ───────
+# fetch_bin NOM URL_ARCHIVE URL_SOMMES CHEMIN_DANS_ARCHIVE
+fetch_bin() {
+	local name=$1 url=$2 sums=$3 inner=$4 tmp file
+	tmp=$(mktemp -d)
+	file=$(basename "$url")
+	if curl -fsSL --retry 3 -o "$tmp/$file" "$url" && curl -fsSL --retry 3 -o "$tmp/sums" "$sums" \
+		&& (cd "$tmp" && grep -E "[[:space:]]\*?$file\$" sums | sha256sum -c --status -); then
+		case "$file" in
+			*.zip) unzip -q -o "$tmp/$file" -d "$tmp/x" ;;
+			*) mkdir -p "$tmp/x" && tar -xzf "$tmp/$file" -C "$tmp/x" ;;
+		esac
+		install -m 0755 "$tmp/x/$inner" "/usr/local/bin/$name" && echo "  ✓ $name (somme SHA-256 vérifiée)"
+	else
+		warn "échec ou somme SHA-256 invalide : $name (non installé)"
+		FAILED="$FAILED $name"
+	fi
+	rm -rf "$tmp"
+}
+say "Outils de reconnaissance (binaires officiels vérifiés)"
+fetch_bin amass \
+	https://github.com/owasp-amass/amass/releases/download/v5.1.3/amass_linux_amd64.tar.gz \
+	https://github.com/owasp-amass/amass/releases/download/v5.1.3/amass_checksums.txt \
+	amass_linux_amd64/amass
+fetch_bin subfinder \
+	https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_linux_amd64.zip \
+	https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_checksums.txt \
+	subfinder
+fetch_bin phoneinfoga \
+	https://github.com/sundowndev/phoneinfoga/releases/download/v2.11.0/phoneinfoga_Linux_x86_64.tar.gz \
+	https://github.com/sundowndev/phoneinfoga/releases/download/v2.11.0/phoneinfoga_checksums.txt \
+	phoneinfoga
+
+chmod -R a+rX /opt/nebula-osint 2>/dev/null || true
+
+if [ -n "$FAILED" ]; then
+	warn "Non installés :$FAILED"
+fi
+say "Boîte à outils OSINT prête. Tapez « osint » dans un terminal pour la liste et des exemples."
+exit 0

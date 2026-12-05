@@ -459,6 +459,7 @@ SearchPage::SearchPage(MainWindow* win) : m_win(win) {}
 
 void SearchPage::search(const QString& query) {
     m_query = query;
+    const int gen = ++m_generation;
     clear();
     header(QStringLiteral("Résultats pour « %1 »").arg(query));
     QStringList known;
@@ -482,8 +483,8 @@ void SearchPage::search(const QString& query) {
     m_remote = new FlowWidget;
     lay->addWidget(m_remote);
     lay->addStretch(1);
-    m_win->flathub()->search(query, this, [this, query, known](const QList<SearchHit>& all) {
-        if (query != m_query || !m_remote) return;
+    m_win->flathub()->search(query, this, [this, gen, known](const QList<SearchHit>& all) {
+        if (gen != m_generation || !m_remote) return;  // une recherche plus récente a été lancée
         QList<SearchHit> hits;
         for (const auto& h : all)
             if (!known.contains(h.id) && hits.size() < 30) hits << h;

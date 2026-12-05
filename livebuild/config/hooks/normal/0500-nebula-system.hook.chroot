@@ -122,6 +122,10 @@ if [ -f "$LIST" ]; then
 	fi
 fi
 
+# ── Boîte à outils OSINT (préinstallée) ────────────────────────────
+chmod 755 /usr/lib/nebula/install-osint /usr/bin/osint
+/usr/lib/nebula/install-osint || echo "[nebula] ATTENTION : boîte à outils OSINT incomplète"
+
 # ── Applications Flathub (Roblox, Steam…) ──────────────────────────
 # Flatpak ne peut pas s'exécuter dans l'environnement de build (bwrap) : la liste est
 # installée au premier démarrage du système installé, en arrière-plan.

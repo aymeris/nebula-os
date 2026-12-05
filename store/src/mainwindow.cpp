@@ -407,6 +407,7 @@ void MainWindow::showDetails(const QString& appId) {
 }
 
 void MainWindow::doSearch() {
+    m_searchTimer->stop();  // évite de lancer deux fois la même recherche
     const QString q = m_search->text().trimmed();
     QWidget* searchPage = page("search");
     if (q.size() < 2) {

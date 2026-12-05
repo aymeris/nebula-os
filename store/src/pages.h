@@ -78,6 +78,7 @@ public:
 private:
     MainWindow* m_win;
     QString m_query;
+    int m_generation = 0;  // numéro de la recherche en cours : les réponses périmées sont ignorées
     QPointer<QLabel> m_status;
     QPointer<FlowWidget> m_remote;
 };
