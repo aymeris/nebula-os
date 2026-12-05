@@ -6,6 +6,17 @@ Optimisé pour une **Radeon RX 9060 XT 16 Go + Ryzen 5 4500**, mais compatible a
 
 ![Fond d'écran](docs/wallpaper.png)
 
+> **Construit et testé automatiquement.** Chaque build GitHub produit l'ISO (~4,1 Go), puis la
+> démarre dans une machine virtuelle UEFI et enregistre des captures. Captures réelles du dernier test :
+
+| Menu de démarrage | Démarrage (Plymouth) | Bureau et Nébula Store |
+|---|---|---|
+| ![Menu](docs/boot-reel-menu.png) | ![Plymouth](docs/boot-reel-plymouth.png) | ![Bureau](docs/boot-reel-bureau.png) |
+
+**Télécharger l'ISO :** onglet [Actions](https://github.com/aymeris/nebula-os/actions) → dernier
+build réussi → *Artifacts* → `nebula-os-iso` (connexion GitHub nécessaire, conservé 14 jours).
+Vérifie l'empreinte avec le fichier `SHA256SUMS` fourni.
+
 | | |
 |---|---|
 | **Base** | Debian 13 « trixie » + **noyau, Mesa et firmwares des backports** |
