@@ -381,7 +381,7 @@ void ImageTile::paintEvent(QPaintEvent*) {
 // ─────────────────────────────────────────────────────────────── carte de pack
 PackCard::PackCard(const ThemePack& pack, Desktop* desktop) : m_pack(pack) {
     setObjectName("card");
-    setFixedWidth(372);
+    setFixedWidth(312);
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(14, 14, 14, 16);
     v->setSpacing(10);
@@ -391,7 +391,7 @@ PackCard::PackCard(const ThemePack& pack, Desktop* desktop) : m_pack(pack) {
                                       int(r.height() * 2));
         drawDesktop(p, r, pk.settings, wp);
     };
-    m_preview = new ImageTile(QString(), paint, 344, 214, desktop->str("pack") == pack.id);
+    m_preview = new ImageTile(QString(), paint, 284, 184, desktop->str("pack") == pack.id);
     connect(m_preview, &ClickableFrame::clicked, this, &PackCard::apply);
     v->addWidget(m_preview);
 
@@ -701,6 +701,16 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row("Taille du texte", {}, slider("font_size", 8, 14, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
     c->row("Curseur", {}, seg("cursor", choices(cursors())));
     c->row("Taille du curseur", {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, "Très grand"}}));
+    lay->addWidget(c);
+
+    // ── Confort ────────────────────────────────────────────────────
+    c = new SettingsCard("Confort", "Pour les yeux et pour aller plus vite", "moon", "#f59e0b", "#a855f7");
+    c->row("Lumière nocturne", "Écran plus chaud, moins de lumière bleue le soir", toggle("night_light"));
+    c->row("Température", "Plus la valeur est basse, plus l'écran est orangé",
+           slider("night_temp", 2500, 6500, [](int v) { return QStringLiteral("%1 K").arg(v); }));
+    c->row("Ouvrir d'un simple clic", "Fichiers et dossiers s'ouvrent en un clic au lieu de deux", toggle("single_click"));
+    c->row("Coin actif", "Pointez le coin haut-gauche pour voir toutes vos fenêtres", toggle("hot_corner"));
+    c->row("Fenêtres agrandies sans bordure", "Plus de place pour le contenu", toggle("borderless_max"));
     lay->addWidget(c);
 
     // ── Avancé ─────────────────────────────────────────────────────

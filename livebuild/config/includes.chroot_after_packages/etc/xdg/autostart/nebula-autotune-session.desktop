@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula — optimisation automatique de la session
+Comment=Fréquence d'écran maximale, effets adaptés à la carte graphique, conseils pilotes
+Exec=/usr/lib/nebula/autotune-session
+NoDisplay=true
+OnlyShowIn=KDE;
+X-KDE-autostart-phase=2

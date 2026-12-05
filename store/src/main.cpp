@@ -73,8 +73,33 @@ static int runSelfTest(const QString& reportPath) {
     check(!d.settings().contains("inconnu"), "réglage inconnu ignoré");
     d.set("material", QStringLiteral("liquidglass;reboot"), false);
     check(d.str("material") == "nebula", "matière piégée refusée");
+    d.set("night_temp", 100000, false);
+    check(d.get("night_temp").toInt() == 6500, "température de lumière nocturne bornée (6500 K max)");
+    d.set("hot_corner", QStringLiteral("7;reboot"), false);
+    check(d.get("hot_corner").toBool(), "coin actif : valeur non booléenne refusée");
+    d.set("hot_corner", false, false);
+    check(d.commands("hot_corner").value(0).contains("9"), "coin actif désactivé → BorderActivate=9");
 
-    // 4. Packs de personnalisation : chaque valeur doit passer la liste blanche telle quelle
+    // 4. Catalogue : identifiants valides et uniques, catégories existantes, packs cohérents
+    {
+        QStringList seen, bad;
+        for (const App& a : apps()) {
+            if (seen.contains(a.id) || !isValidAppId(a.id) || !findCategory(a.category)) bad << a.id;
+            seen << a.id;
+        }
+        check(bad.isEmpty(), QStringLiteral("catalogue : %1 applications, sans doublon ni catégorie inconnue%2")
+                                 .arg(seen.size()).arg(bad.isEmpty() ? QString() : " — " + bad.join(", ")));
+        QStringList missing;
+        for (const Pack& p : packs())
+            for (const QString& id : p.apps)
+                if (!findApp(id)) missing << p.id + ":" + id;
+        for (const Tool& t : tools())
+            if (t.action.isEmpty() == t.shell.isEmpty()) missing << "outil " + t.id;
+        check(missing.isEmpty(), QStringLiteral("packs d'applications et outils cohérents%1")
+                                     .arg(missing.isEmpty() ? QString() : " — " + missing.join(", ")));
+    }
+
+    // 5. Packs de personnalisation : chaque valeur doit passer la liste blanche telle quelle
     //    (sinon le pack appliquerait autre chose que ce qu'il annonce)
     for (const ThemePack& pk : themePacks()) {
         QStringList bad;

@@ -89,3 +89,7 @@ live-config
 live-config-systemd
 calamares
 calamares-settings-debian
+
+# Optimisation automatique : notifications et lecture du rapport matériel
+libnotify-bin
+python3

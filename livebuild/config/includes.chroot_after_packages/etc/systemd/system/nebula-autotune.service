@@ -1,0 +1,17 @@
+[Unit]
+Description=Nébula OS — optimisation automatique selon le matériel
+DefaultDependencies=no
+After=local-fs.target systemd-sysctl.service
+Before=NetworkManager.service display-manager.service
+Wants=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nebula/autotune
+RemainAfterExit=yes
+# un problème ici ne doit jamais empêcher le démarrage
+SuccessExitStatus=0 1 2
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

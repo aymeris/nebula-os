@@ -67,7 +67,7 @@ QList<Wallpaper> listWallpapers() {
                           QFileInfo(shot).isFile() ? shot : smallest.absoluteFilePath()});
         }
     }
-    static const QStringList order = {"LiquidGlass", "LiquidGlassDark", "Nebula", "Aurora", "Sakura", "Emerald", "Solar", "Abyss", "Graphite",
+    static const QStringList order = {"LiquidGlass", "LiquidGlassDark", "Retro", "Lagon", "Sylve", "Dune", "Encre", "Nebula", "Aurora", "Sakura", "Emerald", "Solar", "Abyss", "Graphite",
                                       "NebulaLight", "NebulaCalm"};
     std::stable_sort(cache.begin(), cache.end(), [](const Wallpaper& a, const Wallpaper& b) {
         const int ia = order.contains(a.id) ? order.indexOf(a.id) : 99;
@@ -205,6 +205,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "noise") return intIn(0, 14);
     if (key == "terminal_opacity") return intIn(30, 100);
     if (key == "font_size") return intIn(6, 24);
+    if (key == "night_temp") return intIn(2500, 6500);
     if (key == "cursor_size") {
         const int n = value.toInt();
         return (n == 24 || n == 32 || n == 48) ? QVariant(n) : def;
@@ -290,7 +291,8 @@ void Desktop::applyAll(const QString& message) {
     QStringList keys = {"material", "mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
-    keys += {"blur", "terminal_opacity", "icons", "font", "cursor"};
+    keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
+             "borderless_max"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
     run(cmds, message);
@@ -436,6 +438,19 @@ QList<QStringList> Desktop::commands(const QString& key) const {
                 kw("kdeglobals", {"General"}, "smallestReadableFont", small),
                 kw("kdeglobals", {"WM"}, "activeFont", f), notifyChange(1)};
     }
+    if (key == "night_light" || key == "night_temp")
+        return {kw("kwinrc", {"NightColor"}, "Active", s.value("night_light").toBool() ? "true" : "false"),
+                kw("kwinrc", {"NightColor"}, "Mode", "Constant"),
+                kw("kwinrc", {"NightColor"}, "NightTemperature", S("night_temp")), KWIN_RECONFIGURE};
+    if (key == "single_click")
+        return {kw("kdeglobals", {"KDE"}, "SingleClick", s.value("single_click").toBool() ? "true" : "false"),
+                notifyChange(3)};
+    if (key == "hot_corner")  // coin haut-gauche → Vue d'ensemble (7 = haut-gauche, 9 = aucun)
+        return {kw("kwinrc", {"Effect-overview"}, "BorderActivate", s.value("hot_corner").toBool() ? "7" : "9"),
+                KWIN_RECONFIGURE};
+    if (key == "borderless_max")
+        return {kw("kwinrc", {"Windows"}, "BorderlessMaximizedWindows",
+                   s.value("borderless_max").toBool() ? "true" : "false"), KWIN_RECONFIGURE};
     if (key == "cursor" || key == "cursor_size")
         return {kw("kcminputrc", {"Mouse"}, "cursorSize", S("cursor_size")), {"plasma-apply-cursortheme", S("cursor")}};
     return {};

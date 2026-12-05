@@ -153,6 +153,25 @@ gamemoderun mangohud %command%
 
 ---
 
+## Optimisation automatique pour chaque PC
+
+À chaque démarrage, le service `nebula-autotune` analyse le PC (processeur, mémoire, cartes
+graphiques, portable ou fixe, machine virtuelle) et adapte les réglages ; à la connexion,
+`autotune-session` règle l'écran. Tout est visible dans **Nébula Store → Pilotes & matériel →
+Optimisation automatique**. Un réglage changé à la main n'est pas écrasé tant que le matériel ne change pas.
+
+| Détecté | Réglage automatique |
+|---|---|
+| PC fixe / portable | Profil d'énergie performances / équilibré ; Wi-Fi sans veille sur PC fixe |
+| Quantité de RAM | Taille de la mémoire compressée (zram) et « swappiness » adaptées (≤ 6 Go, ≤ 16 Go, plus) |
+| Radeon (une ou plusieurs) | GameMode vise la bonne carte (la plus grosse VRAM) en performances maximales |
+| Intel ou NVIDIA | GameMode sans réglage GPU AMD (évite une erreur au lancement des jeux) |
+| NVIDIA sans pilote | Notification avec un bouton « Installer le pilote » |
+| Écran 120 / 144 / 165 Hz… | Fréquence maximale choisie automatiquement (même résolution), une fois par écran |
+| Machine virtuelle / pas d'accélération 3D | Flou coupé et animations accélérées pour rester fluide |
+
+Tests : `NEBULA_ROOT=/faux/système DRY_RUN=1 /usr/lib/nebula/autotune` simule un autre PC.
+
 ## Personnaliser Nébula — tout se modifie
 
 Le centre de personnalisation s'ouvre depuis **Nébula Store → Personnaliser**, depuis l'icône du dock,
@@ -164,7 +183,8 @@ dessiné en direct** montre le résultat avant même de regarder l'écran.
 
 | Section | Ce qu'on peut changer |
 |---|---|
-| **Packs de personnalisation** | Une direction artistique complète en un clic (matière, couleurs, fond, disposition, animations, flou, police) : **Liquid Glass 27** (jour et nuit), Nébula Origine, Néon Gaming, Zen, Studio, Classique clair |
+| **Packs de personnalisation** | Une direction artistique complète en un clic (matière, couleurs, fond, disposition, animations, flou, police) : **Liquid Glass 27** (jour et nuit), Rétro Synthwave, Lagon, Sylve, Dune, Encre, Nébula Origine, Néon Gaming, Zen, Studio, Classique clair (12 packs) |
+| **Confort** | Lumière nocturne (température réglable), ouverture en un clic, coin actif (vue d'ensemble), fenêtres agrandies sans bordure |
 | **Matière** | Verre Nébula, **Liquid Glass** (fenêtres, menus et boutons translucides via Kvantum) ou Breeze classique |
 | **Thèmes complets** | Nébula, Aurore, Sakura, Émeraude, Solaire, Abysse, Graphite, Clair : couleur, fond et icônes en un clic |
 | **Couleurs** | 13 couleurs d'accent + sélecteur libre, mode sombre ou clair. Le store se recolore aussi en direct |
@@ -205,7 +225,7 @@ lentement, une carte qui monte en fondu et un fondu vers le bureau.
 ![Transition glissée avec flou](docs/transition.png)
 
 - **Roblox à la une** : Roblox (Sober) et Roblox Studio (Vinegar), plus un pack Roblox & Minecraft.
-- **12 catégories, ~170 applications** dont tous les identifiants Flathub ont été vérifiés :
+- **13 catégories, 276 applications** dont tous les identifiants Flathub ont été vérifiés :
   Jeux, Émulation, Internet, Communication, Multimédia, Création, Bureautique,
   Développement, IA locale, Éducation, Sécurité, Utilitaires.
 - **Recherche dans tout Flathub**, avec fiches, captures d'écran et descriptions en direct.

@@ -55,7 +55,7 @@ else
 fi
 
 # ── Droits d'exécution des scripts livrés ──────────────────────────
-chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-tools
+chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-tools /usr/lib/nebula/autotune /usr/lib/nebula/autotune-session
 
 # ── Thème KDE par défaut (couleurs intégrées dans kdeglobals) ──────
 cat /usr/share/nebula/kdeglobals.base /usr/share/color-schemes/Nebula.colors > /etc/xdg/kdeglobals
@@ -143,6 +143,8 @@ systemctl enable earlyoom.service 2>/dev/null || true
 chmod 755 /usr/lib/nebula/firstboot
 # Pare-feu actif et profil d'énergie, appliqués au premier démarrage
 systemctl enable nebula-firstboot.service 2>/dev/null || true
+# Optimisation automatique selon le matériel, à chaque démarrage (voir /usr/lib/nebula/autotune)
+systemctl enable nebula-autotune.service 2>/dev/null || true
 # AppArmor : confinement des programmes sensibles
 systemctl enable apparmor.service 2>/dev/null || true
 # Correctifs de sécurité Debian installés automatiquement chaque jour

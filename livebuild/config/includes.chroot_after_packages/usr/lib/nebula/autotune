@@ -1,0 +1,206 @@
+#!/bin/bash
+# Nébula OS — optimisation automatique selon le matériel (lancé à chaque démarrage, en root).
+#
+# Analyse le PC (processeur, mémoire, cartes graphiques, portable ou fixe, machine virtuelle)
+# et adapte les réglages système. Les choix que l'utilisateur peut modifier (profil d'énergie)
+# ne sont appliqués qu'une fois par configuration matérielle : un changement manuel est respecté
+# tant que le matériel ne change pas. Rapport lisible par Nébula Store : /var/lib/nebula/autotune.json
+#
+# Tests : NEBULA_ROOT=/chemin/faux/système DRY_RUN=1 autotune
+set -u
+R=${NEBULA_ROOT:-}
+DRY=${DRY_RUN:-0}
+STATE=$R/var/lib/nebula
+APPLIED=()   # ce qui a été fait (affiché dans le store)
+NOTES=()     # conseils (pilote manquant…)
+
+log() { printf '[autotune] %s\n' "$*"; }
+did() { APPLIED+=("$1"); log "$1"; }
+note() { NOTES+=("$1"); log "conseil : $1"; }
+run() { if [ "$DRY" = 1 ]; then log "(simulation) $*"; else "$@"; fi; }
+# write FICHIER CONTENU : n'écrit que si le contenu change (code 0 = fichier modifié)
+write() {
+	local f=$1 content=$2
+	if [ -f "$f" ] && [ "$(cat "$f")" = "$content" ]; then return 1; fi
+	mkdir -p "$(dirname "$f")"
+	printf '%s\n' "$content" > "$f"
+}
+json_str() { printf '%s' "$1" | tr -d '"\\' | tr -d '\000-\037'; }
+
+# ─────────────────────────────────────────────────────────────── détection
+RAM_MB=$(awk '/^MemTotal:/ {print int($2/1024)}' "$R/proc/meminfo" 2>/dev/null)
+RAM_MB=${RAM_MB:-0}
+CPU_VENDOR=$(awk -F': ' '/^vendor_id/ {print $2; exit}' "$R/proc/cpuinfo" 2>/dev/null)
+CPU_MODEL=$(awk -F': ' '/^model name/ {print $2; exit}' "$R/proc/cpuinfo" 2>/dev/null)
+THREADS=$(grep -c '^processor' "$R/proc/cpuinfo" 2>/dev/null)
+THREADS=${THREADS:-1}
+
+LAPTOP=0
+for ps in "$R"/sys/class/power_supply/*; do
+	[ -e "$ps/type" ] || continue
+	# « scope=Device » : batterie d'une souris ou d'une manette, pas du PC
+	if [ "$(cat "$ps/type")" = Battery ] && [ "$(cat "$ps/scope" 2>/dev/null)" != Device ]; then LAPTOP=1; fi
+done
+
+VIRT=none
+if [ -z "$R" ] && command -v systemd-detect-virt >/dev/null; then
+	VIRT=$(systemd-detect-virt 2>/dev/null || true)
+	[ -n "$VIRT" ] || VIRT=none
+else
+	case "$(cat "$R/sys/class/dmi/id/sys_vendor" 2>/dev/null)" in
+		*QEMU*) VIRT=qemu ;; *innotek*|*VirtualBox*) VIRT=oracle ;; *VMware*) VIRT=vmware ;;
+		*Microsoft*) [ "$(cat "$R/sys/class/dmi/id/product_name" 2>/dev/null)" = "Virtual Machine" ] && VIRT=microsoft ;;
+	esac
+fi
+
+# Cartes graphiques : lecture directe de /sys (pas besoin de lspci)
+GPUS=()          # "fournisseur:pilote:carte"
+HAS_AMD=0 HAS_NVIDIA=0 HAS_INTEL=0 HW_GPU=0
+AMD_CARD="" AMD_VRAM=0
+for dev in "$R"/sys/bus/pci/devices/*; do
+	[ -e "$dev/class" ] || continue
+	case "$(cat "$dev/class")" in 0x0300*|0x0302*|0x0380*) ;; *) continue ;; esac
+	vendor=$(cat "$dev/vendor" 2>/dev/null)
+	driver=$(basename "$(readlink "$dev/driver" 2>/dev/null)" 2>/dev/null)
+	card=$(basename "$(ls -d "$dev"/drm/card* 2>/dev/null | head -n1)" 2>/dev/null)
+	case "$vendor" in
+		0x1002) name=amd; HAS_AMD=1; HW_GPU=1
+			vram=$(cat "$dev/mem_info_vram_total" 2>/dev/null || echo 0)
+			if [ -n "$card" ] && [ "${vram:-0}" -ge "$AMD_VRAM" ]; then AMD_VRAM=$vram; AMD_CARD=${card#card}; fi ;;
+		0x10de) name=nvidia; HAS_NVIDIA=1; HW_GPU=1 ;;
+		0x8086) name=intel; HAS_INTEL=1; HW_GPU=1 ;;
+		*) name=virtuel ;;
+	esac
+	GPUS+=("$name:${driver:-aucun}:${card:-?}")
+done
+
+FINGERPRINT=$(printf '%s|%s|%s|%s|%s' "$CPU_MODEL" "$RAM_MB" "$LAPTOP" "$VIRT" "${GPUS[*]}" | md5sum 2>/dev/null | cut -c1-16)
+OLD_FP=$(cat "$STATE/autotune.hw" 2>/dev/null)
+NEW_HW=0
+[ "$FINGERPRINT" != "$OLD_FP" ] && NEW_HW=1
+log "matériel : ${CPU_MODEL:-?} · ${THREADS} threads · ${RAM_MB} Mo · portable=$LAPTOP · virtuel=$VIRT · GPU=${GPUS[*]:-aucune}"
+
+# ─────────────────────────────────────────────────────────────── énergie
+# Profil appliqué seulement quand le matériel change : le choix de l'utilisateur est respecté.
+if [ "$VIRT" = none ] && command -v powerprofilesctl >/dev/null; then
+	if [ "$NEW_HW" = 1 ]; then
+		if [ "$LAPTOP" = 1 ]; then run powerprofilesctl set balanced 2>/dev/null || true
+		else run powerprofilesctl set performance 2>/dev/null || true
+		fi
+	fi
+	case "$(powerprofilesctl get 2>/dev/null)" in
+		performance) did "Profil d'énergie : performances maximales" ;;
+		balanced)    did "Profil d'énergie : équilibré" ;;
+		power-saver) did "Profil d'énergie : économie" ;;
+	esac
+fi
+NMWIFI=$R/etc/NetworkManager/conf.d/90-nebula-wifi.conf
+if [ "$LAPTOP" = 1 ]; then
+	[ "$DRY" = 1 ] || rm -f "$NMWIFI"
+	did "Portable : économies d'énergie du Wi-Fi conservées (autonomie)"
+else
+	write "$NMWIFI" "# Nébula autotune : PC fixe → Wi-Fi sans mise en veille (latence plus basse en jeu)
+[connection]
+wifi.powersave = 2" || true
+	did "PC fixe : Wi-Fi sans mise en veille (moins de latence)"
+fi
+
+# ─────────────────────────────────────────────────────────────── mémoire
+# Petite RAM : zram plus grand et Baloo minimal ; grosse RAM : zram plus petit, cache disque généreux.
+if [ "$RAM_MB" -gt 0 ]; then
+	if [ "$RAM_MB" -le 6144 ]; then ZR="ram"; SW=180; MSG="Peu de mémoire (${RAM_MB} Mo) : mémoire compressée égale à la RAM"
+	elif [ "$RAM_MB" -le 16384 ]; then ZR="min(ram / 2, 8192)"; SW=150; MSG="Mémoire compressée : moitié de la RAM"
+	else ZR="min(ram / 4, 8192)"; SW=100; MSG="Beaucoup de mémoire (${RAM_MB} Mo) : mémoire compressée réduite"
+	fi
+	write "$R/etc/systemd/zram-generator.conf" "# Nébula autotune : adapté à ${RAM_MB} Mo de RAM
+[zram0]
+zram-size = $ZR
+compression-algorithm = zstd
+swap-priority = 100" || true
+	did "$MSG"
+	if write "$R/etc/sysctl.d/85-nebula-autotune.conf" "# Nébula autotune : adapté à ${RAM_MB} Mo de RAM
+vm.swappiness = $SW" && [ -z "$R" ]; then
+		run sysctl -q -p /etc/sysctl.d/85-nebula-autotune.conf || true
+	fi
+	did "Échange mémoire réglé pour ${RAM_MB} Mo (swappiness $SW)"
+fi
+
+# ─────────────────────────────────────────────────────────────── GameMode
+# La section [gpu] ne vaut que pour une Radeon : on vise la bonne carte (la plus grosse VRAM),
+# et on la désactive sur Intel / NVIDIA (sinon GameMode signale une erreur au lancement des jeux).
+GM=$R/etc/gamemode.ini
+if [ ! -f "$GM" ] || grep -q 'nebula-autotune' "$GM"; then
+	if [ "$HAS_AMD" = 1 ] && [ -n "$AMD_CARD" ]; then
+		GPU_SECTION="[gpu]
+; Radeon détectée (carte $AMD_CARD) : niveau de performance maximal pendant le jeu
+apply_gpu_optimisations=accept-responsibility
+gpu_device=$AMD_CARD
+amd_performance_level=high"
+		GMSG="GameMode : Radeon (carte $AMD_CARD) en performances maximales pendant les jeux"
+	else
+		GPU_SECTION="[gpu]
+; Pas de Radeon : la gestion GPU de GameMode reste désactivée (le pilote s'en charge)
+apply_gpu_optimisations=0"
+		GMSG="GameMode : réglage processeur uniquement (pas de Radeon)"
+	fi
+	write "$GM" "; GameMode — profil Nébula OS, généré pour CE PC (nebula-autotune)
+; Activé automatiquement par Steam/Lutris/Heroic, ou avec « gamemoderun %command% ».
+; Pour le modifier à la main, supprimez la mention nebula-autotune de la 1re ligne.
+
+[general]
+renice=10
+softrealtime=auto
+inhibit_screensaver=1
+
+$GPU_SECTION
+
+[cpu]
+; garde tous les cœurs actifs ($THREADS threads)
+park_cores=no
+pin_cores=no
+
+[custom]
+start=notify-send -a GameMode -i applications-games \"Mode jeu activé\" \"Performances maximales\"
+end=notify-send -a GameMode -i applications-games \"Mode jeu désactivé\"" || true
+	did "$GMSG"
+fi
+
+# ─────────────────────────────────────────────────────────────── processeur et pilotes
+case "$CPU_VENDOR" in
+	AuthenticAMD) did "Processeur AMD : pilote de fréquence amd-pstate actif" ;;
+	GenuineIntel) did "Processeur Intel : pilote de fréquence intel_pstate actif" ;;
+esac
+if [ "$HAS_NVIDIA" = 1 ]; then
+	if [ -e "$R/proc/driver/nvidia/version" ]; then did "Carte NVIDIA : pilote NVIDIA actif"
+	else note "Carte NVIDIA sans pilote NVIDIA : ouvrez Pilotes & matériel → NVIDIA pour de vraies performances"
+	fi
+fi
+[ "$HAS_AMD" = 1 ] && did "Carte Radeon : pilote libre amdgpu, Vulkan RADV"
+[ "$HAS_INTEL" = 1 ] && did "Graphique Intel : accélération vidéo VA-API"
+case "$VIRT" in
+	oracle) VIRT_NAME=VirtualBox ;; vmware) VIRT_NAME=VMware ;; microsoft) VIRT_NAME=Hyper-V ;;
+	kvm|qemu) VIRT_NAME="QEMU/KVM" ;; *) VIRT_NAME=$VIRT ;;
+esac
+if [ "$VIRT" != none ]; then
+	note "Machine virtuelle ($VIRT_NAME) : rendu graphique logiciel, les effets du bureau sont allégés"
+elif [ "$HW_GPU" = 0 ]; then
+	note "Aucune carte graphique reconnue : les effets du bureau sont allégés"
+fi
+
+# ─────────────────────────────────────────────────────────────── rapport
+mkdir -p "$STATE"
+{
+	printf '{\n  "fingerprint": "%s",\n' "$FINGERPRINT"
+	printf '  "cpu": "%s",\n  "threads": %s,\n  "ram_mb": %s,\n' "$(json_str "$CPU_MODEL")" "$THREADS" "$RAM_MB"
+	printf '  "laptop": %s,\n  "virtual": "%s",\n' "$([ "$LAPTOP" = 1 ] && echo true || echo false)" "$(json_str "$VIRT")"
+	printf '  "light_effects": %s,\n' "$([ "$VIRT" != none ] || [ "$HW_GPU" = 0 ] && echo true || echo false)"
+	printf '  "nvidia_driver_missing": %s,\n' "$([ "$HAS_NVIDIA" = 1 ] && [ ! -e "$R/proc/driver/nvidia/version" ] && echo true || echo false)"
+	printf '  "applied": ['
+	sep=""; for a in "${APPLIED[@]}"; do printf '%s\n    "%s"' "$sep" "$(json_str "$a")"; sep=","; done
+	printf '\n  ],\n  "notes": ['
+	sep=""; for n in "${NOTES[@]}"; do printf '%s\n    "%s"' "$sep" "$(json_str "$n")"; sep=","; done
+	printf '\n  ]\n}\n'
+} > "$STATE/autotune.json.tmp" && mv "$STATE/autotune.json.tmp" "$STATE/autotune.json"
+chmod 644 "$STATE/autotune.json"
+printf '%s\n' "$FINGERPRINT" > "$STATE/autotune.hw"
+exit 0

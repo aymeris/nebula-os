@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <QHBoxLayout>
+#include <QDir>
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
@@ -283,6 +286,33 @@ ToolsPage::ToolsPage(MainWindow* win) {
 
 // ─────────────────────────────────────────────────────────────── Pilotes & matériel
 struct Check { bool ok; QString text; };
+
+// Rapport de l'optimisation automatique (service nebula-autotune + session).
+struct AutotuneReport {
+    bool found = false;
+    QStringList applied, notes;
+};
+static AutotuneReport readAutotune(bool demo) {
+    AutotuneReport r;
+    QFile f(QStringLiteral("/var/lib/nebula/autotune.json"));
+    if (f.size() < 64 * 1024 && f.open(QIODevice::ReadOnly)) {
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        for (const auto& v : o.value("applied").toArray()) r.applied << v.toString().left(200);
+        for (const auto& v : o.value("notes").toArray()) r.notes << v.toString().left(200);
+        r.found = !o.isEmpty();
+    }
+    QFile s(QDir::homePath() + "/.local/state/nebula/autotune-session.txt");
+    if (s.size() < 16 * 1024 && s.open(QIODevice::ReadOnly | QIODevice::Text))
+        for (const QString& line : QString::fromUtf8(s.readAll()).split(QChar('\n'), Qt::SkipEmptyParts)) r.applied << line.left(200);
+    if (!r.found && demo) {  // aperçu en mode démo (Windows / développement)
+        r.found = true;
+        r.applied = {"Profil d'énergie : performances maximales", "PC fixe : Wi-Fi sans mise en veille (moins de latence)",
+                     "Mémoire compressée : moitié de la RAM", "Échange mémoire réglé pour 15931 Mo (swappiness 150)",
+                     "GameMode : Radeon (carte 1) en performances maximales pendant les jeux",
+                     "Processeur AMD : pilote de fréquence amd-pstate actif", "Écran DP-1 réglé sur sa fréquence maximale"};
+    }
+    return r;
+}
 struct Action { QString text, style; std::function<void()> slot; };
 
 static QFrame* hardwareCard(const QString& title, const QString& subtitle, const QString& c1, const QString& c2,
@@ -378,6 +408,20 @@ void DriversPage::render(const Hardware& hw) {
     }
     if (!hw.cpu.model.isEmpty()) grid->add(cpuCard(hw.cpu));
     lay->addWidget(grid);
+
+    section("Optimisation automatique");
+    lay->addWidget(makeLabel("À chaque démarrage, Nébula analyse ce PC (processeur, mémoire, cartes graphiques, "
+                             "écrans, portable ou fixe) et adapte ses réglages. Vos changements manuels sont respectés.",
+                             "muted", true));
+    const AutotuneReport at = readAutotune(m_win->backend()->demo());
+    QList<Check> atChecks;
+    for (const QString& a : at.applied) atChecks.append({true, a});
+    for (const QString& n : at.notes) atChecks.append({false, n});
+    if (!at.found) atChecks.append({false, "Analyse pas encore faite : elle a lieu au prochain démarrage."});
+    auto* atGrid = new FlowWidget;
+    atGrid->add(hardwareCard("Réglé pour ce PC", QStringLiteral("%1 réglage(s) adapté(s) automatiquement").arg(at.applied.size()),
+                             "#22c55e", "#0ea5e9", "sparkles", atChecks, {}));
+    lay->addWidget(atGrid);
     section("Autres pilotes et périphériques");
     lay->addWidget(toolGrid(m_win, "drivers"));
     lay->addStretch(1);
