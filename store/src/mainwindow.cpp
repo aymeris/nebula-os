@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "i18n.h"
 
 #include <cstdlib>
 #include <functional>
@@ -132,8 +133,8 @@ void OperationsDrawer::toggle() {
     }
     if (!m_backend->current() && m_title->text().isEmpty()) {
         m_tile->setPixmap(gradientTile(38, Accent::primary(), "#22d3ee", "activity"));
-        m_title->setText("Aucune installation en cours");
-        m_status->setText("Le journal des opérations s'affiche ici");
+        m_title->setText(L("Aucune installation en cours"));
+        m_status->setText(L("Le journal des opérations s'affiche ici"));
     }
     m_hideTimer->stop();
     slideIn();
@@ -167,7 +168,7 @@ void OperationsDrawer::started(Operation* op) {
 void OperationsDrawer::finished(Operation*, bool ok) {
     m_bar->setRange(0, 100);
     m_bar->setValue(ok ? 100 : 0);
-    m_status->setText(ok ? "Terminé ✓" : "Échec ✗ — voir le journal");
+    m_status->setText(ok ? L("Terminé ✓") : L("Échec ✗ — voir le journal"));
     if (!ok && !m_log->isVisible()) toggleLog();
     if (!m_backend->busy()) m_hideTimer->start(4500);
 }
@@ -175,7 +176,7 @@ void OperationsDrawer::finished(Operation*, bool ok) {
 void OperationsDrawer::queueChanged() {
     if (!m_backend->current()) return;
     const int n = m_backend->queued();
-    m_status->setText(n ? QStringLiteral("%1 en attente").arg(n) : QStringLiteral("En cours…"));
+    m_status->setText(n ? L("%1 en attente").arg(n) : L("En cours…"));
 }
 
 // ─────────────────────────────────────────────────────────────── fenêtre
@@ -186,7 +187,7 @@ static constexpr int kAutoCompactWidth = 1180;  // en dessous, le menu se rédui
 MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     : m_backend(backend), m_flathub(flathub), m_desktop(desktop), m_searchTimer(new QTimer(this)),
       m_swipeTimer(new QTimer(this)), m_perf(new PerfEngine(desktop->demo(), this)) {
-    setWindowTitle("Nébula Store");
+    setWindowTitle(L("Nébula Store"));
     setWindowIcon(QIcon(Icons::svg(":/assets/store.svg", 128)));
     resize(1320, 860);
     setMinimumSize(940, 640);
@@ -294,12 +295,12 @@ QWidget* MainWindow::buildSidebar() {
     brand->setSpacing(10);
     auto* logo = new QLabel;
     logo->setPixmap(Icons::svg(":/assets/store.svg", 40));
-    logo->setToolTip("Nébula Store");
+    logo->setToolTip(L("Nébula Store"));
     brand->addWidget(logo);
     auto* txt = new QVBoxLayout;
     txt->setSpacing(0);
-    QLabel* name = makeLabel("Nébula Store", "brandName");
-    QLabel* sub = makeLabel("Applications & réglages", "brandSub");
+    QLabel* name = makeLabel(L("Nébula Store"), "brandName");
+    QLabel* sub = makeLabel(L("Applications & réglages"), "brandSub");
     txt->addWidget(name);
     txt->addWidget(sub);
     m_sideTexts << name << sub;
@@ -327,7 +328,7 @@ QWidget* MainWindow::buildSidebar() {
         b->setIcon(Icons::icon(p.icon, "#d4d6ee", 18));
         b->setIconSize(QSize(18, 18));
         const int n = int(m_navTexts.size()) + 1;
-        b->setToolTip(QStringLiteral("%1   Ctrl+%2").arg(p.title).arg(n));
+        b->setToolTip(L("%1   Ctrl+%2").arg(p.title).arg(n));
         b->setAccessibleName(p.title);
         connect(b, &QPushButton::clicked, this, [this, key = p.key] { go(key); });
         group->addButton(b);
@@ -349,8 +350,8 @@ QWidget* MainWindow::buildSidebar() {
     // carte d'état en direct : mode de performance + batterie (clic : page Performance)
     m_statusCard = new ClickableFrame;
     m_statusCard->setObjectName("statusCard");
-    m_statusCard->setToolTip("Performance & Batterie");
-    m_statusCard->setAccessibleName("État du système : ouvrir Performance et batterie");
+    m_statusCard->setToolTip(L("Performance & Batterie"));
+    m_statusCard->setAccessibleName(L("État du système : ouvrir Performance et batterie"));
     auto* sl = new QHBoxLayout(m_statusCard);
     sl->setContentsMargins(10, 10, 10, 10);
     sl->setSpacing(10);
@@ -372,22 +373,22 @@ QWidget* MainWindow::buildSidebar() {
     auto* foot = new QHBoxLayout;
     foot->setContentsMargins(4, 0, 0, 0);
     foot->setSpacing(6);
-    QLabel* version = m_versionLabel = makeLabel("Nébula OS 1.0 « Orion »", "sideVersion");
+    QLabel* version = m_versionLabel = makeLabel(L("Nébula OS 1.0 « Orion »"), "sideVersion");
     m_sideTexts << version;
     foot->addWidget(version, 1);
     if (m_backend->demo()) {
         QLabel* demo = makeLabel("DÉMO", "demoChip");
         demo->setFixedHeight(20);
         demo->setAlignment(Qt::AlignCenter);
-        demo->setToolTip("Mode démo : les installations et réglages sont simulés.");
+        demo->setToolTip(L("Mode démo : les installations et réglages sont simulés."));
         m_sideTexts << demo;
         foot->addWidget(demo);
     }
     m_collapseBtn = makeButton("", "ghost", "sidebar", "#c3c6e2");
     m_collapseBtn->setObjectName("iconButton");
     m_collapseBtn->setFixedSize(34, 34);
-    m_collapseBtn->setToolTip("Réduire le menu (Ctrl+B)");
-    m_collapseBtn->setAccessibleName("Réduire ou agrandir le menu");
+    m_collapseBtn->setToolTip(L("Réduire le menu (Ctrl+B)"));
+    m_collapseBtn->setAccessibleName(L("Réduire ou agrandir le menu"));
     connect(m_collapseBtn, &QPushButton::clicked, this, [this] { setCompact(!m_compact); });
     foot->addWidget(m_collapseBtn);
     v->addLayout(foot);
@@ -408,9 +409,9 @@ QWidget* MainWindow::buildTopbar() {
         b->setAccessibleName(tip);
         return b;
     };
-    m_backBtn = iconButton("arrow-left", "Précédent (Alt+←)");
+    m_backBtn = iconButton("arrow-left", L("Précédent (Alt+←)"));
     connect(m_backBtn, &QPushButton::clicked, this, [this] { back(); });
-    m_fwdBtn = iconButton("arrow-right", "Suivant (Alt+→)");
+    m_fwdBtn = iconButton("arrow-right", L("Suivant (Alt+→)"));
     connect(m_fwdBtn, &QPushButton::clicked, this, [this] { forward(); });
     h->addWidget(m_backBtn);
     h->addWidget(m_fwdBtn);
@@ -418,7 +419,7 @@ QWidget* MainWindow::buildTopbar() {
 
     m_search = new QLineEdit;
     m_search->setObjectName("searchBox");
-    m_search->setPlaceholderText("Rechercher une application, un réglage, un outil…");
+    m_search->setPlaceholderText(L("Rechercher une application, un réglage, un outil…"));
     m_search->setToolTip("Ctrl+K");
     m_search->setAccessibleName("Recherche");
     m_search->setClearButtonEnabled(true);
@@ -426,7 +427,7 @@ QWidget* MainWindow::buildTopbar() {
     m_search->setMaximumWidth(620);
     m_search->addAction(Icons::icon("search", "#a2a5c4", 18), QLineEdit::LeadingPosition);
     // indication du raccourci, à droite dans la barre (cachée pendant la frappe)
-    QLabel* kbd = makeLabel("Ctrl K", "kbd");
+    QLabel* kbd = makeLabel(L("Ctrl K"), "kbd");
     kbd->setParent(m_search);
     kbd->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_searchTimer->setSingleShot(true);
@@ -449,18 +450,18 @@ QWidget* MainWindow::buildTopbar() {
 
     // à droite : mode de performance, mises à jour, activité, aide
     m_perfChip = makeButton("—", "hudChip", "zap", "#facc15");
-    m_perfChip->setToolTip("Mode de performance : ouvrir Performance & Batterie");
+    m_perfChip->setToolTip(L("Mode de performance : ouvrir Performance & Batterie"));
     connect(m_perfChip, &QPushButton::clicked, this, [this] { go("perf"); });
     h->addWidget(m_perfChip);
-    m_updChip = makeButton("À jour", "hudChip", "refresh", "#86efac");
-    m_updChip->setToolTip("Mises à jour");
+    m_updChip = makeButton(L("À jour"), "hudChip", "refresh", "#86efac");
+    m_updChip->setToolTip(L("Mises à jour"));
     connect(m_updChip, &QPushButton::clicked, this, [this] { go("updates"); });
     h->addWidget(m_updChip);
     m_ring = new ActivityRing;
     m_ring->setState(false, 100, 0, true);
     connect(m_ring, &QAbstractButton::clicked, this, [this] { m_drawer->toggle(); });
     h->addWidget(m_ring);
-    QPushButton* help = iconButton("help", "Raccourcis clavier (F1)");
+    QPushButton* help = iconButton("help", L("Raccourcis clavier (F1)"));
     connect(help, &QPushButton::clicked, this, [this] { toggleShortcuts(); });
     h->addWidget(help);
     return bar;
@@ -475,7 +476,7 @@ QWidget* MainWindow::buildShortcutsSheet() {
     v->setContentsMargins(22, 18, 22, 18);
     v->setSpacing(10);
     auto* top = new QHBoxLayout;
-    top->addWidget(makeLabel("Raccourcis clavier", "cardTitle"), 1);
+    top->addWidget(makeLabel(L("Raccourcis clavier"), "cardTitle"), 1);
     QPushButton* close = makeButton("", "ghost", "x", "#e6e8f5");
     close->setFixedSize(30, 30);
     connect(close, &QPushButton::clicked, sheet, &QWidget::hide);
@@ -485,15 +486,15 @@ QWidget* MainWindow::buildShortcutsSheet() {
     grid->setHorizontalSpacing(18);
     grid->setVerticalSpacing(8);
     const QList<QPair<QString, QString>> rows = {
-        {"Ctrl K", "Rechercher (applications, réglages, outils)"},
-        {"↑ ↓  Entrée", "Choisir un résultat et l'ouvrir"},
-        {"Ctrl 1 … 8", "Aller directement à une page du menu"},
-        {"Ctrl Tab", "Page suivante (Ctrl Maj Tab : précédente)"},
-        {"Alt ←  Alt →", "Précédent / suivant"},
-        {"Ctrl B", "Réduire ou agrandir le menu"},
-        {"Ctrl ,", "Personnaliser"},
-        {"Deux doigts ↔", "Glisser sur le pavé tactile pour changer de page"},
-        {"F1", "Afficher cette aide"}};
+        {L("Ctrl K"), L("Rechercher (applications, réglages, outils)")},
+        {L("↑ ↓  Entrée"), L("Choisir un résultat et l'ouvrir")},
+        {L("Ctrl 1 … 8"), L("Aller directement à une page du menu")},
+        {L("Ctrl Tab"), L("Page suivante (Ctrl Maj Tab : précédente)")},
+        {L("Alt ←  Alt →"), L("Précédent / suivant")},
+        {L("Ctrl B"), L("Réduire ou agrandir le menu")},
+        {L("Ctrl ,"), "Personnaliser"},
+        {L("Deux doigts ↔"), L("Glisser sur le pavé tactile pour changer de page")},
+        {"F1", L("Afficher cette aide")}};
     int r = 0;
     for (const auto& [keys, text] : rows) {
         grid->addWidget(makeLabel(keys, "kbd"), r, 0, Qt::AlignLeft);
@@ -534,7 +535,7 @@ void MainWindow::applyCompact(bool on, bool animate) {
     for (auto it = m_navButtons.cbegin(); it != m_navButtons.cend(); ++it)
         it.value()->setText(on ? QString() : m_navTexts.value(it.key()));
     m_badge->setProperty("compact", on);
-    m_collapseBtn->setToolTip(on ? "Agrandir le menu (Ctrl+B)" : "Réduire le menu (Ctrl+B)");
+    m_collapseBtn->setToolTip(on ? L("Agrandir le menu (Ctrl+B)") : L("Réduire le menu (Ctrl+B)"));
     for (QWidget* w : m_sidebar->findChildren<QWidget*>()) {
         w->style()->unpolish(w);
         w->style()->polish(w);
@@ -565,27 +566,27 @@ void MainWindow::updatePerfStatus() {
     const QJsonObject st = m_perf->status();
     const PerfMode* m = m_perf->mode(m_perf->active());
     const QString color = m ? m->color : Accent::primary();
-    const QString name = m ? m->name : QStringLiteral("Performance");
+    const QString name = m ? m->name : "Performance";
     const QJsonObject mt = st.value("metrics").toObject();
     QString detail;
     if (mt.value("battery").toBool()) {
         const int pct = mt.value("percent").toInt();
         const int min = mt.value("remaining_min").toInt();
-        detail = mt.value("ac").toBool() ? QStringLiteral("%1 % · branché").arg(pct)
-                 : min > 0 ? QStringLiteral("%1 % · %2 h %3").arg(pct).arg(min / 60).arg(min % 60, 2, 10, QChar('0'))
-                           : QStringLiteral("%1 % · sur batterie").arg(pct);
+        detail = mt.value("ac").toBool() ? L("%1 % · branché").arg(pct)
+                 : min > 0 ? L("%1 % · %2 h %3").arg(pct).arg(min / 60).arg(min % 60, 2, 10, QChar('0'))
+                           : L("%1 % · sur batterie").arg(pct);
     } else if (mt.value("cpu").isDouble()) {
-        detail = QStringLiteral("Secteur · processeur %1 %").arg(qRound(mt.value("cpu").toDouble()));
+        detail = L("Secteur · processeur %1 %").arg(qRound(mt.value("cpu").toDouble()));
     } else {
-        detail = QStringLiteral("Secteur");
+        detail = "Secteur";
     }
     m_statusTile->setPixmap(gradientTile(34, color, Accent::secondary(), m ? m->icon : QStringLiteral("zap")));
     m_statusName->setText(name);
     m_statusDetail->setText(detail);
-    m_statusCard->setToolTip(QStringLiteral("%1 — %2\nCliquer pour changer de mode").arg(name, detail));
+    m_statusCard->setToolTip(L("%1 — %2\nCliquer pour changer de mode").arg(name, detail));
     m_perfChip->setText(" " + name);
     m_perfChip->setIcon(Icons::icon(m ? m->icon : QStringLiteral("zap"), color, 16));
-    m_perfChip->setToolTip(QStringLiteral("Mode %1 · %2\nCliquer pour changer").arg(name, detail));
+    m_perfChip->setToolTip(L("Mode %1 · %2\nCliquer pour changer").arg(name, detail));
 }
 
 // ── navigation animée ─────────────────────────────────────────────
@@ -741,7 +742,7 @@ void MainWindow::goToSetting(const QString& key, const QString& anchor) {
     QWidget* p = page(key);
     QWidget* target = nullptr;
     for (QWidget* w : p->findChildren<QWidget*>())
-        if (w->property("anchor").toString() == anchor) target = w;
+        if (const QString a = w->property("anchor").toString(); a == anchor || a == L(anchor)) target = w;
     if (!target) return;
     // réglage replié (« Réglages avancés ») : on déplie d'abord
     for (QWidget* a = target; a && a != p; a = a->parentWidget())
@@ -767,10 +768,10 @@ void MainWindow::goToSetting(const QString& key, const QString& anchor) {
 void MainWindow::updateBadge() {
     const int n = m_backend->updateCount();
     if (!m_backend->systemVersion().isEmpty())  // version réelle du paquet installé
-        m_versionLabel->setText(QStringLiteral("Nébula OS %1 « Orion »").arg(m_backend->systemVersion()));
+        m_versionLabel->setText(L("Nébula OS %1 « Orion »").arg(m_backend->systemVersion()));
     m_badge->setText(QString::number(n));
     m_badge->setVisible(n > 0);
-    m_updChip->setText(n ? QStringLiteral(" %1 mise%2 à jour").arg(n).arg(n > 1 ? "s" : "") : QStringLiteral(" À jour"));
+    m_updChip->setText(n ? L(" %1 mise%2 à jour").arg(n).arg(n > 1 ? "s" : "") : L(" À jour"));
     m_updChip->setIcon(Icons::icon(n ? "download" : "check", n ? Accent::light() : "#86efac", 16));
     m_updChip->setProperty("alert", n > 0);
     m_updChip->style()->unpolish(m_updChip);
@@ -808,11 +809,11 @@ void MainWindow::operationToast(Operation* op, bool ok) {
     if (op->kind == "setup") return;  // préparation interne : pas de notification
     QString text;
     if (op->kind == "install")
-        text = QString(op->title).remove("Installation de ") + (ok ? " est installé" : " : échec de l'installation");
+        text = QString(op->title).remove(L("Installation de ")) + (ok ? L(" est installé") : L(" : échec de l'installation"));
     else if (op->kind == "remove")
-        text = QString(op->title).remove("Désinstallation de ") + (ok ? " a été désinstallé" : " : échec");
+        text = QString(op->title).remove(L("Désinstallation de ")) + (ok ? L(" a été désinstallé") : L(" : échec"));
     else
-        text = op->title + (ok ? " : terminé" : " : échec");
+        text = op->title + (ok ? L(" : terminé") : L(" : échec"));
     m_toast->showMessage(text, ok);
 }
 
@@ -824,15 +825,15 @@ void MainWindow::openPackageFile(const QString& path) {
     const bool deb = head.startsWith("!<arch>\ndebian-binary");
     const bool appimage = head.startsWith("\x7f" "ELF") && head.size() > 10 && head.at(8) == 'A' && head.at(9) == 'I';
     if (!deb && !appimage) {
-        m_toast->showMessage("Ce fichier n'est ni un paquet .deb ni une AppImage", false);
+        m_toast->showMessage(L("Ce fichier n'est ni un paquet .deb ni une AppImage"), false);
         return;
     }
-    const QString warning = QStringLiteral("Ce fichier ne vient ni de Flathub ni de Debian : Nébula OS ne peut pas vérifier "
+    const QString warning = L("Ce fichier ne vient ni de Flathub ni de Debian : Nébula OS ne peut pas vérifier "
                                            "son contenu. Continuez seulement si vous faites confiance à son auteur.");
     const QString name = fi.fileName().toHtmlEscaped();
     if (deb) {
-        if (!askConfirm(this, "Installer un paquet .deb",
-                        QStringLiteral("%1\n\n%2\n\nVotre mot de passe sera demandé. Le paquet restera retirable dans "
+        if (!askConfirm(this, L("Installer un paquet .deb"),
+                        L("%1\n\n%2\n\nVotre mot de passe sera demandé. Le paquet restera retirable dans "
                                        "« Installées ».").arg(name, warning),
                         "Installer"))
             return;
@@ -840,22 +841,24 @@ void MainWindow::openPackageFile(const QString& path) {
         go("installed");
         return;
     }
-    if (!askConfirm(this, "Lancer une AppImage",
-                    QStringLiteral("%1\n\n%2\n\nElle sera rendue exécutable puis lancée, sans rien installer.").arg(name, warning),
+    if (!askConfirm(this, L("Lancer une AppImage"),
+                    L("%1\n\n%2\n\nElle sera rendue exécutable puis lancée, sans rien installer.").arg(name, warning),
                     "Lancer"))
         return;
     QFile::setPermissions(fi.absoluteFilePath(), QFile::permissions(fi.absoluteFilePath()) | QFileDevice::ExeOwner | QFileDevice::ExeUser);
     if (!QProcess::startDetached(fi.absoluteFilePath(), {}))
-        m_toast->showMessage("Impossible de lancer cette AppImage", false);
+        m_toast->showMessage(L("Impossible de lancer cette AppImage"), false);
 }
 
 void MainWindow::runTool(const QString& toolId) {
     const Tool* t = findTool(toolId);
     if (!t) return;
     if (t->shell == QLatin1String("nebula:help")) {
-        const QString page = "/usr/share/nebula/aide/index.html";
+        const QString en = "/usr/share/nebula/aide/en/index.html";
+        const QString page = (I18n::active() == QLatin1String("en") && QFileInfo::exists(en))
+                                 ? en : QStringLiteral("/usr/share/nebula/aide/index.html");
         if (QFileInfo::exists(page)) QDesktopServices::openUrl(QUrl::fromLocalFile(page));
-        else m_toast->showMessage("Le centre d'aide est installé avec Nébula OS", false);
+        else m_toast->showMessage(L("Le centre d'aide est installé avec Nébula OS"), false);
         return;
     }
     if (t->shell == QLatin1String("nebula:deploy")) {
@@ -878,5 +881,5 @@ void MainWindow::runTool(const QString& toolId) {
 
 void MainWindow::installPack(const Pack& pack) {
     m_backend->installPack(pack, m_names);
-    m_toast->showMessage(pack.name + " ajouté à la file d'installation", true, pack.icon);
+    m_toast->showMessage(pack.name + L(" ajouté à la file d'installation"), true, pack.icon);
 }

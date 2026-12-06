@@ -1,4 +1,5 @@
 #include "quicksettings.h"
+#include "i18n.h"
 #include "library.h"
 #include <QDateTime>
 
@@ -28,7 +29,7 @@
 #include "theme.h"
 
 static QString hours(int minutes) {
-    return QStringLiteral("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
+    return L("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'));
 }
 
 // Résumé des mesures en une ligne : « Batterie 76 % · 9,5 W · 4 h 00 restantes ».
@@ -37,13 +38,13 @@ static QString metricsLine(const QJsonObject& st) {
     const QLocale fr(QLocale::French);
     QStringList parts;
     if (m.value("battery").toBool()) {
-        parts << QStringLiteral("%1 %2 %").arg(m.value("ac").toBool() ? "Secteur ·" : "Batterie").arg(m.value("percent").toInt());
+        parts << QStringLiteral("%1 %2 %").arg(m.value("ac").toBool() ? L("Secteur ·") : "Batterie").arg(m.value("percent").toInt());
         if (!m.value("power_w").isNull()) parts << fr.toString(m.value("power_w").toDouble(), 'f', 1) + " W";
         if (m.value("remaining_min").toInt() > 0) parts << hours(m.value("remaining_min").toInt()) + " restantes";
     } else {
         parts << "Secteur";
     }
-    if (!m.value("cpu").isNull()) parts << "Processeur " + fr.toString(m.value("cpu").toDouble(), 'f', 0) + " %";
+    if (!m.value("cpu").isNull()) parts << L("Processeur ") + fr.toString(m.value("cpu").toDouble(), 'f', 0) + " %";
     return parts.join(" · ");
 }
 
@@ -52,7 +53,7 @@ QuickPanel::QuickPanel(PerfEngine* engine, Desktop* desktop)
     : m_engine(engine), m_desktop(desktop), m_demo(engine->demo()) {
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground);
-    setWindowTitle("Réglages rapides");
+    setWindowTitle(L("Réglages rapides"));
     setObjectName("QuickPanel");
     setFixedWidth(392);
     setStyleSheet(QStringLiteral(
@@ -98,7 +99,7 @@ QuickPanel::QuickPanel(PerfEngine* engine, Desktop* desktop)
     head->addLayout(titles, 1);
     auto* gear = new QToolButton;
     gear->setIcon(Icons::icon("settings", MUTED_COLOR, 18));
-    gear->setToolTip("Tous les réglages de performance et de batterie");
+    gear->setToolTip(L("Tous les réglages de performance et de batterie"));
     gear->setAccessibleName(gear->toolTip());
     gear->setAutoRaise(true);
     gear->setCursor(Qt::PointingHandCursor);
@@ -170,12 +171,12 @@ QuickPanel::QuickPanel(PerfEngine* engine, Desktop* desktop)
         run({"pactl", "set-sink-mute", "@DEFAULT_SINK@", on ? "0" : "1"}, [this](bool, const QString&) { readSystem(); });
         if (m_demo) setTile("sound", on, on ? QStringLiteral("%1 %").arg(m_volume->value()) : "Coupé");
     }), 1, 0);
-    grid->addWidget(makeTile("night", "moon", "Mode nuit", [this] {
+    grid->addWidget(makeTile("night", "moon", L("Mode nuit"), [this] {
         const bool on = !m_desktop->get("night_light").toBool();
         m_desktop->set("night_light", on);
-        setTile("night", on, on ? "Couleurs chaudes" : "Désactivé");
+        setTile("night", on, on ? L("Couleurs chaudes") : "Désactivé");
     }), 1, 1);
-    grid->addWidget(makeTile("perf", "zap", "Mode performance", [this] {
+    grid->addWidget(makeTile("perf", "zap", L("Mode performance"), [this] {
         const QString active = m_engine->active();
         if (active == "performance") {
             m_engine->setMode(m_previousMode == "performance" ? "balanced" : m_previousMode);
@@ -204,11 +205,11 @@ QuickPanel::QuickPanel(PerfEngine* engine, Desktop* desktop)
     connect(m_volume, &QSlider::valueChanged, this, [this](int v) {
         run({"pactl", "set-sink-volume", "@DEFAULT_SINK@", QString::number(v) + "%"});
     });
-    m_brightness = slider("sun", "Luminosité de l'écran");
+    m_brightness = slider("sun", L("Luminosité de l'écran"));
     connect(m_brightness, &QSlider::valueChanged, this, [this](int v) {
         run({"brightnessctl", "-q", "set", QString::number(qMax(v, 5)) + "%"});  // jamais d'écran noir
     });
-    m_brightnessHint = new QLabel("Écran externe : réglez la luminosité avec les boutons de l'écran.");
+    m_brightnessHint = new QLabel(L("Écran externe : réglez la luminosité avec les boutons de l'écran."));
     m_brightnessHint->setObjectName("muted");
     m_brightnessHint->setWordWrap(true);
     m_brightnessHint->hide();
@@ -272,7 +273,7 @@ void QuickPanel::updateMode() {
     m_icon->setStyleSheet(QStringLiteral("background: %1; border-radius: 14px;").arg(rgba(m->color, 0.18)));
     m_title->setText(m->name);
     const QString reason = st.value("reason").toString();
-    m_reason->setText(reason == "manuel" ? m->subtitle : QStringLiteral("%1 · choisi automatiquement (%2)").arg(m->subtitle, reason));
+    m_reason->setText(reason == "manuel" ? m->subtitle : L("%1 · choisi automatiquement (%2)").arg(m->subtitle, reason));
     m_metrics->setText(metricsLine(st));
     const QJsonObject custom = st.value("custom").toObject().value("gauges").toObject();
     const bool isCustom = active == "custom" && !custom.isEmpty();
@@ -286,7 +287,7 @@ void QuickPanel::updateMode() {
         it.value()->setStyleSheet(sel ? QStringLiteral("QToolButton#mode { background: %1; border: 1px solid %2; font-weight: 700; }")
                                             .arg(rgba(bm->color, 0.28), bm->color)
                                       : QString());
-        it.value()->setAccessibleDescription(sel ? "Mode actif" : QString());
+        it.value()->setAccessibleDescription(sel ? L("Mode actif") : QString());
     }
     setTile("perf", active == "performance", active == "performance" ? "Activé" : "Désactivé");
 }
@@ -312,7 +313,7 @@ void QuickPanel::run(const QStringList& cmd, std::function<void(bool, const QStr
 // Lit l'état réel du Wi-Fi, du Bluetooth, du son et de la luminosité (sans bloquer l'interface).
 void QuickPanel::readSystem() {
     const bool night = m_desktop->get("night_light").toBool();
-    setTile("night", night, night ? "Couleurs chaudes" : "Désactivé");
+    setTile("night", night, night ? L("Couleurs chaudes") : "Désactivé");
     if (m_demo) {
         if (!m_state.contains("wifi")) {
             setTile("wifi", true, "Maison");
@@ -329,15 +330,15 @@ void QuickPanel::readSystem() {
         const bool on = out.trimmed() == "enabled";
         if (!on) return setTile("wifi", false, "Désactivé");
         run({"nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"}, [this](bool, const QString& list) {
-            QString ssid = "Non connecté";
+            QString ssid = L("Non connecté");
             for (const QString& line : list.split('\n'))
                 if (line.startsWith("yes:")) ssid = line.mid(4).left(24);
             setTile("wifi", true, ssid);
         });
     });
     run({"bluetoothctl", "show"}, [this](bool ok, const QString& out) {
-        if (!ok || !out.contains("Controller")) return setTile("bluetooth", false, "Absent sur ce PC", false);
-        const bool on = out.contains("Powered: yes");
+        if (!ok || !out.contains("Controller")) return setTile("bluetooth", false, L("Absent sur ce PC"), false);
+        const bool on = out.contains(L("Powered: yes"));
         setTile("bluetooth", on, on ? "Activé" : "Désactivé");
     });
     run({"pactl", "get-sink-volume", "@DEFAULT_SINK@"}, [this](bool ok, const QString& out) {
@@ -348,7 +349,7 @@ void QuickPanel::readSystem() {
         }
         m_volume->setEnabled(ok);
         run({"pactl", "get-sink-mute", "@DEFAULT_SINK@"}, [this, ok](bool okMute, const QString& mute) {
-            if (!ok || !okMute) return setTile("sound", false, "Aucune sortie audio", false);
+            if (!ok || !okMute) return setTile("sound", false, L("Aucune sortie audio"), false);
             const bool on = !mute.contains("yes");
             setTile("sound", on, on ? QStringLiteral("%1 %").arg(m_volume->value()) : "Coupé");
         });
@@ -424,7 +425,7 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
         connect(a, &QAction::triggered, this, [this, id = m.id] { m_engine->setMode(id); });
     }
     m_menu->addSeparator();
-    m_menu->addAction("Réglages rapides…", this, &QuickSettings::showPanel);
+    m_menu->addAction(L("Réglages rapides…"), this, &QuickSettings::showPanel);
     m_menu->addAction("Performance && batterie…", this, &QuickSettings::openSettings);
     connect(m_menu, &QMenu::aboutToShow, this, [this, group] {
         for (QAction* a : group->actions()) a->setChecked(a->data().toString() == m_engine->active());
@@ -438,7 +439,7 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
     });
     connect(m_engine, &PerfEngine::statusChanged, this, &QuickSettings::updateTray);
     connect(m_engine, &PerfEngine::message, this, [this](const QString& text, bool ok) {
-        if (!ok) m_tray->showMessage("Modes de performance", text, QSystemTrayIcon::Warning, 6000);
+        if (!ok) m_tray->showMessage(L("Modes de performance"), text, QSystemTrayIcon::Warning, 6000);
     });
     // panneau fermé : l'icône suit les bascules automatiques toutes les 15 s
     m_slow->setInterval(15000);
@@ -455,7 +456,7 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
         if (!Library::rebootNotify() || !Library::rebootNeeded(&why) || why == m_rebootShown) return;
         m_rebootShown = why;
         m_lastMessage = "reboot";
-        m_tray->showMessage("Redémarrage nécessaire", why + " (Désactivable : Boîte à outils › Nébula Store)",
+        m_tray->showMessage(L("Redémarrage nécessaire"), why + L(" (Désactivable : Boîte à outils › Nébula Store)"),
                             QSystemTrayIcon::Information, 15000);
     };
     // plantages (opt-in) : coredumpctl, seulement les programmes de l'utilisateur, rien n'est envoyé
@@ -470,8 +471,8 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
             const QStringList apps = Library::parseCrashes(p->readAllStandardOutput(), Library::currentUid());
             if (apps.isEmpty()) return;
             m_lastMessage = "crash";
-            m_tray->showMessage("Une application s'est fermée brutalement",
-                                QStringLiteral("« %1 » a planté. Cliquez ici pour créer un rapport anonyme "
+            m_tray->showMessage(L("Une application s'est fermée brutalement"),
+                                L("« %1 » a planté. Cliquez ici pour créer un rapport anonyme "
                                                "(rien n'est envoyé sans vous).")
                                     .arg(apps.join(", ")),
                                 QSystemTrayIcon::Warning, 15000);
@@ -495,11 +496,11 @@ void QuickSettings::updateTray() {
     const PerfMode* m = m_engine->mode(m_engine->active());
     if (!m) {
         m_tray->setIcon(Icons::icon("zap", "#8b5cf6", 22));
-        m_tray->setToolTip("Nébula — réglages rapides");
+        m_tray->setToolTip(L("Nébula — réglages rapides"));
         return;
     }
     m_tray->setIcon(Icons::icon(m->icon, m->color, 22));
-    m_tray->setToolTip(QStringLiteral("Mode %1\n%2").arg(m->name, metricsLine(m_engine->status())));
+    m_tray->setToolTip(L("Mode %1\n%2").arg(m->name, metricsLine(m_engine->status())));
 }
 
 void QuickSettings::showPanel() {

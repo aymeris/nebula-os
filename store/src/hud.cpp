@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "i18n.h"
 
 #include <algorithm>
 
@@ -21,14 +22,14 @@
 
 const QList<PageEntry>& storePages() {
     static const QList<PageEntry> v = {
-        {"discover", "Découvrir", "compass", "Applications", "accueil nouveautes selection"},
-        {"explore", "Explorer", "grid", "Applications", "categories jeux internet bureautique"},
-        {"installed", "Installées", "package", "Applications", "mes applications desinstaller supprimer"},
-        {"updates", "Mises à jour", "refresh", "Applications", "mettre a jour mise jour"},
-        {"customize", "Personnaliser", "palette", "Système", "apparence theme fond couleurs"},
-        {"perf", "Performance & Batterie", "zap", "Système", "batterie autonomie performance lag lent"},
-        {"tools", "Boîte à outils", "toolbox", "Système", "outils nettoyage reparer sauvegarde"},
-        {"drivers", "Pilotes & matériel", "monitor", "Système", "pilotes nvidia amd wifi imprimante"},
+        {"discover", L("Découvrir"), "compass", L("Applications"), "accueil nouveautes selection"},
+        {"explore", L("Explorer"), "grid", L("Applications"), "categories jeux internet bureautique"},
+        {"installed", L("Installées"), "package", L("Applications"), "mes applications desinstaller supprimer"},
+        {"updates", L("Mises à jour"), "refresh", L("Applications"), "mettre a jour mise jour"},
+        {"customize", L("Personnaliser"), "palette", L("Système"), "apparence theme fond couleurs"},
+        {"perf", L("Performance & Batterie"), "zap", L("Système"), "batterie autonomie performance lag lent"},
+        {"tools", L("Boîte à outils"), "toolbox", L("Système"), "outils nettoyage reparer sauvegarde"},
+        {"drivers", L("Pilotes & matériel"), "monitor", L("Système"), "pilotes nvidia amd wifi imprimante"},
     };
     return v;
 }
@@ -84,7 +85,7 @@ void SearchPopup::refresh(bool force) {
     }
     // réglages (avec synonymes)
     for (const SettingEntry& s : searchSettings(q, 4))
-        m_hits.append({"Réglage", s.title, s.hint, s.icon, {}, [w = m_win, s] { w->goToSetting(s.page, s.anchor); }});
+        m_hits.append({"Réglage", L(s.title), L(s.hint), s.icon, {}, [w = m_win, s] { w->goToSetting(s.page, s.anchor); }});
     // applications de la sélection Nébula
     int apps = 0;
     for (const App& a : ::apps()) {
@@ -103,14 +104,14 @@ void SearchPopup::refresh(bool force) {
             ++tools;
         }
     }
-    m_hits.append({"", QStringLiteral("Tout chercher : « %1 »").arg(q.left(60)), "Applications Flathub, réglages et outils",
+    m_hits.append({"", L("Tout chercher : « %1 »").arg(q.left(60)), L("Applications Flathub, réglages et outils"),
                    "search", {}, [w = m_win] { w->doSearch(); }});
 
     QString lastKind;
     for (int i = 0; i < m_hits.size(); ++i) {
         const Hit& h = m_hits[i];
         if (h.kind != lastKind && !h.kind.isEmpty()) {
-            QLabel* k = makeLabel(h.kind.toUpper() + (h.kind.endsWith('s') ? "" : "S"), "hitKind");
+            QLabel* k = makeLabel(L(h.kind).toUpper() + (L(h.kind).endsWith('s') ? "" : "S"), "hitKind");
             k->setContentsMargins(10, i ? 8 : 2, 0, 2);
             m_list->addWidget(k);
         }
@@ -139,7 +140,7 @@ void SearchPopup::refresh(bool force) {
         hint->setText(hint->fontMetrics().elidedText(h.hint, Qt::ElideRight, 380));
         col->addWidget(hint);
         lay->addLayout(col, 1);
-        QLabel* key = makeLabel(i == 0 ? "Entrée ↵" : QString(), "hitKey");
+        QLabel* key = makeLabel(i == 0 ? L("Entrée ↵") : QString(), "hitKey");
         lay->addWidget(key);
         connect(row, &ClickableFrame::clicked, this, [this, i] { activate(i); });
         m_list->addWidget(row);
@@ -157,7 +158,7 @@ void SearchPopup::select(int i) {
         m_rows[r]->setProperty("selected", r == m_sel);
         m_rows[r]->style()->unpolish(m_rows[r]);
         m_rows[r]->style()->polish(m_rows[r]);
-        if (auto* key = m_rows[r]->findChild<QLabel*>("hitKey")) key->setText(r == m_sel ? "Entrée ↵" : QString());
+        if (auto* key = m_rows[r]->findChild<QLabel*>("hitKey")) key->setText(r == m_sel ? L("Entrée ↵") : QString());
     }
 }
 
@@ -195,8 +196,8 @@ bool SearchPopup::eventFilter(QObject* watched, QEvent* e) {
 ActivityRing::ActivityRing(QWidget* parent) : QAbstractButton(parent), m_spin(new QTimer(this)) {
     setCursor(Qt::PointingHandCursor);
     setFixedSize(38, 38);
-    setToolTip("Installations et outils en cours : afficher le journal");
-    setAccessibleName("Activité en cours");
+    setToolTip(L("Installations et outils en cours : afficher le journal"));
+    setAccessibleName(L("Activité en cours"));
     m_spin->setInterval(16);
     connect(m_spin, &QTimer::timeout, this, [this] {
         m_angle = (m_angle + 6) % 360;
@@ -211,7 +212,7 @@ void ActivityRing::setState(bool busy, int percent, int waiting, bool lastOk) {
     m_ok = lastOk;
     if (busy && percent < 0) m_spin->start();
     else m_spin->stop();
-    setAccessibleDescription(busy ? QStringLiteral("En cours, %1 en attente").arg(waiting) : QStringLiteral("Terminé"));
+    setAccessibleDescription(busy ? L("En cours, %1 en attente").arg(waiting) : "Terminé");
     update();
 }
 

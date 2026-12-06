@@ -19,11 +19,12 @@
 #include "backend.h"
 #include "data.h"
 #include "fx.h"
+#include "i18n.h"
 #include "icons.h"
 #include "theme.h"
 
 QLabel* makeLabel(const QString& text, const QString& name, bool wrap) {
-    auto* l = new QLabel(text);
+    auto* l = new QLabel(L(text));
     // Sécurité : texte brut par défaut. Un nom ou un résumé venu d'Internet ne peut pas
     // contenir de HTML interprété (images, liens…). Le texte riche doit être demandé explicitement.
     l->setTextFormat(Qt::PlainText);
@@ -33,7 +34,7 @@ QLabel* makeLabel(const QString& text, const QString& name, bool wrap) {
 }
 
 QPushButton* makeButton(const QString& text, const QString& name, const QString& iconName, const QString& iconColor) {
-    auto* b = new QPushButton(QString(text).replace('&', "&&"));
+    auto* b = new QPushButton(L(text).replace('&', "&&"));
     b->setObjectName(name);
     b->setCursor(Qt::PointingHandCursor);
     if (!iconName.isEmpty()) {
@@ -105,7 +106,7 @@ QPixmap roundedPixmap(const QPixmap& src, int size, qreal radiusRatio) {
 
 bool askConfirm(QWidget* parent, const QString& title, const QString& text, const QString& okText) {
     QDialog dlg(parent);
-    dlg.setWindowTitle(title);
+    dlg.setWindowTitle(L(title));
     dlg.setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }");
     auto* v = new QVBoxLayout(&dlg);
     v->setContentsMargins(24, 22, 24, 18);
@@ -117,7 +118,7 @@ bool askConfirm(QWidget* parent, const QString& title, const QString& text, cons
     auto* buttons = new QHBoxLayout;
     buttons->addStretch(1);
     QPushButton* cancel = makeButton("Annuler", "ghost");
-    QPushButton* ok = makeButton(okText, "danger");
+    QPushButton* ok = makeButton(okText, "danger");  // makeLabel / makeButton traduisent
     buttons->addWidget(cancel);
     buttons->addWidget(ok);
     v->addLayout(buttons);
@@ -207,7 +208,7 @@ void AppActions::refresh() {
         m_main->setText("Installer");
     } else if (st == "queued") {
         m_main->setObjectName("ghost");
-        m_main->setText("En attente…");
+        m_main->setText(L("En attente…"));
     } else {
         const int pct = m_backend->progressOf(m_appId);
         const QString verb = st == "removing" ? "Suppression" : "Installation";
@@ -273,9 +274,9 @@ FeatureCard::FeatureCard(const QString& title, const QString& summary, const QSt
     lay->addLayout(buttons);
 }
 
-CategoryTile::CategoryTile(const Category& c) : m_name(c.name), m_icon(c.icon), m_c1(c.color1), m_c2(c.color2) {
+CategoryTile::CategoryTile(const Category& c) : m_name(L(c.name)), m_icon(c.icon), m_c1(c.color1), m_c2(c.color2) {
     setFixedSize(166, 96);
-    setToolTip(c.name);
+    setToolTip(m_name);
     new HoverGlow(this);
 }
 
@@ -327,11 +328,11 @@ HeroBanner::HeroBanner(QWidget* parent) : QWidget(parent), m_logo(Icons::svg(":/
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(40, 36, 40, 36);
     lay->setSpacing(8);
-    QLabel* kicker = makeLabel("NÉBULA STORE");
+    QLabel* kicker = makeLabel(L("NÉBULA STORE"));
     kicker->setStyleSheet("color: rgba(255,255,255,0.75); font-size: 12px; font-weight: 700; letter-spacing: 3px;");
-    QLabel* title = makeLabel("Votre univers d'applications");
+    QLabel* title = makeLabel(L("Votre univers d'applications"));
     title->setStyleSheet("color: white; font-size: 32px; font-weight: 800;");
-    QLabel* sub = makeLabel("Des milliers d'applications Flathub et les outils essentiels du système, en un clic.", {},
+    QLabel* sub = makeLabel(L("Des milliers d'applications Flathub et les outils essentiels du système, en un clic."), {},
                             true);
     sub->setStyleSheet("color: rgba(255,255,255,0.82); font-size: 15px;");
     sub->setMaximumWidth(520);
@@ -341,8 +342,8 @@ HeroBanner::HeroBanner(QWidget* parent) : QWidget(parent), m_logo(Icons::svg(":/
     lay->addStretch(1);
     auto* row = new QHBoxLayout;
     row->setSpacing(10);
-    explore = makeButton("Explorer les applications", "heroButton");
-    tools = makeButton("Boîte à outils", "heroGhost", "toolbox", "white");
+    explore = makeButton(L("Explorer les applications"), "heroButton");
+    tools = makeButton(L("Boîte à outils"), "heroGhost", "toolbox", "white");
     row->addWidget(explore);
     row->addWidget(tools);
     row->addStretch(1);

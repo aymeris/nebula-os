@@ -60,6 +60,7 @@ add_executable(nebula-store WIN32
     src/migration.cpp src/migration.h
     src/deploy.cpp src/deploy.h
     src/deploydialog.cpp src/deploydialog.h
+    src/i18n.cpp src/i18n.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc

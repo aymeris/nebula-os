@@ -1,4 +1,5 @@
 #include "perf.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QFile>
@@ -61,9 +62,9 @@ void PerfEngine::load() {
     auto parse = [](const QJsonObject& o) {
         PerfMode m;
         m.id = o.value("id").toString();
-        m.name = o.value("name").toString();
-        m.subtitle = o.value("subtitle").toString();
-        m.description = o.value("description").toString();
+        m.name = L(o.value("name").toString());  // traduit ici : affichage seulement (l'identifiant est m.id)
+        m.subtitle = L(o.value("subtitle").toString());
+        m.description = L(o.value("description").toString());
         m.icon = o.value("icon").toString();
         m.color = o.value("color").toString("#8b5cf6");
         const QJsonObject g = o.value("gauges").toObject();
@@ -126,7 +127,7 @@ void PerfEngine::demoStatus() {
                         {"power_w", qRound((5.5 + (m ? m->power : 3) * 1.6 + qSin(t)) * 10) / 10.0},
                         {"remaining_min", m ? 420 - m->power * 55 : 240}};
     QJsonObject caps{{"battery", true}, {"virtual", "none"}, {"session", "wayland"}, {"refresh", true},
-                     {"notes", QJsonArray{"Mode démo : les mesures sont simulées, rien n'est modifié."}}};
+                     {"notes", QJsonArray{L("Mode démo : les mesures sont simulées, rien n'est modifié.")}}};
     QJsonObject custom;
     if (const PerfMode* c = mode("custom")) {
         QJsonObject sys = c->system, sess = c->session;
@@ -168,7 +169,7 @@ void PerfEngine::run(const QStringList& args, const QString& doneText) {
             emit message(doneText, true);
         else
             emit message(res.value("error").toString(
-                             QStringLiteral("Le mode n'a pas pu être appliqué. Réessayez dans un instant.")),
+                             L("Le mode n'a pas pu être appliqué. Réessayez dans un instant.")),
                          false);
         proc->deleteLater();
         refresh();
@@ -177,7 +178,7 @@ void PerfEngine::run(const QStringList& args, const QString& doneText) {
         if (e != QProcess::FailedToStart) return;
         m_busy = false;
         emit busyChanged(false);
-        emit message(QStringLiteral("La commande nebula-perf est introuvable : lancez « Tout mettre à jour » "
+        emit message(L("La commande nebula-perf est introuvable : lancez « Tout mettre à jour » "
                                     "dans la boîte à outils."),
                      false);
         proc->deleteLater();
@@ -193,7 +194,7 @@ void PerfEngine::setMode(const QString& id) {
         m_demoState.insert("mode", id);
         m_demoState.insert("reason", "manuel");
     }
-    run({"set", id}, QStringLiteral("Mode %1 activé").arg(m->name));
+    run({"set", id}, L("Mode %1 activé").arg(m->name));
 }
 
 void PerfEngine::custom(const QStringList& pairs) {
@@ -209,7 +210,7 @@ void PerfEngine::custom(const QStringList& pairs) {
         m_demoState.insert("active", "custom");
         m_demoState.insert("mode", "custom");
     }
-    run(QStringList{"custom"} + pairs, QStringLiteral("Profil personnalisé appliqué"));
+    run(QStringList{"custom"} + pairs, L("Profil personnalisé appliqué"));
 }
 
 void PerfEngine::autoRules(const QStringList& args) {
@@ -225,7 +226,7 @@ void PerfEngine::autoRules(const QStringList& args) {
         }
         m_demoState.insert("auto", a);
     }
-    run(QStringList{"auto"} + args, QStringLiteral("Bascules automatiques mises à jour"));
+    run(QStringList{"auto"} + args, L("Bascules automatiques mises à jour"));
 }
 
 void PerfEngine::reset() {
@@ -234,24 +235,24 @@ void PerfEngine::reset() {
         m_demoState.insert("mode", "balanced");
         m_demoState.remove("custom");
     }
-    run({"reset"}, QStringLiteral("Réglages de performance d'origine rétablis"));
+    run({"reset"}, L("Réglages de performance d'origine rétablis"));
 }
 
 QString PerfEngine::explain(const PerfMode& m) {
     QStringList parts;
     const QString cpu = m.system.value("cpu").toString();
-    parts << (cpu == "power-saver" ? "Processeur économe" : cpu == "performance" ? "Processeur à pleine puissance"
-                                                                                  : "Processeur équilibré");
-    if (!m.system.value("turbo").toBool(true)) parts << "turbo coupé";
+    parts << (cpu == "power-saver" ? L("Processeur économe") : cpu == "performance" ? L("Processeur à pleine puissance")
+                                                                                  : L("Processeur équilibré"));
+    if (!m.system.value("turbo").toBool(true)) parts << L("turbo coupé");
     const QString fx = m.session.value("effects").toString();
-    parts << (fx == "none" ? "aucun effet visuel" : fx == "light" ? "sans flou ni transparence"
-              : fx == "max" ? "tous les effets au maximum" : "vos effets visuels");
+    parts << (fx == "none" ? "aucun effet visuel" : fx == "light" ? L("sans flou ni transparence")
+              : fx == "max" ? L("tous les effets au maximum") : L("vos effets visuels"));
     const QJsonValue anim = m.session.value("animation");
-    if (anim.isString()) parts << "vos animations";
-    else parts << (anim.toDouble() == 0 ? "animations instantanées" : anim.toDouble() < 1 ? "animations rapides"
+    if (anim.isString()) parts << L("vos animations");
+    else parts << (anim.toDouble() == 0 ? L("animations instantanées") : anim.toDouble() < 1 ? "animations rapides"
                                                                                           : "animations fluides");
-    parts << (m.session.value("refresh").toString() == "60" ? "écran à 60 Hz" : "fréquence native de l'écran");
-    if (!m.session.value("indexing").toBool(true)) parts << "tâches de fond en pause";
+    parts << (m.session.value("refresh").toString() == "60" ? L("écran à 60 Hz") : L("fréquence native de l'écran"));
+    if (!m.session.value("indexing").toBool(true)) parts << L("tâches de fond en pause");
     return parts.join(QStringLiteral(" · "));
 }
 
@@ -311,7 +312,7 @@ void ModeCard::setRecommended(bool on) { m_badge->setVisible(on); }
 
 void ModeCard::restyle() {
     const QColor c(m_color);
-    const QString border = m_selected ? QStringLiteral("2px solid %1").arg(c.name())
+    const QString border = m_selected ? L("2px solid %1").arg(c.name())
                            : hasFocus() ? QStringLiteral("2px solid rgba(255,255,255,0.55)")
                                         : QStringLiteral("1px solid rgba(255,255,255,0.08)");
     const QString bg = m_selected ? QStringLiteral("rgba(%1,%2,%3,0.20)").arg(c.red()).arg(c.green()).arg(c.blue())
@@ -377,9 +378,9 @@ QWidget* PerformancePage::metricTile(const QString& key, const QString& title, c
 
 PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     m_engine = win->perfEngine();  // moteur partagé avec la barre du haut et le menu
-    header("Performance & Batterie",
-           "Choisissez en un clic l'équilibre entre autonomie, fluidité et effets visuels. "
-           "Tout s'applique immédiatement, sans redémarrer, et reste choisi au prochain démarrage.");
+    header(L("Performance & Batterie"),
+           L("Choisissez en un clic l'équilibre entre autonomie, fluidité et effets visuels. "
+           "Tout s'applique immédiatement, sans redémarrer, et reste choisi au prochain démarrage."));
 
     // ── mode actif + mesures en direct ─────────────────────────────
     auto* hero = new QFrame;
@@ -389,7 +390,7 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     hh->setSpacing(24);
     auto* left = new QVBoxLayout;
     left->setSpacing(6);
-    left->addWidget(makeLabel("Mode actif", "small"));
+    left->addWidget(makeLabel(L("Mode actif"), "small"));
     m_activeTitle = makeLabel("—", "h1");
     left->addWidget(m_activeTitle);
     m_activeReason = makeLabel(QString(), "muted", true);
@@ -403,15 +404,15 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     grid->setSpacing(10);
     grid->addWidget(metricTile("power", "Consommation", "zap", "#f59e0b", "#ef4444"), 0, 0);
     grid->addWidget(metricTile("battery", "Autonomie", "battery", "#22c55e", "#14b8a6"), 0, 1);
-    grid->addWidget(metricTile("effects", "Effets visuels", "sparkles", "#ec4899", "#8b5cf6"), 0, 2);
+    grid->addWidget(metricTile("effects", L("Effets visuels"), "sparkles", "#ec4899", "#8b5cf6"), 0, 2);
     grid->addWidget(metricTile("cpu", "Processeur", "cpu", "#6366f1", "#22d3ee"), 1, 0);
-    grid->addWidget(metricTile("gpu", "Carte graphique", "monitor", "#0ea5e9", "#8b5cf6"), 1, 1);
+    grid->addWidget(metricTile("gpu", L("Carte graphique"), "monitor", "#0ea5e9", "#8b5cf6"), 1, 1);
     grid->addWidget(metricTile("ram", "Mémoire", "layers", "#a855f7", "#ec4899"), 1, 2);
     hh->addLayout(grid, 3);
     lay->addWidget(hero);
 
     // ── paliers ────────────────────────────────────────────────────
-    section("Choisissez votre mode", "Du plus économe au plus beau. Survolez une carte pour le détail.");
+    section(L("Choisissez votre mode"), L("Du plus économe au plus beau. Survolez une carte pour le détail."));
     auto* flow = new FlowWidget(14);
     for (const PerfMode& m : m_engine->modes()) {
         auto* card = new ModeCard(m);
@@ -436,7 +437,7 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     lay->addWidget(m_notesBox);
 
     // ── bascules automatiques ──────────────────────────────────────
-    auto* c = new SettingsCard("Bascules automatiques", "Nébula change de mode tout seul, puis revient", "refresh",
+    auto* c = new SettingsCard(L("Bascules automatiques"), L("Nébula change de mode tout seul, puis revient"), "refresh",
                                "#22c55e", "#0ea5e9");
     auto autoToggle = [this](const QString& key, const QString& arg) {
         auto* t = new ToggleSwitch(false);
@@ -461,14 +462,14 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
         return s;
     };
     QWidget* autoOn = autoToggle("enabled", QString());
-    c->row("Changer de mode automatiquement", "Selon que le PC est branché ou sur batterie", autoOn);
+    c->row(L("Changer de mode automatiquement"), L("Selon que le PC est branché ou sur batterie"), autoOn);
     m_syncers.insert("auto.enabled.caps", [autoOn](const QJsonObject& st) {
         const bool battery = st.value("capabilities").toObject().value("battery").toBool();
         autoOn->setEnabled(battery);
-        autoOn->setToolTip(battery ? QString() : QStringLiteral("Votre PC n'a pas de batterie : rien à basculer."));
+        autoOn->setToolTip(battery ? QString() : L("Votre PC n'a pas de batterie : rien à basculer."));
     });
-    c->row("Sur batterie", "Le mode utilisé quand le PC est débranché", autoSeg("battery_mode", "battery"));
-    c->row("Sur secteur", "Le mode utilisé quand le PC est branché", autoSeg("ac_mode", "ac"));
+    c->row(L("Sur batterie"), L("Le mode utilisé quand le PC est débranché"), autoSeg("battery_mode", "battery"));
+    c->row(L("Sur secteur"), L("Le mode utilisé quand le PC est branché"), autoSeg("ac_mode", "ac"));
     auto* low = new QWidget;
     auto* lh = new QHBoxLayout(low);
     lh->setContentsMargins(0, 0, 0, 0);
@@ -487,27 +488,27 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     m_syncers.insert("auto.low_threshold", [sg](const QJsonObject& a) {
         if (sg && !sg->isSliderDown()) sg->setValue(a.value("low_threshold").toInt(20));
     });
-    c->row("Batterie faible", "Sous ce niveau, passage en Ultra Éco pour tenir plus longtemps", low);
-    c->row("Pendant les jeux", "Performance pendant un jeu (Steam, Lutris, Heroic…), puis retour au mode d'avant",
+    c->row(L("Batterie faible"), L("Sous ce niveau, passage en Ultra Éco pour tenir plus longtemps"), low);
+    c->row(L("Pendant les jeux"), L("Performance pendant un jeu (Steam, Lutris, Heroic…), puis retour au mode d'avant"),
            autoToggle("games", "games"));
     lay->addWidget(c);
 
     // ── réglages avancés (profil personnalisé) ─────────────────────
-    m_advancedBtn = makeButton("Réglages avancés : profil personnalisé  ▾", "ghost", "wrench", "#e6e8f5");
+    m_advancedBtn = makeButton(L("Réglages avancés : profil personnalisé  ▾"), "ghost", "wrench", "#e6e8f5");
     m_advancedBtn->setCheckable(true);
     auto* advRow = new QHBoxLayout;
     advRow->addWidget(m_advancedBtn);
     advRow->addStretch(1);
     lay->addLayout(advRow);
-    auto* adv = new SettingsCard("Profil personnalisé", "Chaque réglage modifié active le mode Personnalisé",
+    auto* adv = new SettingsCard(L("Profil personnalisé"), L("Chaque réglage modifié active le mode Personnalisé"),
                                  "wrench", "#64748b", "#8b5cf6");
     m_advanced = adv;
     m_advanced->setProperty("expander", QVariant::fromValue<QObject*>(m_advancedBtn));  // la recherche peut déplier
     m_advanced->hide();
     connect(m_advancedBtn, &QPushButton::toggled, this, [this](bool on) {
         m_advanced->setVisible(on);
-        m_advancedBtn->setText(on ? QStringLiteral("Masquer les réglages avancés  ▴")
-                                  : QStringLiteral("Réglages avancés : profil personnalisé  ▾"));
+        m_advancedBtn->setText(on ? L("Masquer les réglages avancés  ▴")
+                                  : L("Réglages avancés : profil personnalisé  ▾"));
     });
     auto customSeg = [this](const QString& part, const QString& key, const QList<QPair<QVariant, QString>>& options) {
         auto* s = new Segmented(options, QString());
@@ -534,46 +535,46 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
         });
         return t;
     };
-    adv->row("Processeur", "Économie : moins de chaleur et de bruit. Performance : réactivité maximale",
+    adv->row("Processeur", L("Économie : moins de chaleur et de bruit. Performance : réactivité maximale"),
              customSeg("system", "cpu", {{"power-saver", "Économie"}, {"balanced", "Équilibré"}, {"performance", "Performance"}}));
-    adv->row("Turbo", "Fréquences maximales du processeur quand il en a besoin (chauffe davantage)",
+    adv->row("Turbo", L("Fréquences maximales du processeur quand il en a besoin (chauffe davantage)"),
              customToggle("system", "turbo"));
-    adv->row("Carte graphique", "Économie : moins de consommation, moins de FPS",
+    adv->row(L("Carte graphique"), L("Économie : moins de consommation, moins de FPS"),
              customSeg("system", "gpu", {{"low", "Économie"}, {"auto", "Automatique"}, {"high", "Maximum"}}));
-    adv->row("Effets visuels", "Réduit les effets de flou pour gagner en fluidité et en batterie",
-             customSeg("session", "effects", {{"none", "Aucun"}, {"light", "Légers"}, {"user", "Les vôtres"}, {"max", "Maximum"}}));
-    adv->row("Animations", "Ouverture, réduction et changement de bureau",
-             customSeg("session", "animation", {{"0", "Instantanées"}, {"0.5", "Rapides"}, {"user", "Les vôtres"}, {"1", "Fluides"}}));
-    adv->row("Fréquence de l'écran", "60 Hz consomme moins ; la fréquence native est plus fluide",
+    adv->row(L("Effets visuels"), L("Réduit les effets de flou pour gagner en fluidité et en batterie"),
+             customSeg("session", "effects", {{"none", "Aucun"}, {"light", "Légers"}, {"user", L("Les vôtres")}, {"max", "Maximum"}}));
+    adv->row("Animations", L("Ouverture, réduction et changement de bureau"),
+             customSeg("session", "animation", {{"0", "Instantanées"}, {"0.5", "Rapides"}, {"user", L("Les vôtres")}, {"1", "Fluides"}}));
+    adv->row(L("Fréquence de l'écran"), L("60 Hz consomme moins ; la fréquence native est plus fluide"),
              customSeg("session", "refresh", {{"60", "60 Hz"}, {"max", "Maximum"}}));
-    adv->row("Ombres des fenêtres", {},
-             customSeg("session", "shadows", {{"none", "Aucune"}, {"small", "Petites"}, {"user", "Les vôtres"}, {"large", "Grandes"}}));
-    adv->row("Indexation des fichiers", "La recherche de fichiers ; en pause, le disque et le processeur se reposent",
+    adv->row(L("Ombres des fenêtres"), {},
+             customSeg("session", "shadows", {{"none", "Aucune"}, {"small", "Petites"}, {"user", L("Les vôtres")}, {"large", "Grandes"}}));
+    adv->row(L("Indexation des fichiers"), L("La recherche de fichiers ; en pause, le disque et le processeur se reposent"),
              customToggle("session", "indexing"));
-    adv->row("Économie PCIe", "Met en veille les liaisons des cartes et SSD inutilisées",
+    adv->row(L("Économie PCIe"), L("Met en veille les liaisons des cartes et SSD inutilisées"),
              customSeg("system", "aspm", {{"powersupersave", "Maximale"}, {"powersave", "Économie"}, {"default", "Auto"},
                                           {"performance", "Désactivée"}}));
-    adv->row("Disques SATA", {},
+    adv->row(L("Disques SATA"), {},
              customSeg("system", "disk", {{"med_power_with_dipm", "Économie"}, {"max_performance", "Performance"}}));
     lay->addWidget(m_advanced);
 
     // ── rétablir ───────────────────────────────────────────────────
     auto* bottom = new QHBoxLayout;
     bottom->setSpacing(8);
-    QPushButton* reset = makeButton("Rétablir les réglages par défaut", "danger", "history", "#e6e8f5");
+    QPushButton* reset = makeButton(L("Rétablir les réglages par défaut"), "danger", "history", "#e6e8f5");
     connect(reset, &QPushButton::clicked, this, [this] {
-        if (askConfirm(this, "Rétablir les réglages par défaut ?",
-                       "Le mode Équilibré et les bascules automatiques d'origine seront rétablis. "
-                       "Votre profil personnalisé sera effacé.",
+        if (askConfirm(this, L("Rétablir les réglages par défaut ?"),
+                       L("Le mode Équilibré et les bascules automatiques d'origine seront rétablis. "
+                       "Votre profil personnalisé sera effacé."),
                        "Rétablir"))
             m_engine->reset();
     });
-    QPushButton* monitor = makeButton("Gestionnaire des tâches", "ghost", "activity", "#e6e8f5");
+    QPushButton* monitor = makeButton(L("Gestionnaire des tâches"), "ghost", "activity", "#e6e8f5");
     connect(monitor, &QPushButton::clicked, this, [this] {
         if (!m_engine->demo()) QProcess::startDetached("plasma-systemmonitor", {});
     });
-    QPushButton* wizard = makeButton("Assistant de démarrage", "ghost", "sparkles", "#e6e8f5");
-    wizard->setToolTip("Les 3 questions du premier démarrage : type de PC, mode, bascules automatiques");
+    QPushButton* wizard = makeButton(L("Assistant de démarrage"), "ghost", "sparkles", "#e6e8f5");
+    wizard->setToolTip(L("Les 3 questions du premier démarrage : type de PC, mode, bascules automatiques"));
     connect(wizard, &QPushButton::clicked, this, [] {
         QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--welcome"});
     });
@@ -589,7 +590,7 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
         m_win->toast()->showMessage(text, ok, ok ? "zap" : "info");
     });
     connect(m_engine, &PerfEngine::busyChanged, this, [this](bool busy) {
-        if (busy) m_activeReason->setText(QStringLiteral("Application du mode…"));
+        if (busy) m_activeReason->setText(L("Application du mode…"));
         for (ModeCard* card : m_cards) card->setEnabled(!busy);
     });
     update();
@@ -614,11 +615,11 @@ void PerformancePage::update() {
     m_activeTitle->setText(m ? m->name : active);
     const QString reason = st.value("reason").toString();
     static const QHash<QString, QString> reasons = {
-        {"manuel", "Choisi par vous"},
-        {"batterie", "Automatique : PC sur batterie"},
-        {"batterie faible", "Automatique : batterie faible"},
-        {"secteur", "Automatique : PC branché"},
-        {"jeu", "Automatique : un jeu est lancé"}};
+        {"manuel", L("Choisi par vous")},
+        {"batterie", L("Automatique : PC sur batterie")},
+        {"batterie faible", L("Automatique : batterie faible")},
+        {"secteur", L("Automatique : PC branché")},
+        {"jeu", L("Automatique : un jeu est lancé")}};
     m_activeReason->setText(reasons.value(reason, reason));
     if (m) {
         PerfMode shown = *m;
@@ -641,7 +642,7 @@ void PerformancePage::update() {
         if (v.isNull() || v.isUndefined()) {
             m_metricValues[key]->setText("—");
             m_metricBars[key]->setValue(0);
-            m_metricHints[key]->setText(key == "gpu" ? QStringLiteral("Mesure non disponible pour cette carte")
+            m_metricHints[key]->setText(key == "gpu" ? L("Mesure non disponible pour cette carte")
                                                      : QString());
         } else {
             m_metricValues[key]->setText(QStringLiteral("%1 %").arg(qRound(v.toDouble())));
@@ -655,36 +656,36 @@ void PerformancePage::update() {
     const bool battery = mt.value("battery").toBool();
     const QJsonValue watts = mt.value("power_w");
     if (watts.isDouble()) {
-        m_metricValues["power"]->setText(QStringLiteral("%1 W").arg(QLocale(QLocale::French).toString(watts.toDouble(), 'f', 1)));
+        m_metricValues["power"]->setText(L("%1 W").arg(QLocale(QLocale::French).toString(watts.toDouble(), 'f', 1)));
         m_metricBars["power"]->setValue(qMin(100, qRound(watts.toDouble() * 2.5)));
-        m_metricHints["power"]->setText(QStringLiteral("Mesurée par la batterie"));
+        m_metricHints["power"]->setText(L("Mesurée par la batterie"));
     } else {
         m_metricValues["power"]->setText("—");
         m_metricBars["power"]->setValue(0);
-        m_metricHints["power"]->setText(battery ? QStringLiteral("Branché : mesure indisponible")
-                                                : QStringLiteral("Mesurable seulement sur batterie"));
+        m_metricHints["power"]->setText(battery ? L("Branché : mesure indisponible")
+                                                : L("Mesurable seulement sur batterie"));
     }
     if (!battery) {
-        m_metricValues["battery"]->setText(QStringLiteral("Secteur"));
+        m_metricValues["battery"]->setText("Secteur");
         m_metricBars["battery"]->setValue(100);
-        m_metricHints["battery"]->setText(QStringLiteral("PC fixe, sans batterie"));
+        m_metricHints["battery"]->setText(L("PC fixe, sans batterie"));
     } else {
         const int percent = mt.value("percent").toInt();
         const int minutes = mt.value("remaining_min").toInt();
-        m_metricValues["battery"]->setText(minutes > 0 ? QStringLiteral("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'))
+        m_metricValues["battery"]->setText(minutes > 0 ? L("%1 h %2").arg(minutes / 60).arg(minutes % 60, 2, 10, QChar('0'))
                                                        : QStringLiteral("%1 %").arg(percent));
         m_metricBars["battery"]->setValue(percent);
-        m_metricHints["battery"]->setText(mt.value("ac").toBool() ? QStringLiteral("%1 % · branché").arg(percent)
-                                                                   : QStringLiteral("%1 % · sur batterie").arg(percent));
+        m_metricHints["battery"]->setText(mt.value("ac").toBool() ? L("%1 % · branché").arg(percent)
+                                                                   : L("%1 % · sur batterie").arg(percent));
     }
     const QString fx = m ? (active == "custom" ? st.value("custom").toObject().value("session").toObject().value("effects").toString()
                                                : m->session.value("effects").toString())
                          : QString();
     static const QHash<QString, QPair<QString, int>> fxText = {
-        {"none", {"Aucun", 5}}, {"light", {"Légers", 35}}, {"user", {"Les vôtres", 70}}, {"max", {"Maximum", 100}}};
+        {"none", {"Aucun", 5}}, {"light", {"Légers", 35}}, {"user", {L("Les vôtres"), 70}}, {"max", {"Maximum", 100}}};
     m_metricValues["effects"]->setText(fxText.value(fx, {"—", 0}).first);
     m_metricBars["effects"]->setValue(fxText.value(fx, {"—", 0}).second);
-    m_metricHints["effects"]->setText(QStringLiteral("Flou, transparence, ombres"));
+    m_metricHints["effects"]->setText(L("Flou, transparence, ombres"));
 
     QStringList notes;
     for (const QJsonValue& n : st.value("capabilities").toObject().value("notes").toArray()) notes << n.toString();

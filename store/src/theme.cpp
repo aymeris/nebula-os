@@ -1,5 +1,6 @@
 // Fichier GÉNÉRÉ depuis l'ancienne feuille de style.
 #include "theme.h"
+#include "i18n.h"
 
 #include <QStringList>
 
@@ -155,10 +156,10 @@ QString makeStyle(const QString& accent) {
         "    font-family: \"JetBrains Mono\", \"Cascadia Mono\", \"DejaVu Sans Mono\", monospace; font-size: 12px; color: #c8cbe1;\n"
         "}\n"
         "#toast { background: rgba(18,20,40,0.92); border: 1px solid @RGBA1_0.6@; border-radius: 16px; }\n");
-    css.replace(QStringLiteral("@A1@"), a1).replace(QStringLiteral("@A2@"), a2).replace(QStringLiteral("@AL@"), al);
-    css.replace(QStringLiteral("@RGBA1_0.25@"), rgba(a1, 0.25));
-    css.replace(QStringLiteral("@RGBA1_0.5@"), rgba(a1, 0.5));
-    css.replace(QStringLiteral("@RGBA1_0.55@"), rgba(a1, 0.55));
-    css.replace(QStringLiteral("@RGBA1_0.6@"), rgba(a1, 0.6));
+    css.replace("@A1@", a1).replace("@A2@", a2).replace("@AL@", al);
+    css.replace("@RGBA1_0.25@", rgba(a1, 0.25));
+    css.replace("@RGBA1_0.5@", rgba(a1, 0.5));
+    css.replace("@RGBA1_0.55@", rgba(a1, 0.55));
+    css.replace("@RGBA1_0.6@", rgba(a1, 0.6));
     return css;
 }

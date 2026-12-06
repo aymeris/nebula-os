@@ -1,4 +1,5 @@
 #include "migration.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -80,10 +81,10 @@ QList<Item> items(const QString& userDir, const QString& home) {
     };
     const QString docs = all.first().dest;
     for (const auto& [id, label, rel] :
-         {std::tuple{"chrome", "Favoris de Google Chrome", "AppData/Local/Google/Chrome/User Data/Default/Bookmarks"},
-          std::tuple{"edge", "Favoris de Microsoft Edge", "AppData/Local/Microsoft/Edge/User Data/Default/Bookmarks"}})
+         {std::tuple{"chrome", L("Favoris de Google Chrome"), L("AppData/Local/Google/Chrome/User Data/Default/Bookmarks")},
+          std::tuple{"edge", L("Favoris de Microsoft Edge"), L("AppData/Local/Microsoft/Edge/User Data/Default/Bookmarks")}})
         all.append({id, label, userDir + '/' + rel, docs + "/Favoris " + QString(label).section(' ', -1) + ".html", true});
-    all.append({"wallpaper", "Fond d'écran", userDir + "/AppData/Roaming/Microsoft/Windows/Themes/TranscodedWallpaper",
+    all.append({"wallpaper", L("Fond d'écran"), userDir + "/AppData/Roaming/Microsoft/Windows/Themes/TranscodedWallpaper",
                 loc(QStandardPaths::PicturesLocation, "Images") + "/Fond d'écran Windows.jpg", true});
     QList<Item> out;
     for (const Item& it : all) {
@@ -105,7 +106,7 @@ QByteArray chromiumBookmarksToHtml(const QByteArray& json) {
         if (o.value("type").toString() == QLatin1String("url")) {
             const QString url = o.value("url").toString();
             if (!url.startsWith("http://") && !url.startsWith("https://")) return;  // ni javascript:, ni file:
-            out += indent + "<DT><A HREF=\"" + esc(url) + "\">" + esc(o.value("name").toString()) + "</A>\n";
+            out += indent + L("<DT><A HREF=\"") + esc(url) + "\">" + esc(o.value("name").toString()) + "</A>\n";
             ++count;
         } else if (o.value("type").toString() == QLatin1String("folder")) {
             out += indent + "<DT><H3>" + esc(o.value("name").toString()) + "</H3>\n" + indent + "<DL><p>\n";
@@ -117,8 +118,8 @@ QByteArray chromiumBookmarksToHtml(const QByteArray& json) {
     for (const char* key : {"bookmark_bar", "other", "synced"})
         if (roots.contains(QLatin1String(key))) node(roots.value(QLatin1String(key)).toObject(), body, 1);
     if (count == 0) return {};
-    return ("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
-            "<TITLE>Favoris</TITLE>\n<H1>Favoris importés de Windows</H1>\n<DL><p>\n" +
+    return (L("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
+            "<TITLE>Favoris</TITLE>\n<H1>Favoris importés de Windows</H1>\n<DL><p>\n") +
             body + "</DL><p>\n")
         .toUtf8();
 }
@@ -141,7 +142,7 @@ static QString nthName(const QString& path, int i) {
     const QFileInfo fi(path);
     const QString suffix = fi.suffix().isEmpty() ? QString() : '.' + fi.suffix();
     return fi.dir().filePath(fi.completeBaseName() +
-                             (i == 1 ? QStringLiteral(" (Windows)") : QStringLiteral(" (Windows %1)").arg(i)) + suffix);
+                             (i == 1 ? " (Windows)" : L(" (Windows %1)").arg(i)) + suffix);
 }
 
 QString freeName(const QString& path) {
@@ -216,7 +217,7 @@ int copyTree(const QString& src, const QString& dst, const std::atomic_bool& can
 // ── fenêtre ─────────────────────────────────────────────────────────
 MigrationDialog::MigrationDialog(bool demo, QWidget* parent)
     : QDialog(parent), m_demo(demo), m_cancel(std::make_shared<std::atomic_bool>(false)) {
-    setWindowTitle("Venir de Windows");
+    setWindowTitle(L("Venir de Windows"));
     setMinimumSize(620, 520);
     setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }"
                   "QCheckBox { color: #e6e8f5; font-size: 14px; padding: 4px; }"
@@ -228,9 +229,9 @@ MigrationDialog::MigrationDialog(bool demo, QWidget* parent)
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(26, 22, 26, 20);
     v->setSpacing(12);
-    v->addWidget(makeLabel("Venir de Windows", "h2"));
-    v->addWidget(makeLabel("Copiez vos fichiers depuis Windows. La partition Windows est ouverte en lecture seule : "
-                           "rien n'y est modifié ni supprimé.",
+    v->addWidget(makeLabel(L("Venir de Windows"), "h2"));
+    v->addWidget(makeLabel(L("Copiez vos fichiers depuis Windows. La partition Windows est ouverte en lecture seule : "
+                           "rien n'y est modifié ni supprimé."),
                            "small", true));
     m_pages = new QStackedWidget;
     v->addWidget(m_pages, 1);
@@ -239,7 +240,7 @@ MigrationDialog::MigrationDialog(bool demo, QWidget* parent)
     auto* p1 = new QWidget;
     auto* l1 = new QVBoxLayout(p1);
     l1->setContentsMargins(0, 8, 0, 0);
-    l1->addWidget(makeLabel("Partition Windows", "h3"));
+    l1->addWidget(makeLabel(L("Partition Windows"), "h3"));
     m_volumes = new QComboBox;
     l1->addWidget(m_volumes);
     l1->addStretch(1);
@@ -249,11 +250,11 @@ MigrationDialog::MigrationDialog(bool demo, QWidget* parent)
     auto* p2 = new QWidget;
     auto* l2 = new QVBoxLayout(p2);
     l2->setContentsMargins(0, 8, 0, 0);
-    l2->addWidget(makeLabel("Compte Windows", "h3"));
+    l2->addWidget(makeLabel(L("Compte Windows"), "h3"));
     m_users = new QComboBox;
     l2->addWidget(m_users);
     l2->addSpacing(8);
-    l2->addWidget(makeLabel("À copier", "h3"));
+    l2->addWidget(makeLabel(L("À copier"), "h3"));
     m_itemsBox = new QWidget;
     new QVBoxLayout(m_itemsBox);
     m_itemsBox->layout()->setContentsMargins(0, 0, 0, 0);
@@ -267,7 +268,7 @@ MigrationDialog::MigrationDialog(bool demo, QWidget* parent)
     auto* p3 = new QWidget;
     auto* l3 = new QVBoxLayout(p3);
     l3->setContentsMargins(0, 8, 0, 0);
-    l3->addWidget(makeLabel("Copie en cours", "h3"));
+    l3->addWidget(makeLabel(L("Copie en cours"), "h3"));
     m_progress = new QProgressBar;
     m_progress->setTextVisible(false);
     m_progress->setRange(0, 1000);
@@ -311,11 +312,11 @@ void MigrationDialog::scanVolumes() {
     }
     for (const Migration::Volume& vol : std::as_const(m_found))
         m_volumes->addItem(QStringLiteral("%1 — %2 (%3)")
-                               .arg(vol.label.isEmpty() ? QStringLiteral("Windows") : vol.label,
+                               .arg(vol.label.isEmpty() ? "Windows" : vol.label,
                                     Library::humanSize(vol.size), vol.device));
     if (m_found.isEmpty()) {
-        m_status->setText("Aucune partition Windows trouvée sur ce PC. Pour copier depuis un autre PC, "
-                          "branchez son disque (ou une clé USB) puis rouvrez l'assistant.");
+        m_status->setText(L("Aucune partition Windows trouvée sur ce PC. Pour copier depuis un autre PC, "
+                          "branchez son disque (ou une clé USB) puis rouvrez l'assistant."));
         m_next->setEnabled(false);
     }
 }
@@ -339,7 +340,7 @@ void MigrationDialog::openVolume() {
     }
     // udisks : montage en lecture seule, mot de passe demandé si le disque est interne
     m_next->setEnabled(false);
-    m_status->setText("Ouverture de la partition (lecture seule)…");
+    m_status->setText(L("Ouverture de la partition (lecture seule)…"));
     auto* p = new QProcess(this);
     connect(p, &QProcess::finished, this, [this, p](int code) {
         p->deleteLater();
@@ -348,8 +349,8 @@ void MigrationDialog::openVolume() {
         static const QRegularExpression at(" at (/\\S.*?)\\.?$");
         const auto m = at.match(out.trimmed());
         if (code != 0 || !m.hasMatch()) {
-            m_status->setText("Impossible d'ouvrir la partition. Si Windows utilise le « démarrage rapide » ou la mise "
-                              "en veille prolongée, redémarrez Windows avec Maj + Redémarrer, puis réessayez.");
+            m_status->setText(L("Impossible d'ouvrir la partition. Si Windows utilise le « démarrage rapide » ou la mise "
+                              "en veille prolongée, redémarrez Windows avec Maj + Redémarrer, puis réessayez."));
             return;
         }
         showUsers(m.captured(1));
@@ -361,7 +362,7 @@ void MigrationDialog::showUsers(const QString& mountRoot) {
     m_mountRoot = mountRoot;
     const QStringList users = Migration::windowsUsers(mountRoot);
     if (users.isEmpty()) {
-        m_status->setText("Cette partition ne contient pas de dossier « Users » de Windows.");
+        m_status->setText(L("Cette partition ne contient pas de dossier « Users » de Windows."));
         return;
     }
     m_users->blockSignals(true);
@@ -380,7 +381,7 @@ void MigrationDialog::showItems() {
         const QString home = QDir::homePath();
         m_items = {{"documents", "Documents", {}, home + "/Documents"}, {"pictures", "Images", {}, home + "/Images"},
                    {"music", "Musique", {}, home + "/Musique"},          {"desktop", "Bureau", {}, home + "/Bureau"},
-                   {"chrome", "Favoris de Google Chrome", {}, {}, true}, {"wallpaper", "Fond d'écran", {}, {}, true}};
+                   {"chrome", L("Favoris de Google Chrome"), {}, {}, true}, {"wallpaper", L("Fond d'écran"), {}, {}, true}};
     } else {
         m_items = Migration::items(m_mountRoot + "/Users/" + m_users->currentText(), QDir::homePath());
     }
@@ -402,10 +403,10 @@ void MigrationDialog::showItems() {
             });
         });
     }
-    m_itemsHint->setText(m_items.isEmpty() ? "Rien à copier pour ce compte."
-                                           : "Les fichiers déjà présents ne sont jamais écrasés : en cas de doublon, "
+    m_itemsHint->setText(m_items.isEmpty() ? L("Rien à copier pour ce compte.")
+                                           : L("Les fichiers déjà présents ne sont jamais écrasés : en cas de doublon, "
                                              "la copie s'appelle « nom (Windows) ». Les favoris deviennent un fichier "
-                                             "HTML à importer dans Firefox (Marque-pages › Importer).");
+                                             "HTML à importer dans Firefox (Marque-pages › Importer)."));
     m_next->setEnabled(!m_items.isEmpty());
 }
 
@@ -419,7 +420,7 @@ void MigrationDialog::startCopy() {
     m_status->clear();
     if (m_demo) {
         m_progress->setValue(1000);
-        m_progressText->setText("Mode démo : aucune copie.");
+        m_progressText->setText(L("Mode démo : aucune copie."));
         m_next->setText("Terminer");
         m_next->setEnabled(true);
         return;
@@ -439,7 +440,7 @@ void MigrationDialog::startCopy() {
                 if (done - lastShown < (8 << 20) && done < total) return;
                 lastShown = done;
                 const int permille = total > 0 ? int(done * 1000 / total) : 1000;
-                const QString text = QStringLiteral("%1 — %2 sur %3").arg(it.label, Library::humanSize(done), Library::humanSize(total));
+                const QString text = L("%1 — %2 sur %3").arg(it.label, Library::humanSize(done), Library::humanSize(total));
                 QMetaObject::invokeMethod(qApp, [self, permille, text] {
                     if (!self) return;
                     self->m_progress->setValue(permille);
@@ -465,10 +466,10 @@ void MigrationDialog::startCopy() {
             if (!self) return;
             self->m_progress->setValue(1000);
             self->m_progressText->setText(
-                cancelled ? QStringLiteral("Copie interrompue (%1 fichier(s) copié(s)).").arg(files)
-                          : QStringLiteral("Terminé : %1 fichier(s) copié(s).").arg(files) +
+                cancelled ? L("Copie interrompue (%1 fichier(s) copié(s)).").arg(files)
+                          : L("Terminé : %1 fichier(s) copié(s).").arg(files) +
                                 (errors.isEmpty() ? QString()
-                                                  : QStringLiteral(" %1 fichier(s) illisible(s), ignoré(s).").arg(errors.size())));
+                                                  : L(" %1 fichier(s) illisible(s), ignoré(s).").arg(errors.size())));
             self->m_next->setText("Terminer");
             self->m_next->setIcon(QIcon());
             self->m_next->setEnabled(true);

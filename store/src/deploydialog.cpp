@@ -1,4 +1,5 @@
 #include "deploydialog.h"
+#include "i18n.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -43,7 +44,7 @@ bool writeAll(const QString& path, const QByteArray& data) {
 
 DeployDialog::DeployDialog(Backend* backend, Desktop* desktop, QWidget* parent)
     : QDialog(parent), m_backend(backend), m_desktop(desktop) {
-    setWindowTitle("Préparer un déploiement");
+    setWindowTitle(L("Préparer un déploiement"));
     setMinimumSize(600, 560);
     setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }"
                   "QCheckBox { color: #e6e8f5; font-size: 14px; padding: 4px; }"
@@ -52,44 +53,44 @@ DeployDialog::DeployDialog(Backend* backend, Desktop* desktop, QWidget* parent)
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(26, 22, 26, 20);
     v->setSpacing(10);
-    v->addWidget(makeLabel("Préparer un déploiement", "h2"));
-    v->addWidget(makeLabel("Installez Nébula OS sur plusieurs PC à l'identique : branchez cette clé USB en même temps "
+    v->addWidget(makeLabel(L("Préparer un déploiement"), "h2"));
+    v->addWidget(makeLabel(L("Installez Nébula OS sur plusieurs PC à l'identique : branchez cette clé USB en même temps "
                            "que la clé d'installation. L'installateur proposera ce compte et ce fuseau horaire, puis, "
-                           "au premier démarrage, Nébula Store proposera ces applications et ce thème.",
+                           "au premier démarrage, Nébula Store proposera ces applications et ce thème."),
                            "small", true));
 
-    v->addWidget(makeLabel("Compte proposé", "h3"));
+    v->addWidget(makeLabel(L("Compte proposé"), "h3"));
     m_fullName = new QLineEdit;
-    m_fullName->setPlaceholderText("Nom affiché (ex. Élève)");
+    m_fullName->setPlaceholderText(L("Nom affiché (ex. Élève)"));
     m_fullName->setMaxLength(64);
     m_login = new QLineEdit;
-    m_login->setPlaceholderText("Identifiant (minuscules, ex. eleve)");
+    m_login->setPlaceholderText(L("Identifiant (minuscules, ex. eleve)"));
     m_login->setMaxLength(32);
     v->addWidget(m_fullName);
     v->addWidget(m_login);
-    m_editable = new QCheckBox("Modifiable pendant l'installation");
+    m_editable = new QCheckBox(L("Modifiable pendant l'installation"));
     m_editable->setChecked(true);
     v->addWidget(m_editable);
 
-    v->addWidget(makeLabel("Fuseau horaire", "h3"));
+    v->addWidget(makeLabel(L("Fuseau horaire"), "h3"));
     m_zone = new QLineEdit(QString::fromUtf8(QTimeZone::systemTimeZoneId()));
     if (!Deploy::validZone(m_zone->text(), zoneinfoRoot())) m_zone->setText("Europe/Paris");
     v->addWidget(m_zone);
 
-    v->addWidget(makeLabel("Premier démarrage", "h3"));
-    m_apps = new QCheckBox(QStringLiteral("Mes applications (%1)").arg(backend->installed().size()));
+    v->addWidget(makeLabel(L("Premier démarrage"), "h3"));
+    m_apps = new QCheckBox(L("Mes applications (%1)").arg(backend->installed().size()));
     m_apps->setChecked(!backend->installed().isEmpty());
     m_apps->setEnabled(!backend->installed().isEmpty());
-    m_theme = new QCheckBox("Mon apparence (thème, couleurs, fond d'écran)");
+    m_theme = new QCheckBox(L("Mon apparence (thème, couleurs, fond d'écran)"));
     m_theme->setChecked(true);
     v->addWidget(m_apps);
     v->addWidget(m_theme);
 
-    v->addWidget(makeLabel("Clé USB (FAT ou exFAT)", "h3"));
+    v->addWidget(makeLabel(L("Clé USB (FAT ou exFAT)"), "h3"));
     m_volume = new QComboBox;
     for (const QString& vol : Backend::usbVolumes()) m_volume->addItem(vol);
     v->addWidget(m_volume);
-    m_status = makeLabel(m_volume->count() ? QString() : QStringLiteral("Branchez une clé USB, puis rouvrez cette fenêtre."),
+    m_status = makeLabel(m_volume->count() ? QString() : L("Branchez une clé USB, puis rouvrez cette fenêtre."),
                          "small", true);
     m_status->setStyleSheet("color: #fbbf24;");
     v->addWidget(m_status);
@@ -97,7 +98,7 @@ DeployDialog::DeployDialog(Backend* backend, Desktop* desktop, QWidget* parent)
 
     auto* buttons = new QHBoxLayout;
     QPushButton* close = makeButton("Fermer", "ghost");
-    QPushButton* ok = makeButton("Créer sur la clé", "primary", "usb");
+    QPushButton* ok = makeButton(L("Créer sur la clé"), "primary", "usb");
     ok->setEnabled(m_volume->count() > 0);
     buttons->addWidget(close);
     buttons->addStretch(1);
@@ -118,25 +119,25 @@ void DeployDialog::create() {
     c.editable = m_editable->isChecked();
     c.zone = m_zone->text().trimmed();
     if (!Deploy::validFullName(c.fullName)) {
-        m_status->setText("Nom affiché : lettres, chiffres, espaces, - ' et . (64 caractères au plus).");
+        m_status->setText(L("Nom affiché : lettres, chiffres, espaces, - ' et . (64 caractères au plus)."));
         return;
     }
     if (!Deploy::validLogin(c.login)) {
-        m_status->setText("Identifiant : minuscules sans accent, chiffres, - et _ ; pas « root » ni un nom système.");
+        m_status->setText(L("Identifiant : minuscules sans accent, chiffres, - et _ ; pas « root » ni un nom système."));
         return;
     }
     if (!Deploy::validZone(c.zone, zoneinfoRoot())) {
-        m_status->setText("Fuseau horaire inconnu (forme Région/Ville, ex. Europe/Paris).");
+        m_status->setText(L("Fuseau horaire inconnu (forme Région/Ville, ex. Europe/Paris)."));
         return;
     }
     const QString vol = m_volume->currentText();
     if (!Backend::usbVolumes().contains(vol)) {
-        m_status->setText("La clé USB n'est plus branchée.");
+        m_status->setText(L("La clé USB n'est plus branchée."));
         return;
     }
     const QString dir = vol + '/' + Deploy::kDir;
     if (m_backend->demo()) {
-        m_status->setText("Mode démo : rien n'est écrit sur la clé.");
+        m_status->setText(L("Mode démo : rien n'est écrit sur la clé."));
         return;
     }
     QString err;
@@ -146,11 +147,11 @@ void DeployDialog::create() {
     if (ok && m_apps->isChecked()) ok = Library::exportApps(dir + "/apps.nebula-apps", m_backend->installed(), &err);
     if (ok && m_theme->isChecked()) ok = m_desktop->exportTo(dir + "/theme.nebula-theme");
     if (!ok) {
-        m_status->setText("Écriture impossible sur la clé" + (err.isEmpty() ? QString() : " : " + err));
+        m_status->setText(L("Écriture impossible sur la clé") + (err.isEmpty() ? QString() : " : " + err));
         return;
     }
     m_status->setStyleSheet("color: #34d399;");
-    m_status->setText("Clé prête ✓ Branchez-la avec la clé d'installation sur chaque PC.");
+    m_status->setText(L("Clé prête ✓ Branchez-la avec la clé d'installation sur chaque PC."));
 }
 
 void offerDeployImport(Backend* backend, Desktop* desktop, QWidget* parent, const QString& dir) {
@@ -165,11 +166,11 @@ void offerDeployImport(Backend* backend, Desktop* desktop, QWidget* parent, cons
         it = backend->state(it.key()) == QLatin1String("available") ? std::next(it) : todo.erase(it);
     if (todo.isEmpty() && !hasTheme) return;
     QStringList what;
-    if (!todo.isEmpty()) what << QStringLiteral("installer %1 application(s) depuis Flathub").arg(todo.size());
-    if (hasTheme) what << QStringLiteral("appliquer l'apparence choisie");
+    if (!todo.isEmpty()) what << L("installer %1 application(s) depuis Flathub").arg(todo.size());
+    if (hasTheme) what << L("appliquer l'apparence choisie");
     s.setValue("deployDone", true);  // une seule proposition, même si on refuse
     if (!askConfirm(parent, "Déploiement",
-                    "Ce PC a été installé avec une clé de déploiement.\n\nVoulez-vous " + what.join(" et ") + " ?",
+                    L("Ce PC a été installé avec une clé de déploiement.\n\nVoulez-vous ") + what.join(" et ") + " ?",
                     "Appliquer"))
         return;
     for (auto it = todo.cbegin(); it != todo.cend(); ++it) backend->install(it.key(), it.value());

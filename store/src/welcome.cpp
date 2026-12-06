@@ -1,4 +1,5 @@
 #include "welcome.h"
+#include "i18n.h"
 
 #include <QDir>
 #include <QFile>
@@ -47,7 +48,7 @@ bool WelcomeWizard::shouldRun() {
 }
 
 WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_engine(new PerfEngine(demo, this)) {
-    setWindowTitle("Bienvenue dans Nébula OS");
+    setWindowTitle(L("Bienvenue dans Nébula OS"));
     setObjectName("welcome");
     setMinimumSize(860, 600);
     setStyleSheet("#welcome { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0d0f22, stop:1 #1a1033); }");
@@ -66,8 +67,8 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     l1->setContentsMargins(0, 0, 0, 0);
     l1->setSpacing(10);
     l1->addWidget(title("Quel est votre ordinateur ?"));
-    l1->addWidget(makeLabel("Nébula choisit pour vous le bon équilibre entre autonomie, fluidité et effets visuels. "
-                            "Tout se change plus tard dans « Performance & Batterie ».",
+    l1->addWidget(makeLabel(L("Nébula choisit pour vous le bon équilibre entre autonomie, fluidité et effets visuels. "
+                            "Tout se change plus tard dans « Performance & Batterie »."),
                             "muted", true));
     l1->addSpacing(12);
     auto* row1 = new QHBoxLayout;
@@ -76,8 +77,8 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
         auto* card = new ClickableFrame;
         card->setObjectName("card");
         card->setFocusPolicy(Qt::StrongFocus);
-        card->setAccessibleName(m.title);
-        card->setAccessibleDescription(m.text);
+        card->setAccessibleName(L(m.title));
+        card->setAccessibleDescription(L(m.text));
         card->setMinimumHeight(220);
         auto* v = new QVBoxLayout(card);
         v->setContentsMargins(22, 22, 22, 22);
@@ -102,8 +103,8 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     auto* l2 = new QVBoxLayout(p2);
     l2->setContentsMargins(0, 0, 0, 0);
     l2->setSpacing(10);
-    l2->addWidget(title("Votre mode de départ"));
-    l2->addWidget(makeLabel("Le mode recommandé pour votre PC est déjà choisi. Il s'applique tout de suite, sans redémarrer.",
+    l2->addWidget(title(L("Votre mode de départ")));
+    l2->addWidget(makeLabel(L("Le mode recommandé pour votre PC est déjà choisi. Il s'applique tout de suite, sans redémarrer."),
                             "muted", true));
     l2->addSpacing(8);
     auto* grid = new FlowWidget(12);
@@ -125,16 +126,16 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     auto* l3 = new QVBoxLayout(p3);
     l3->setContentsMargins(0, 0, 0, 0);
     l3->setSpacing(10);
-    l3->addWidget(title("Bascules automatiques"));
-    l3->addWidget(makeLabel("Nébula peut changer de mode tout seul, puis revenir à votre choix.", "muted", true));
+    l3->addWidget(title(L("Bascules automatiques")));
+    l3->addWidget(makeLabel(L("Nébula peut changer de mode tout seul, puis revenir à votre choix."), "muted", true));
     l3->addSpacing(8);
     auto* card = new SettingsCard("Quand changer de mode ?", {}, "refresh", "#22c55e", "#0ea5e9");
     m_auto = new ToggleSwitch(true);
-    m_auto->setAccessibleName("Changer de mode selon la batterie");
-    card->row("Selon la batterie", "Éco sur batterie, votre mode sur secteur, Ultra Éco sous 20 %", m_auto);
+    m_auto->setAccessibleName(L("Changer de mode selon la batterie"));
+    card->row(L("Selon la batterie"), L("Éco sur batterie, votre mode sur secteur, Ultra Éco sous 20 %"), m_auto);
     m_games = new ToggleSwitch(true);
-    m_games->setAccessibleName("Mode Performance pendant les jeux");
-    card->row("Pendant les jeux", "Performance le temps d'une partie (Steam, GameMode), puis retour", m_games);
+    m_games->setAccessibleName(L("Mode Performance pendant les jeux"));
+    card->row(L("Pendant les jeux"), L("Performance le temps d'une partie (Steam, GameMode), puis retour"), m_games);
     l3->addWidget(card);
     m_autoNote = makeLabel({}, "muted", true);
     l3->addWidget(m_autoNote);
@@ -149,8 +150,8 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     // ── navigation ──
     auto* nav = new QHBoxLayout;
     nav->setSpacing(10);
-    QPushButton* later = makeButton("Plus tard", "ghost");
-    later->setToolTip("L'assistant se relance depuis « Performance & Batterie »");
+    QPushButton* later = makeButton(L("Plus tard"), "ghost");
+    later->setToolTip(L("L'assistant se relance depuis « Performance & Batterie »"));
     connect(later, &QPushButton::clicked, this, &QDialog::reject);
     m_back = makeButton("Retour", "ghost", "arrow-left", "#e6e8f5");
     connect(m_back, &QPushButton::clicked, this, [this] { setStep(m_step - 1); });
@@ -193,7 +194,7 @@ void WelcomeWizard::selectMachine(const QString& id) {
     const bool battery = m_engine->status().value("capabilities").toObject().value("battery").toBool();
     m_auto->setEnabled(battery);
     m_auto->setChecked(battery && id == "laptop");
-    m_autoNote->setText(battery ? QString() : QStringLiteral("Pas de batterie détectée : la bascule secteur / batterie ne sert pas ici."));
+    m_autoNote->setText(battery ? QString() : L("Pas de batterie détectée : la bascule secteur / batterie ne sert pas ici."));
     updateSummary();
 }
 
@@ -212,19 +213,19 @@ void WelcomeWizard::updateSummary() {
     };
     QStringList lines;
     if (m_auto->isChecked())
-        lines << "Sur secteur : " + name(m_mode) << "Sur batterie : " + name("eco") << "Sous 20 % : " + name("ultra-eco");
+        lines << L("Sur secteur : ") + name(m_mode) << L("Sur batterie : ") + name("eco") << L("Sous 20 % : ") + name("ultra-eco");
     else
-        lines << "Toujours : " + name(m_mode);
-    if (m_games->isChecked()) lines << "Pendant un jeu : " + name("performance");
+        lines << L("Toujours : ") + name(m_mode);
+    if (m_games->isChecked()) lines << L("Pendant un jeu : ") + name("performance");
     m_summary->setText("✓ " + lines.join("\n✓ "));
 }
 
 void WelcomeWizard::setStep(int step) {
     m_step = qBound(0, step, 2);
     m_stack->setCurrentIndex(m_step);
-    m_stepLabel->setText(QStringLiteral("Étape %1 sur 3").arg(m_step + 1));
+    m_stepLabel->setText(L("Étape %1 sur 3").arg(m_step + 1));
     m_back->setVisible(m_step > 0);
-    m_next->setText(m_step == 2 ? QStringLiteral("Terminer") : QStringLiteral("Suivant"));
+    m_next->setText(m_step == 2 ? "Terminer" : "Suivant");
     // focus clavier sur le choix de l'étape
     if (m_step == 0 && m_machines.value(m_machine)) m_machines.value(m_machine)->setFocus();
     if (m_step == 1 && m_modes.value(m_mode)) m_modes.value(m_mode)->setFocus();

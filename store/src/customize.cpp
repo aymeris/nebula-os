@@ -1,4 +1,5 @@
 #include "customize.h"
+#include "i18n.h"
 
 #include <QPointer>
 #include <QSignalBlocker>
@@ -430,7 +431,7 @@ PackCard::PackCard(const ThemePack& pack, Desktop* desktop) : m_pack(pack) {
     }
     v->addWidget(chips);
 
-    m_button = makeButton("Appliquer ce pack", "primary", "sparkles");
+    m_button = makeButton(L("Appliquer ce pack"), "primary", "sparkles");
     connect(m_button, &QPushButton::clicked, this, &PackCard::apply);
     v->addWidget(m_button, 0, Qt::AlignLeft);
     setSelected(desktop->str("pack") == pack.id);
@@ -438,7 +439,7 @@ PackCard::PackCard(const ThemePack& pack, Desktop* desktop) : m_pack(pack) {
 
 void PackCard::setSelected(bool on) {
     m_preview->setSelected(on);
-    m_button->setText(on ? QStringLiteral("Pack actif — réappliquer") : QStringLiteral("Appliquer ce pack"));
+    m_button->setText(on ? L("Pack actif — réappliquer") : L("Appliquer ce pack"));
 }
 
 SettingsCard::SettingsCard(const QString& title, const QString& subtitle, const QString& icon, const QString& c1,
@@ -636,25 +637,25 @@ static void drawSwitcher(QPainter& p, const QRectF& r, const QString& id, const 
 }
 
 // ── Fenêtre de saisie d'un raccourci ───────────────────────────────
-static QString shortcutText(const QString& s) { return s.isEmpty() ? QStringLiteral("Aucun") : s; }
+static QString shortcutText(const QString& s) { return s.isEmpty() ? "Aucun" : s; }
 
 
 CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) {
     Desktop* d = m_d;
-    header("Personnaliser", "Couleurs, fond d'écran, barre des tâches, fenêtres, animations, flou… "
-                            "Chaque réglage s'applique immédiatement à tout le système.");
+    header("Personnaliser", L("Couleurs, fond d'écran, barre des tâches, fenêtres, animations, flou… "
+                            "Chaque réglage s'applique immédiatement à tout le système."));
 
     // ── Packs de personnalisation ──────────────────────────────────
-    section("Packs de personnalisation");
-    lay->addWidget(makeLabel("Une direction artistique complète en un clic : matière, couleurs, fond d'écran, "
-                             "disposition, animations, flou et police. Vous pouvez tout retoucher ensuite.",
+    section(L("Packs de personnalisation"));
+    lay->addWidget(makeLabel(L("Une direction artistique complète en un clic : matière, couleurs, fond d'écran, "
+                             "disposition, animations, flou et police. Vous pouvez tout retoucher ensuite."),
                              "muted", true));
     auto* packFlow = new FlowWidget(16);
     for (const ThemePack& pk : themePacks()) {
         auto* card = new PackCard(pk, d);
         connect(card, &PackCard::apply, this, [this, d, pk] {
             d->applyPack(pk);
-            m_win->toast()->showMessage(QStringLiteral("Pack « %1 » appliqué — rouvrez vos applications pour "
+            m_win->toast()->showMessage(L("Pack « %1 » appliqué — rouvrez vos applications pour "
                                                        "voir la nouvelle matière").arg(pk.name));
         });
         m_packCards.insert(pk.id, card);
@@ -670,8 +671,8 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     auto* pvl = new QVBoxLayout(pv);
     pvl->setContentsMargins(18, 16, 18, 18);
     pvl->setSpacing(10);
-    pvl->addWidget(makeLabel("Aperçu en direct", "h3"));
-    pvl->addWidget(makeLabel("Chaque réglage ci-dessous se reflète ici instantanément", "small"));
+    pvl->addWidget(makeLabel(L("Aperçu en direct"), "h3"));
+    pvl->addWidget(makeLabel(L("Chaque réglage ci-dessous se reflète ici instantanément"), "small"));
     pvl->addStretch(1);
     pvl->addWidget(new DesktopPreview(d));
     pvl->addStretch(1);
@@ -681,8 +682,8 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     themes->setObjectName("panel");
     auto* tl = new QVBoxLayout(themes);
     tl->setContentsMargins(18, 16, 18, 18);
-    tl->addWidget(makeLabel("Thèmes complets", "h3"));
-    tl->addWidget(makeLabel("Couleur, fond d'écran et icônes en un clic", "small"));
+    tl->addWidget(makeLabel(L("Thèmes complets"), "h3"));
+    tl->addWidget(makeLabel(L("Couleur, fond d'écran et icônes en un clic"), "small"));
     auto* grid = new FlowWidget(10);
     for (const Preset& pr : presets()) {
         auto paint = [d, pr](QPainter& p, const QRectF& r) {
@@ -702,7 +703,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     lay->addLayout(top);
 
     // ── Couleurs ───────────────────────────────────────────────────
-    auto* c = new SettingsCard("Couleurs", "La couleur d'accent colore boutons, sélections, barre et ce store",
+    auto* c = new SettingsCard("Couleurs", L("La couleur d'accent colore boutons, sélections, barre et ce store"),
                                "palette", Accent::primary(), "#ec4899");
     auto* sw = new QWidget;
     auto* swl = new QHBoxLayout(sw);
@@ -718,37 +719,37 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     }
     QPushButton* custom = makeButton("Autre…", "ghost", "palette", "#e6e8f5");
     connect(custom, &QPushButton::clicked, this, [this, d] {
-        const QColor col = QColorDialog::getColor(QColor(d->str("accent")), this, "Couleur d'accent");
+        const QColor col = QColorDialog::getColor(QColor(d->str("accent")), this, L("Couleur d'accent"));
         if (col.isValid()) d->set("accent", col.name());
     });
     swl->addSpacing(8);
     swl->addWidget(custom);
     swl->addStretch(1);
     c->add(sw);
-    c->row("Mode", "Sombre pour le soir, clair pour la journée", seg("mode", {{"dark", "Sombre"}, {"light", "Clair"}}));
-    c->row("Matière", "Liquid Glass rend fenêtres, menus et boutons translucides", seg("material", choices(materials())));
+    c->row("Mode", L("Sombre pour le soir, clair pour la journée"), seg("mode", {{"dark", "Sombre"}, {"light", "Clair"}}));
+    c->row("Matière", L("Liquid Glass rend fenêtres, menus et boutons translucides"), seg("material", choices(materials())));
     lay->addWidget(c);
 
     // ── Jour et nuit ───────────────────────────────────────────────
-    c = new SettingsCard("Jour et nuit", "Le bureau passe tout seul en sombre le soir et en clair le matin", "moon",
+    c = new SettingsCard(L("Jour et nuit"), L("Le bureau passe tout seul en sombre le soir et en clair le matin"), "moon",
                          "#6366f1", "#f59e0b");
     QTime rise, set;
     Daylight::sunTimes(QDate::currentDate(), Daylight::placeForZone(QString::fromUtf8(QTimeZone::systemTimeZoneId())),
                        &rise, &set);
-    c->row("Mode sombre automatique",
-           QStringLiteral("Au coucher du soleil : aujourd'hui sombre à %1, clair à %2 (calculé avec votre fuseau horaire, "
-                          "sans localisation)").arg(set.toString("H' h 'mm"), rise.toString("H' h 'mm")),
-           seg("auto_dark", {{"off", "Non"}, {"hours", "Aux heures choisies"}, {"sun", "Au coucher du soleil"}}));
-    c->row("Sombre à partir de", "Avec « Aux heures choisies »",
-           slider("dark_from", 0, 23, [](int v) { return QStringLiteral("%1 h").arg(v); }));
-    c->row("Clair à partir de", "Avec « Aux heures choisies »",
-           slider("dark_to", 0, 23, [](int v) { return QStringLiteral("%1 h").arg(v); }));
-    c->row("Fond d'écran au fil de la journée", "Aurore le matin, ciel clair la journée, soleil couchant le soir, abysses la nuit",
+    c->row(L("Mode sombre automatique"),
+           L("Au coucher du soleil : aujourd'hui sombre à %1, clair à %2 (calculé avec votre fuseau horaire, "
+                          "sans localisation)").arg(set.toString(L("H' h 'mm")), rise.toString(L("H' h 'mm"))),
+           seg("auto_dark", {{"off", "Non"}, {"hours", L("Aux heures choisies")}, {"sun", L("Au coucher du soleil")}}));
+    c->row(L("Sombre à partir de"), L("Avec « Aux heures choisies »"),
+           slider("dark_from", 0, 23, [](int v) { return L("%1 h").arg(v); }));
+    c->row(L("Clair à partir de"), L("Avec « Aux heures choisies »"),
+           slider("dark_to", 0, 23, [](int v) { return L("%1 h").arg(v); }));
+    c->row(L("Fond d'écran au fil de la journée"), L("Aurore le matin, ciel clair la journée, soleil couchant le soir, abysses la nuit"),
            toggle("wallpaper_cycle"));
     lay->addWidget(c);
 
     // ── Fond d'écran ───────────────────────────────────────────────
-    c = new SettingsCard("Fond d'écran", "Aussi utilisé pour l'écran de verrouillage", "monitor", "#0ea5e9", "#8b5cf6");
+    c = new SettingsCard(L("Fond d'écran"), L("Aussi utilisé pour l'écran de verrouillage"), "monitor", "#0ea5e9", "#8b5cf6");
     auto* flow = new FlowWidget(12);
     for (const Wallpaper& w : listWallpapers()) {
         auto paint = [thumb = w.thumb](QPainter& p, const QRectF& r) {
@@ -773,21 +774,21 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
         p.drawLine(QPointF(ctr.x() - 10, ctr.y()), QPointF(ctr.x() + 10, ctr.y()));
         p.drawLine(QPointF(ctr.x(), ctr.y() - 10), QPointF(ctr.x(), ctr.y() + 10));
     };
-    auto* add = flow->add(new ImageTile("Votre image…", paintAdd, 176, 122));
+    auto* add = flow->add(new ImageTile(L("Votre image…"), paintAdd, 176, 122));
     connect(add, &ClickableFrame::clicked, this, [this, d] {
-        const QString path = QFileDialog::getOpenFileName(this, "Choisir un fond d'écran", QDir::homePath(),
-                                                          "Images (*.png *.jpg *.jpeg *.webp *.bmp)");
+        const QString path = QFileDialog::getOpenFileName(this, L("Choisir un fond d'écran"), QDir::homePath(),
+                                                          L("Images (*.png *.jpg *.jpeg *.webp *.bmp)"));
         if (!path.isEmpty()) d->set("wallpaper", path);
     });
     c->add(flow);
-    c->row("Photo du jour sur l'écran de verrouillage", "Une nouvelle photo chaque jour (téléchargée par KDE)",
+    c->row(L("Photo du jour sur l'écran de verrouillage"), L("Une nouvelle photo chaque jour (téléchargée par KDE)"),
            toggle("lock_potd"));
-    c->row("Source de la photo", {},
-           seg("potd_provider", {{"bing", "Bing"}, {"apod", "NASA"}, {"wcpotd", "Wikimedia"}, {"natgeo", "National Geographic"}}));
+    c->row(L("Source de la photo"), {},
+           seg("potd_provider", {{"bing", "Bing"}, {"apod", "NASA"}, {"wcpotd", "Wikimedia"}, {"natgeo", L("National Geographic")}}));
     lay->addWidget(c);
 
     // ── Barre des tâches / disposition ─────────────────────────────
-    c = new SettingsCard("Barre des tâches et disposition", "Choisissez votre HUD, puis affinez-le", "grid", "#6366f1",
+    c = new SettingsCard(L("Barre des tâches et disposition"), L("Choisissez votre HUD, puis affinez-le"), "grid", "#6366f1",
                          "#22d3ee");
     flow = new FlowWidget(12);
     for (const LayoutInfo& li : layouts()) {
@@ -805,100 +806,100 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
         m_layoutTiles.insert(li.id, tile);
     }
     c->add(flow);
-    c->row("Position", "Où placer la barre principale",
+    c->row("Position", L("Où placer la barre principale"),
            seg("panel_position", {{"bottom", "Bas"}, {"top", "Haut"}, {"left", "Gauche"}, {"right", "Droite"}}));
-    c->row("Taille", "Hauteur de la barre (ou largeur si elle est sur le côté)",
-           slider("panel_size", 32, 80, [](int v) { return QStringLiteral("%1 px").arg(v); }, true));
-    c->row("Barre flottante", "Détachée des bords, avec coins arrondis", toggle("panel_floating"));
-    c->row("Pleine largeur", "Occupe tout le bord de l'écran", toggle("panel_fill"));
-    c->row("Masquage automatique", "La barre apparaît quand la souris touche le bord", toggle("panel_autohide"));
+    c->row("Taille", L("Hauteur de la barre (ou largeur si elle est sur le côté)"),
+           slider("panel_size", 32, 80, [](int v) { return L("%1 px").arg(v); }, true));
+    c->row(L("Barre flottante"), L("Détachée des bords, avec coins arrondis"), toggle("panel_floating"));
+    c->row(L("Pleine largeur"), L("Occupe tout le bord de l'écran"), toggle("panel_fill"));
+    c->row(L("Masquage automatique"), L("La barre apparaît quand la souris touche le bord"), toggle("panel_autohide"));
     lay->addWidget(c);
 
     // ── Fenêtres ───────────────────────────────────────────────────
-    c = new SettingsCard("Fenêtres", "Barre de titre, bordures et menus", "layers", "#a855f7", "#6366f1");
-    c->row("Boutons à gauche", "Fermer · Réduire · Agrandir à gauche, façon macOS", toggle("buttons_left"));
-    c->row("Bordures", "Épaisseur du cadre autour des fenêtres",
+    c = new SettingsCard("Fenêtres", L("Barre de titre, bordures et menus"), "layers", "#a855f7", "#6366f1");
+    c->row(L("Boutons à gauche"), L("Fermer · Réduire · Agrandir à gauche, façon macOS"), toggle("buttons_left"));
+    c->row("Bordures", L("Épaisseur du cadre autour des fenêtres"),
            seg("borders", {{"None", "Aucune"}, {"Tiny", "Fines"}, {"Normal", "Normales"}}));
-    c->row("Transparence des menus", "Les menus deviennent translucides et floutés",
-           slider("menu_opacity", 50, 100, [](int v) { return QStringLiteral("%1 % opaque").arg(v); }));
+    c->row(L("Transparence des menus"), L("Les menus deviennent translucides et floutés"),
+           slider("menu_opacity", 50, 100, [](int v) { return L("%1 % opaque").arg(v); }));
     lay->addWidget(c);
 
     // ── Animations ─────────────────────────────────────────────────
-    c = new SettingsCard("Animations", "Vitesse et style des mouvements du bureau", "zap", "#f43f5e", "#f97316");
-    c->row("Vitesse", "De l'instantané au cinématique",
+    c = new SettingsCard("Animations", L("Vitesse et style des mouvements du bureau"), "zap", "#f43f5e", "#f97316");
+    c->row("Vitesse", L("De l'instantané au cinématique"),
            slider("anim_speed", 0, speeds().size() - 1, [](int v) { return speeds().value(v).name; }));
-    c->row("Ouverture des fenêtres", {}, seg("open_effect", choices(openEffects())));
-    c->row("Réduction des fenêtres", {}, seg("minimize_effect", choices(minimizeEffects())));
-    c->row("Changement de bureau virtuel", {}, seg("desktop_effect", choices(desktopEffects())));
-    c->row("Fenêtres gélatineuses", "Les fenêtres ondulent quand on les déplace", toggle("wobbly"));
-    c->row("Transparentes en mouvement", "Une fenêtre déplacée devient translucide", toggle("translucent_move"));
-    c->row("Assombrir les fenêtres inactives", {}, toggle("dim_inactive"));
-    c->row("Secouer pour trouver le curseur", "Le curseur grossit quand vous secouez la souris", toggle("shake_cursor"));
-    c->row("Explosion à la fermeture", "Les fenêtres se brisent en morceaux en se fermant", toggle("fall_apart"));
+    c->row(L("Ouverture des fenêtres"), {}, seg("open_effect", choices(openEffects())));
+    c->row(L("Réduction des fenêtres"), {}, seg("minimize_effect", choices(minimizeEffects())));
+    c->row(L("Changement de bureau virtuel"), {}, seg("desktop_effect", choices(desktopEffects())));
+    c->row(L("Fenêtres gélatineuses"), L("Les fenêtres ondulent quand on les déplace"), toggle("wobbly"));
+    c->row(L("Transparentes en mouvement"), L("Une fenêtre déplacée devient translucide"), toggle("translucent_move"));
+    c->row(L("Assombrir les fenêtres inactives"), {}, toggle("dim_inactive"));
+    c->row(L("Secouer pour trouver le curseur"), L("Le curseur grossit quand vous secouez la souris"), toggle("shake_cursor"));
+    c->row(L("Explosion à la fermeture"), L("Les fenêtres se brisent en morceaux en se fermant"), toggle("fall_apart"));
     lay->addWidget(c);
 
     // ── Flou & transparence ────────────────────────────────────────
-    c = new SettingsCard("Flou et transparence", "Le verre dépoli de la barre, des menus et des fenêtres", "sparkles",
+    c = new SettingsCard(L("Flou et transparence"), L("Le verre dépoli de la barre, des menus et des fenêtres"), "sparkles",
                          "#22d3ee", "#8b5cf6");
-    auto level = [](int v) { return QStringLiteral("Niveau %1").arg(v); };
-    c->row("Intensité du flou", {}, slider("blur", 1, 15, level));
-    c->row("Grain", "Un léger bruit rend le verre plus réaliste", slider("noise", 0, 14, level));
-    c->row("Opacité du terminal", {}, slider("terminal_opacity", 40, 100, [](int v) { return QStringLiteral("%1 %").arg(v); }));
+    auto level = [](int v) { return L("Niveau %1").arg(v); };
+    c->row(L("Intensité du flou"), {}, slider("blur", 1, 15, level));
+    c->row("Grain", L("Un léger bruit rend le verre plus réaliste"), slider("noise", 0, 14, level));
+    c->row(L("Opacité du terminal"), {}, slider("terminal_opacity", 40, 100, [](int v) { return QStringLiteral("%1 %").arg(v); }));
     lay->addWidget(c);
 
     // ── Icônes, polices, curseur ───────────────────────────────────
-    c = new SettingsCard("Icônes, texte et curseur", {}, "type", "#10b981", "#0ea5e9");
+    c = new SettingsCard(L("Icônes, texte et curseur"), {}, "type", "#10b981", "#0ea5e9");
     c->row("Icônes", {}, seg("icons", choices(iconThemes())));
     auto* combo = new QComboBox;
     combo->addItems(fonts());
     combo->setCurrentText(d->str("font"));
     connect(combo, &QComboBox::currentTextChanged, this, [d](const QString& f) { d->set("font", f); });
-    c->row("Police", "Utilisée par toutes les applications", combo);
-    c->row("Taille du texte", {}, slider("font_size", 8, 18, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
+    c->row("Police", L("Utilisée par toutes les applications"), combo);
+    c->row(L("Taille du texte"), {}, slider("font_size", 8, 18, [](int v) { return L("%1 pt").arg(v); }));
     c->row("Curseur", {}, seg("cursor", choices(cursors())));
-    c->row("Taille du curseur", {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, "Très grand"}}));
+    c->row(L("Taille du curseur"), {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, L("Très grand")}}));
     lay->addWidget(c);
 
     // ── Confort ────────────────────────────────────────────────────
-    c = new SettingsCard("Confort", "Pour les yeux et pour aller plus vite", "moon", "#f59e0b", "#a855f7");
-    c->row("Lumière nocturne", "Écran plus chaud, moins de lumière bleue le soir", toggle("night_light"));
-    c->row("Température", "Plus la valeur est basse, plus l'écran est orangé",
-           slider("night_temp", 2500, 6500, [](int v) { return QStringLiteral("%1 K").arg(v); }));
-    c->row("Ouvrir d'un simple clic", "Fichiers et dossiers s'ouvrent en un clic au lieu de deux", toggle("single_click"));
-    c->row("Coin actif", "Pointez le coin haut-gauche pour voir toutes vos fenêtres", toggle("hot_corner"));
-    c->row("Fenêtres agrandies sans bordure", "Plus de place pour le contenu", toggle("borderless_max"));
+    c = new SettingsCard("Confort", L("Pour les yeux et pour aller plus vite"), "moon", "#f59e0b", "#a855f7");
+    c->row(L("Lumière nocturne"), L("Écran plus chaud, moins de lumière bleue le soir"), toggle("night_light"));
+    c->row("Température", L("Plus la valeur est basse, plus l'écran est orangé"),
+           slider("night_temp", 2500, 6500, [](int v) { return L("%1 K").arg(v); }));
+    c->row(L("Ouvrir d'un simple clic"), L("Fichiers et dossiers s'ouvrent en un clic au lieu de deux"), toggle("single_click"));
+    c->row(L("Coin actif"), L("Pointez le coin haut-gauche pour voir toutes vos fenêtres"), toggle("hot_corner"));
+    c->row(L("Fenêtres agrandies sans bordure"), L("Plus de place pour le contenu"), toggle("borderless_max"));
     lay->addWidget(c);
 
     // ── Sons ───────────────────────────────────────────────────────
-    c = new SettingsCard("Sons", "Notifications, branchement d'une clé USB, corbeille…", "music", "#ec4899", "#8b5cf6");
-    c->row("Sons du système", "Nébula : sons originaux, doux et courts",
-           seg("sound_theme", {{"nebula", "Nébula"}, {"ocean", "Océan (KDE)"}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
+    c = new SettingsCard("Sons", L("Notifications, branchement d'une clé USB, corbeille…"), "music", "#ec4899", "#8b5cf6");
+    c->row(L("Sons du système"), L("Nébula : sons originaux, doux et courts"),
+           seg("sound_theme", {{"nebula", "Nébula"}, {"ocean", L("Océan (KDE)")}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
     lay->addWidget(c);
 
     // ── Widgets Nébula ─────────────────────────────────────────────
-    c = new SettingsCard("Widgets Nébula", "Ajoutés ou retirés d'un clic", "grid", "#22d3ee", "#8b5cf6");
-    c->row("Moniteur sur le bureau", "Températures et charge du processeur, de la carte graphique et de la mémoire",
+    c = new SettingsCard(L("Widgets Nébula"), L("Ajoutés ou retirés d'un clic"), "grid", "#22d3ee", "#8b5cf6");
+    c->row(L("Moniteur sur le bureau"), L("Températures et charge du processeur, de la carte graphique et de la mémoire"),
            toggle("widget_monitor"));
-    c->row("Mode de performance dans la barre", "Voir et changer le mode (Éco, Équilibré, Performance…) d'un clic",
+    c->row(L("Mode de performance dans la barre"), L("Voir et changer le mode (Éco, Équilibré, Performance…) d'un clic"),
            toggle("widget_perf"));
     lay->addWidget(c);
     displaysCard();
 
     // ── Accessibilité ──────────────────────────────────────────────
-    c = new SettingsCard("Accessibilité", "Pour voir, entendre et utiliser le clavier plus facilement",
+    c = new SettingsCard("Accessibilité", L("Pour voir, entendre et utiliser le clavier plus facilement"),
                          "accessibility", "#22c55e", "#0ea5e9");
-    c->row("Lecteur d'écran", "Orca lit à voix haute ce qui est à l'écran (Meta + Alt + S)", toggle("screen_reader"));
-    c->row("Contraste élevé", "Texte blanc sur fond noir, sélection jaune, sans transparence", toggle("high_contrast"));
-    c->row("Zoom de l'écran", "Meta + = pour agrandir, Meta + - pour réduire", toggle("zoom"));
-    c->row("Texte plus grand", "Taille du texte de tout le système",
-           slider("font_size", 8, 18, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
-    c->row("Curseur plus grand", {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, "Très grand"}}));
-    c->row("Touches rémanentes", "Ctrl, Maj et Alt restent appuyées : les raccourcis se font d'une main",
+    c->row(L("Lecteur d'écran"), L("Orca lit à voix haute ce qui est à l'écran (Meta + Alt + S)"), toggle("screen_reader"));
+    c->row(L("Contraste élevé"), L("Texte blanc sur fond noir, sélection jaune, sans transparence"), toggle("high_contrast"));
+    c->row(L("Zoom de l'écran"), L("Meta + = pour agrandir, Meta + - pour réduire"), toggle("zoom"));
+    c->row(L("Texte plus grand"), L("Taille du texte de tout le système"),
+           slider("font_size", 8, 18, [](int v) { return L("%1 pt").arg(v); }));
+    c->row(L("Curseur plus grand"), {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, L("Très grand")}}));
+    c->row(L("Touches rémanentes"), L("Ctrl, Maj et Alt restent appuyées : les raccourcis se font d'une main"),
            toggle("sticky_keys"));
     lay->addWidget(c);
 
     // ── Alt+Tab ────────────────────────────────────────────────────
-    c = new SettingsCard("Alt+Tab", "Choisissez l'animation du sélecteur de fenêtres", "layers", "#0ea5e9", "#a855f7");
+    c = new SettingsCard("Alt+Tab", L("Choisissez l'animation du sélecteur de fenêtres"), "layers", "#0ea5e9", "#a855f7");
     flow = new FlowWidget(12);
     for (const Choice& sw : switchers()) {
         const QString id = sw.value.toString();
@@ -911,20 +912,20 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
         m_switcherTiles.insert(id, tile);
     }
     c->add(flow);
-    c->row("Mettre en avant la fenêtre choisie", "Les autres fenêtres s'effacent pendant Alt+Tab",
+    c->row(L("Mettre en avant la fenêtre choisie"), L("Les autres fenêtres s'effacent pendant Alt+Tab"),
            toggle("switcher_highlight"));
     lay->addWidget(c);
 
     // ── Explorateur de fichiers ────────────────────────────────────
-    c = new SettingsCard("Explorateur de fichiers", "Dolphin : vos dossiers Documents, Images, Musique…", "folder",
+    c = new SettingsCard(L("Explorateur de fichiers"), L("Dolphin : vos dossiers Documents, Images, Musique…"), "folder",
                          "#f59e0b", "#ef4444");
-    c->row("Affichage", "Valable pour tous les dossiers",
+    c->row("Affichage", L("Valable pour tous les dossiers"),
            seg("files_view", {{0, "Icônes"}, {1, "Détails"}, {2, "Compact"}}));
-    c->row("Aperçus", "Miniatures des photos, vidéos et PDF", toggle("files_previews"));
-    c->row("Fichiers cachés", "Afficher les fichiers qui commencent par un point", toggle("files_hidden"));
-    c->row("Chemin complet", "Afficher /home/… au lieu du fil d'Ariane", toggle("files_fullpath"));
-    c->row("Rouvrir les onglets", "Retrouver les dossiers ouverts la dernière fois", toggle("files_tabs"));
-    QPushButton* openFiles = makeButton("Ouvrir l'explorateur", "ghost", "folder", "#e6e8f5");
+    c->row("Aperçus", L("Miniatures des photos, vidéos et PDF"), toggle("files_previews"));
+    c->row(L("Fichiers cachés"), L("Afficher les fichiers qui commencent par un point"), toggle("files_hidden"));
+    c->row(L("Chemin complet"), L("Afficher /home/… au lieu du fil d'Ariane"), toggle("files_fullpath"));
+    c->row(L("Rouvrir les onglets"), L("Retrouver les dossiers ouverts la dernière fois"), toggle("files_tabs"));
+    QPushButton* openFiles = makeButton(L("Ouvrir l'explorateur"), "ghost", "folder", "#e6e8f5");
     connect(openFiles, &QPushButton::clicked, this, [d] {
         if (!d->demo()) QProcess::startDetached("dolphin", {QDir::homePath()});
     });
@@ -935,23 +936,23 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     lay->addWidget(c);
 
     // ── Raccourcis clavier ─────────────────────────────────────────
-    c = new SettingsCard("Raccourcis clavier", "Cliquez sur une touche pour la changer · Meta = touche Windows",
+    c = new SettingsCard(L("Raccourcis clavier"), L("Cliquez sur une touche pour la changer · Meta = touche Windows"),
                          "command", "#6366f1", "#ec4899");
     for (const ShortcutDef& sc : shortcutDefs()) {
         auto* key = new QPushButton(shortcutText(d->str("sc_" + sc.id)));
         key->setObjectName("segment");
         key->setCursor(Qt::PointingHandCursor);
         key->setMinimumWidth(170);
-        key->setToolTip("Cliquez pour modifier");
+        key->setToolTip(L("Cliquez pour modifier"));
         connect(key, &QPushButton::clicked, this, [this, id = sc.id] { editShortcut(id); });
         m_shortcutButtons.insert(sc.id, key);
         c->row(sc.label, {}, key);
     }
     auto* scRow = new QHBoxLayout;
     scRow->setSpacing(8);
-    QPushButton* scReset = makeButton("Rétablir les raccourcis d'origine", "ghost", "history", "#e6e8f5");
+    QPushButton* scReset = makeButton(L("Rétablir les raccourcis d'origine"), "ghost", "history", "#e6e8f5");
     connect(scReset, &QPushButton::clicked, this, [d] { d->resetShortcuts(); });
-    QPushButton* scAll = makeButton("Tous les raccourcis de KDE…", "ghost", "wrench", "#e6e8f5");
+    QPushButton* scAll = makeButton(L("Tous les raccourcis de KDE…"), "ghost", "wrench", "#e6e8f5");
     connect(scAll, &QPushButton::clicked, this, [d] { d->openKcm("kcm_keys"); });
     scRow->addWidget(scReset);
     scRow->addWidget(scAll);
@@ -960,7 +961,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     lay->addWidget(c);
 
     // ── Avancé ─────────────────────────────────────────────────────
-    c = new SettingsCard("Encore plus loin", "Les réglages complets de KDE Plasma et vos profils", "wrench", "#64748b",
+    c = new SettingsCard(L("Encore plus loin"), L("Les réglages complets de KDE Plasma et vos profils"), "wrench", "#64748b",
                          "#8b5cf6");
     flow = new FlowWidget(8);
     for (const auto& [title, kcm] : kcms()) {
@@ -971,26 +972,26 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->add(flow);
     auto* row = new QHBoxLayout;
     row->setSpacing(8);
-    QPushButton* all = makeButton("Tout réappliquer", "primary", "refresh");
+    QPushButton* all = makeButton(L("Tout réappliquer"), "primary", "refresh");
     connect(all, &QPushButton::clicked, this, [d] { d->applyAll(); });
-    QPushButton* exp = makeButton("Exporter mon thème", "ghost", "download", "#e6e8f5");
+    QPushButton* exp = makeButton(L("Exporter mon thème"), "ghost", "download", "#e6e8f5");
     connect(exp, &QPushButton::clicked, this, [this, d] {
-        const QString path = QFileDialog::getSaveFileName(this, "Exporter mon thème",
+        const QString path = QFileDialog::getSaveFileName(this, L("Exporter mon thème"),
                                                           QDir::homePath() + "/mon-theme.nebula-theme",
-                                                          "Thème Nébula (*.nebula-theme)");
-        if (!path.isEmpty() && d->exportTo(path)) m_win->toast()->showMessage("Thème exporté");
+                                                          L("Thème Nébula (*.nebula-theme)"));
+        if (!path.isEmpty() && d->exportTo(path)) m_win->toast()->showMessage(L("Thème exporté"));
     });
     QPushButton* imp = makeButton("Importer", "ghost", "package", "#e6e8f5");
     connect(imp, &QPushButton::clicked, this, [this, d] {
-        const QString path = QFileDialog::getOpenFileName(this, "Importer un thème", QDir::homePath(),
-                                                          "Thème Nébula (*.nebula-theme *.json)");
-        if (!path.isEmpty() && !d->importFrom(path)) m_win->toast()->showMessage("Fichier de thème invalide", false);
+        const QString path = QFileDialog::getOpenFileName(this, L("Importer un thème"), QDir::homePath(),
+                                                          L("Thème Nébula (*.nebula-theme *.json)"));
+        if (!path.isEmpty() && !d->importFrom(path)) m_win->toast()->showMessage(L("Fichier de thème invalide"), false);
     });
     QPushButton* rst = makeButton("Réinitialiser", "danger", "history", "#e6e8f5");
     connect(rst, &QPushButton::clicked, this, [this, d] {
-        if (askConfirm(this, "Rétablir l'apparence d'origine ?",
-                       "Couleurs, fond d'écran, barre, animations et effets reviennent au thème Nébula. "
-                       "Vos raccourcis clavier ne changent pas.", "Rétablir"))
+        if (askConfirm(this, L("Rétablir l'apparence d'origine ?"),
+                       L("Couleurs, fond d'écran, barre, animations et effets reviennent au thème Nébula. "
+                       "Vos raccourcis clavier ne changent pas."), "Rétablir"))
             d->reset();
     });
     for (QPushButton* b : {all, exp, imp}) row->addWidget(b);
@@ -999,8 +1000,8 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     lay->addWidget(c);
 
     // ── Clair / Avancé : les réglages pointus sont repliés ─────────
-    static const QStringList advancedCards = {"Fenêtres", "Alt+Tab", "Explorateur de fichiers", "Raccourcis clavier",
-                                              "Encore plus loin"};
+    static const QStringList advancedCards = {"Fenêtres", "Alt+Tab", L("Explorateur de fichiers"), L("Raccourcis clavier"),
+                                              L("Encore plus loin")};
     auto* advanced = new QWidget;
     auto* al = new QVBoxLayout(advanced);
     al->setContentsMargins(0, 0, 0, 0);
@@ -1014,21 +1015,21 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     }
     auto* foldRow = new QHBoxLayout;
     foldRow->setSpacing(8);
-    QPushButton* fold = makeButton("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾", "ghost", "wrench",
+    QPushButton* fold = makeButton(L("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾"), "ghost", "wrench",
                                    "#e6e8f5");
     fold->setCheckable(true);
-    fold->setAccessibleName("Afficher les réglages avancés");
+    fold->setAccessibleName(L("Afficher les réglages avancés"));
     advanced->setProperty("expander", QVariant::fromValue<QObject*>(fold));
     advanced->hide();
     connect(fold, &QPushButton::toggled, this, [fold, advanced](bool on) {
         advanced->setVisible(on);
-        fold->setText(on ? QStringLiteral("Masquer les réglages avancés  ▴")
-                         : QStringLiteral("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾"));
+        fold->setText(on ? L("Masquer les réglages avancés  ▴")
+                         : L("Réglages avancés : fenêtres, Alt+Tab, explorateur, raccourcis  ▾"));
     });
     foldRow->addWidget(fold);
     foldRow->addStretch(1);
     // toujours visible et sans risque (une confirmation est demandée)
-    rst->setText("Rétablir l'apparence d'origine");
+    rst->setText(L("Rétablir l'apparence d'origine"));
     foldRow->addWidget(rst);
     lay->addLayout(foldRow);
     lay->addWidget(advanced);
@@ -1041,7 +1042,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
 // HDR et VRR : réglages de l'écran lui-même (pas du thème), lus et appliqués par kscreen-doctor.
 // La carte n'apparaît que si un écran branché sait faire l'un ou l'autre.
 void CustomizePage::displaysCard() {
-    auto* card = new SettingsCard("Écrans : HDR et VRR", "Couleurs étendues et fréquence variable, si votre écran les gère",
+    auto* card = new SettingsCard(L("Écrans : HDR et VRR"), L("Couleurs étendues et fréquence variable, si votre écran les gère"),
                                   "monitor", "#f59e0b", "#ef4444");
     card->setVisible(false);
     lay->addWidget(card);
@@ -1050,53 +1051,53 @@ void CustomizePage::displaysCard() {
     auto run = [this, demo](const QStringList& args) {
         if (demo) qInfo("[démo] kscreen-doctor %s", qPrintable(args.join(' ')));
         else QProcess::startDetached(QStringLiteral("kscreen-doctor"), args);
-        m_win->toast()->showMessage("Écran mis à jour");
+        m_win->toast()->showMessage(L("Écran mis à jour"));
     };
     auto build = [this, guard, run](const QString& raw) {
         if (!guard) return;
-        static const QRegularExpression ansi(QStringLiteral("\x1b\\[[0-9;]*m"));
-        static const QRegularExpression name(QStringLiteral("^[A-Za-z0-9._-]{1,32}$"));
-        static const QRegularExpression vrrRe(QStringLiteral("Vrr:\\s*(\\w+)"), QRegularExpression::CaseInsensitiveOption);
-        static const QRegularExpression hdrRe(QStringLiteral("HDR:\\s*(\\w+)"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression ansi("\x1b\\[[0-9;]*m");
+        static const QRegularExpression name("^[A-Za-z0-9._-]{1,32}$");
+        static const QRegularExpression vrrRe("Vrr:\\s*(\\w+)", QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression hdrRe("HDR:\\s*(\\w+)", QRegularExpression::CaseInsensitiveOption);
         QString text = raw;
         text.remove(ansi);
         QList<std::function<void()>> resets;
-        for (const QString& chunk : text.split(QStringLiteral("Output:"), Qt::SkipEmptyParts)) {
+        for (const QString& chunk : text.split("Output:", Qt::SkipEmptyParts)) {
             const QString out = chunk.simplified().section(' ', 1, 1);
             if (!name.match(out).hasMatch()) continue;
             const QString vrr = vrrRe.match(chunk).captured(1).toLower();
             const QString hdr = hdrRe.match(chunk).captured(1).toLower();
             if (!hdr.isEmpty() && hdr != "incapable") {
                 auto* t = new ToggleSwitch(hdr == "enabled");
-                t->setAccessibleName(QStringLiteral("HDR %1").arg(out));
+                t->setAccessibleName(L("HDR %1").arg(out));
                 connect(t, &ToggleSwitch::toggled, this, [run, out](bool on) {
                     run({QStringLiteral("output.%1.hdr.%2").arg(out, on ? "enable" : "disable")});
                 });
-                guard->row(QStringLiteral("HDR — %1").arg(out), "Couleurs et luminosité étendues (films, jeux compatibles)", t);
+                guard->row(L("HDR — %1").arg(out), L("Couleurs et luminosité étendues (films, jeux compatibles)"), t);
                 QPointer<ToggleSwitch> tg(t);
                 resets << [tg] { if (tg) tg->setChecked(false); };
             }
             if (!vrr.isEmpty() && vrr != "incapable") {
                 auto* sg = new Segmented({{"never", "Jamais"}, {"automatic", "Automatique"}, {"always", "Toujours"}},
                                          vrr == "never" || vrr == "always" ? vrr : QStringLiteral("automatic"));
-                sg->setAccessibleName(QStringLiteral("VRR %1").arg(out));
+                sg->setAccessibleName(L("VRR %1").arg(out));
                 connect(sg, &Segmented::changed, this, [run, out](const QVariant& v) {
                     run({QStringLiteral("output.%1.vrrpolicy.%2").arg(out, v.toString())});
                 });
-                guard->row(QStringLiteral("VRR — %1").arg(out), "Fréquence variable : plus fluide en jeu, sans déchirure", sg);
+                guard->row(L("VRR — %1").arg(out), L("Fréquence variable : plus fluide en jeu, sans déchirure"), sg);
                 QPointer<Segmented> sgg(sg);
                 resets << [sgg] { if (sgg) { sgg->setValue("automatic"); emit sgg->changed("automatic"); } };
             }
         }
         if (resets.isEmpty()) return;
         QPushButton* b = makeButton("Réinitialiser", "ghost", "history", "#e6e8f5");
-        b->setAccessibleName("Réinitialiser les écrans");
+        b->setAccessibleName(L("Réinitialiser les écrans"));
         connect(b, &QPushButton::clicked, this, [resets] { for (const auto& r : resets) r(); });
         guard->addHeaderWidget(b);
         guard->setVisible(true);
     };
     if (demo) {
-        build(QStringLiteral("Output: 1 DP-1 enabled connected priority 1 DisplayPort Vrr: Automatic RgbRange: Automatic "
+        build(L("Output: 1 DP-1 enabled connected priority 1 DisplayPort Vrr: Automatic RgbRange: Automatic "
                              "HDR: disabled Wide Color Gamut: disabled"));
         return;
     }
@@ -1124,8 +1125,8 @@ void CustomizePage::addCardResets() {
         if (keys.isEmpty()) continue;
         const QString title = card->property("anchor").toString();
         QPushButton* b = makeButton("Réinitialiser", "ghost", "history", "#e6e8f5");
-        b->setToolTip(QStringLiteral("Remet les réglages « %1 » à leur valeur d'origine").arg(title));
-        b->setAccessibleName(QStringLiteral("Réinitialiser %1").arg(title));
+        b->setToolTip(L("Remet les réglages « %1 » à leur valeur d'origine").arg(title));
+        b->setAccessibleName(L("Réinitialiser %1").arg(title));
         card->addHeaderWidget(b);
         auto refresh = [this, b, keys, defs] {
             bool same = true;
@@ -1139,7 +1140,7 @@ void CustomizePage::addCardResets() {
         connect(b, &QPushButton::clicked, this, [this, keys, defs, title] {
             for (const QString& k : keys)
                 if (m_d->get(k) != defs.value(k)) m_d->set(k, defs.value(k));
-            m_win->toast()->showMessage(QStringLiteral("« %1 » : réglages d'origine rétablis").arg(title));
+            m_win->toast()->showMessage(L("« %1 » : réglages d'origine rétablis").arg(title));
         });
     }
 }
@@ -1150,7 +1151,7 @@ void CustomizePage::editShortcut(const QString& id) {
         if (sc.id == id) def = &sc;
     if (!def) return;
     QDialog dlg(this);
-    dlg.setWindowTitle("Raccourci clavier");
+    dlg.setWindowTitle(L("Raccourci clavier"));
     dlg.setStyleSheet("QDialog { background: #141629; } QLabel { color: #e6e8f5; }"
                       "QLineEdit { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.18);"
                       " border-radius: 10px; padding: 10px; color: white; font-size: 16px; }");
@@ -1158,7 +1159,7 @@ void CustomizePage::editShortcut(const QString& id) {
     v->setContentsMargins(22, 20, 22, 18);
     v->setSpacing(10);
     v->addWidget(makeLabel(def->label, "h3"));
-    v->addWidget(makeLabel("Appuyez sur la nouvelle combinaison de touches (par exemple Meta+E ou Ctrl+Alt+T).", "small", true));
+    v->addWidget(makeLabel(L("Appuyez sur la nouvelle combinaison de touches (par exemple Meta+E ou Ctrl+Alt+T)."), "small", true));
     auto* edit = new QKeySequenceEdit(QKeySequence::fromString(m_d->str("sc_" + id), QKeySequence::PortableText));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     edit->setMaximumSequenceLength(1);
@@ -1168,10 +1169,10 @@ void CustomizePage::editShortcut(const QString& id) {
     QLabel* error = makeLabel(QString(), "small", true);
     error->setStyleSheet("color: #fb7185;");
     v->addWidget(error);
-    v->addWidget(makeLabel(QStringLiteral("Par défaut : %1").arg(def->def), "small"));
+    v->addWidget(makeLabel(L("Par défaut : %1").arg(def->def), "small"));
     auto* buttons = new QHBoxLayout;
     QPushButton* save = makeButton("Enregistrer", "primary", "check");
-    QPushButton* byDefault = makeButton("Par défaut", "ghost", "history", "#e6e8f5");
+    QPushButton* byDefault = makeButton(L("Par défaut"), "ghost", "history", "#e6e8f5");
     QPushButton* none = makeButton("Aucun", "ghost", "x", "#e6e8f5");
     QPushButton* cancel = makeButton("Annuler", "ghost");
     for (QPushButton* b : {save, byDefault, none}) buttons->addWidget(b);
@@ -1193,13 +1194,13 @@ void CustomizePage::editShortcut(const QString& id) {
         bool ok = false;
         const QString canon = canonicalShortcut(raw, &ok);
         if (!ok) {
-            error->setText("Ce raccourci n'est pas possible : utilisez Ctrl, Alt ou Meta avec une touche.");
+            error->setText(L("Ce raccourci n'est pas possible : utilisez Ctrl, Alt ou Meta avec une touche."));
             return;
         }
         if (!canon.isEmpty())
             for (const ShortcutDef& other : shortcutDefs())
                 if (other.id != id && m_d->str("sc_" + other.id) == canon) {
-                    error->setText(QStringLiteral("Déjà utilisé par « %1 ». Changez-le d'abord.").arg(other.label));
+                    error->setText(L("Déjà utilisé par « %1 ». Changez-le d'abord.").arg(other.label));
                     return;
                 }
         m_d->set("sc_" + id, canon);

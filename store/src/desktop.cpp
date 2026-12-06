@@ -1,4 +1,5 @@
 #include "desktop.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <QCoreApplication>
@@ -198,7 +199,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     auto oneOf = [&](const QStringList& allowed) -> QVariant { return allowed.contains(s) ? QVariant(s) : def; };
     if (def.typeId() == QMetaType::Bool) return value.typeId() == QMetaType::Bool ? value : def;
     if (key == "accent") {
-        static const QRegularExpression hex(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+        static const QRegularExpression hex("^#[0-9a-fA-F]{6}$");
         return hex.match(s).hasMatch() ? QVariant(s.toLower()) : def;
     }
     if (key == "preset") {
@@ -326,7 +327,7 @@ void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
     if (key != "pack" && key != "preset") m_settings.insert("pack", "custom");
     save();
     emit changed(key, value);
-    if (apply) run(commands(key), settingMessages().value(key, QStringLiteral("Réglage appliqué")));
+    if (apply) run(commands(key), settingMessages().value(key, L("Réglage appliqué")));
     if (QStringList{"auto_dark", "dark_from", "dark_to", "wallpaper_cycle"}.contains(key)) evaluateAuto(QDateTime::currentDateTime());
 }
 
@@ -343,7 +344,7 @@ void Desktop::applyPreset(const Preset& p) {
         emit changed(k, m_settings.value(k));
     }
     emit changed("preset", p.id);
-    run(cmds, QStringLiteral("Thème « %1 » appliqué").arg(p.name));
+    run(cmds, L("Thème « %1 » appliqué").arg(p.name));
 }
 
 void Desktop::applyPack(const ThemePack& pack) {
@@ -355,7 +356,7 @@ void Desktop::applyPack(const ThemePack& pack) {
     m_settings.insert("pack", pack.id);
     save();
     emit changed("pack", pack.id);
-    applyAll(QStringLiteral("Pack « %1 » appliqué").arg(pack.name));
+    applyAll(L("Pack « %1 » appliqué").arg(pack.name));
 }
 
 void Desktop::applyAll(const QString& message) {
@@ -379,7 +380,7 @@ void Desktop::reset() {
     m_settings = defaultSettings();
     m_settings.insert(keep);
     save();
-    applyAll(QStringLiteral("Nébula a retrouvé son apparence d'origine"));
+    applyAll(L("Nébula a retrouvé son apparence d'origine"));
     // si le fond était un « photo du jour » : l'écran de verrouillage reprend le fond normal (dans applyAll)
 }
 
@@ -392,7 +393,7 @@ void Desktop::resetShortcuts() {
         emit changed(key, m_settings.value(key));
     }
     save();
-    run(cmds, QStringLiteral("Raccourcis d'origine rétablis"));
+    run(cmds, L("Raccourcis d'origine rétablis"));
 }
 
 bool Desktop::exportTo(const QString& path) const {
@@ -414,7 +415,7 @@ bool Desktop::importFrom(const QString& path) {
         if (v.isValid()) m_settings.insert(it.key(), v);
     }
     save();
-    applyAll(QStringLiteral("Profil importé et appliqué"));
+    applyAll(L("Profil importé et appliqué"));
     return true;
 }
 

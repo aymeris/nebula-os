@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "i18n.h"
 #include "library.h"
 
 #include <memory>
@@ -30,14 +31,14 @@ bool isLiveSession() { return QFileInfo(QStringLiteral("/run/live/medium")).isDi
 // ─────────────────────────────────────────────────────────────── matériel
 static Hardware demoHardware() {
     Hardware hw;
-    hw.devices.append({"gpu", "amd", "Radeon RX 9060 XT",
-                       "Advanced Micro Devices, Inc. [AMD/ATI] Navi 44 [Radeon RX 9060 XT]", "amdgpu", "7590", true});
-    hw.devices.append({"net", "realtek", "RTL8111/8168/8211/8411 Gigabit Ethernet",
-                       "Realtek Semiconductor Co., Ltd. RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller",
+    hw.devices.append({"gpu", "amd", L("Radeon RX 9060 XT"),
+                       L("Advanced Micro Devices, Inc. [AMD/ATI] Navi 44 [Radeon RX 9060 XT]"), "amdgpu", "7590", true});
+    hw.devices.append({"net", "realtek", L("RTL8111/8168/8211/8411 Gigabit Ethernet"),
+                       L("Realtek Semiconductor Co., Ltd. RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller"),
                        "r8169", "8168", false});
-    hw.cpu = {"AMD Ryzen 5 4500 6-Core Processor", "amd-pstate-epp", "balanced", 12};
+    hw.cpu = {L("AMD Ryzen 5 4500 6-Core Processor"), "amd-pstate-epp", "balanced", 12};
     hw.kernel = QStringLiteral("7.3.4+bpo-amd64");
-    hw.mesa = QStringLiteral("26.1.6-1~bpo13+1");
+    hw.mesa = "26.1.6-1~bpo13+1";
     return hw;
 }
 
@@ -69,10 +70,10 @@ static QList<Device> parseLspci(const QString& text) {
                 if (!parts.isEmpty() && !parts.last().startsWith("AMD/ATI")) name = parts.last();
                 const QString dev = m.captured(6).toLower();
                 devices.append({kind, vendors.value(m.captured(5).toLower(), "other"), name, full, QString(), dev,
-                                full.contains("Navi 4") || rdna4.contains(dev)});
+                                full.contains(L("Navi 4")) || rdna4.contains(dev)});
                 cur = devices.size() - 1;
             }
-        } else if (cur >= 0 && line.contains("Kernel driver in use:")) {
+        } else if (cur >= 0 && line.contains(L("Kernel driver in use:"))) {
             devices[cur].driver = line.section(':', 1).trimmed();
         }
     }
@@ -95,7 +96,7 @@ static CpuInfo readCpu() {
 }
 
 QPair<int, int> versionTuple(const QString& text) {
-    static const QRegularExpression num(QStringLiteral("\\d+"));
+    static const QRegularExpression num("\\d+");
     QList<int> n;
     for (auto it = num.globalMatch(text); it.hasNext() && n.size() < 2;) n << it.next().captured().toInt();
     return n.size() >= 2 ? qMakePair(n[0], n[1]) : qMakePair(0, 0);
@@ -107,8 +108,8 @@ Operation::Operation(const QString& k, const QString& t, const QStringList& a, c
     : QObject(parent), kind(k), title(t), argv(a), appId(id), icon(ic) {}
 
 void Operation::addOutput(const QString& text) {
-    static const QRegularExpression split(QStringLiteral("[\\r\\n]+"));
-    static const QRegularExpression pct(QStringLiteral("(\\d{1,3})\\s?%"));
+    static const QRegularExpression split("[\\r\\n]+");
+    static const QRegularExpression pct("(\\d{1,3})\\s?%");
     for (QString line : text.split(split, Qt::SkipEmptyParts)) {
         while (line.endsWith(' ')) line.chop(1);
         if (line.isEmpty()) continue;
@@ -244,7 +245,7 @@ void Backend::refreshUpdates() {
 // On n'accepte que la forme officielle « org.exemple.Appli » : pas d'espace, pas de « / »,
 // pas de « .. », pas de tiret initial (qui serait lu comme une option de commande).
 bool isValidAppId(const QString& id) {
-    static const QRegularExpression re(QStringLiteral("^[A-Za-z][A-Za-z0-9_\\-]*(\\.[A-Za-z0-9_\\-]+){2,}$"));
+    static const QRegularExpression re("^[A-Za-z][A-Za-z0-9_\\-]*(\\.[A-Za-z0-9_\\-]+){2,}$");
     return id.size() <= 255 && re.match(id).hasMatch();
 }
 
@@ -254,19 +255,19 @@ void Backend::install(const QString& appId, const QString& name) {
     // Aucun shell : chaque argument est passé tel quel au programme (pas d'injection possible).
     if (!m_remoteReady) {
         m_remoteReady = true;
-        enqueue(new Operation("setup", QStringLiteral("Préparation de Flathub"),
+        enqueue(new Operation("setup", L("Préparation de Flathub"),
                               {flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_REPO}));
     }
     QStringList argv{flatpak, "install", "--user", "-y", "--noninteractive"};
     for (const QString& v : usbVolumes())
         if (QFileInfo(v + "/.ostree/repo").isDir()) argv << "--sideload-repo=" + v + "/.ostree/repo";
     argv << "flathub" << appId;
-    enqueue(new Operation("install", QStringLiteral("Installation de %1").arg(name), argv, appId));
+    enqueue(new Operation("install", L("Installation de %1").arg(name), argv, appId));
 }
 
 void Backend::remove(const QString& appId, const QString& name) {
     if (!isValidAppId(appId) || state(appId) != "installed") return;
-    enqueue(new Operation("remove", QStringLiteral("Désinstallation de %1").arg(name),
+    enqueue(new Operation("remove", L("Désinstallation de %1").arg(name),
                           {m_flatpak.isEmpty() ? "flatpak" : m_flatpak, "uninstall", "-y", "--noninteractive", appId},
                           appId));
 }
@@ -281,7 +282,7 @@ void Backend::launch(const QString& appId) {
 }
 
 void Backend::updateApps() {
-    enqueue(new Operation("update", QStringLiteral("Mise à jour des applications"),
+    enqueue(new Operation("update", L("Mise à jour des applications"),
                           {m_flatpak.isEmpty() ? "flatpak" : m_flatpak, "update", "-y", "--noninteractive"}));
 }
 
@@ -293,7 +294,7 @@ void Backend::runTool(const Tool& tool) {
 
 void Backend::removeTool(const Tool& tool) {
     if (tool.action.isEmpty()) return;
-    enqueue(new Operation("tool-remove", QStringLiteral("Retirer : %1").arg(tool.name),
+    enqueue(new Operation("tool-remove", L("Retirer : %1").arg(tool.name),
                           {"pkexec", TOOLS_HELPER, "remove", tool.action}, QString(), tool.icon));
 }
 
@@ -306,29 +307,29 @@ bool Backend::toolInstalled(const Tool& tool) const {
 // ── automatismes ──
 const QVector<Backend::Automation>& Backend::automations() {
     static const QVector<Automation> v = {
-        {"security-updates", "Correctifs de sécurité automatiques",
-         "Installe chaque jour les correctifs de sécurité de Debian et les nouvelles versions de Nébula OS"},
-        {"flatpak-updates", "Mise à jour quotidienne des applications",
-         "Met à jour vos applications Flatpak une fois par jour, en arrière-plan"},
-        {"nebula-repo", "Dépôt des mises à jour Nébula OS",
-         "Reçoit les nouvelles versions du store, des outils et du thème (aymeris.github.io/nebula-os)"},
-        {"snapshots", "Point de restauration avant chaque mise à jour",
-         "Btrfs : un instantané est pris avant chaque installation pour pouvoir revenir en arrière"},
-        {"autotune", "Optimisation automatique au démarrage",
-         "Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)"},
-        {"firewall", "Pare-feu", "Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)"},
-        {"grub-snapshots", "Restauration depuis le menu de démarrage",
-         "Les points de restauration apparaissent au démarrage du PC : on revient en arrière même si le système ne démarre plus"},
-        {"parental-dns", "Filtre familial",
-         "Bloque les sites pour adultes et malveillants sur tout le PC (DNS Cloudflare for Families)"},
-        {"guest-session", "Session invité",
-         "Un compte « Invité » sans mot de passe sur l'écran de connexion, entièrement effacé à la déconnexion"},
-        {"rtc-local", "Horloge compatible Windows",
-         "Double démarrage : évite que Windows et Nébula OS affichent une heure différente"},
-        {"os-prober", "Windows dans le menu de démarrage",
-         "Double démarrage : les autres systèmes installés apparaissent au démarrage du PC"},
-        {"auto-clean", "Nettoyage automatique",
-         "Supprime régulièrement les paquets inutiles, les caches et les vieux journaux (fréquence ci-dessous)"},
+        {"security-updates", L("Correctifs de sécurité automatiques"),
+         L("Installe chaque jour les correctifs de sécurité de Debian et les nouvelles versions de Nébula OS")},
+        {"flatpak-updates", L("Mise à jour quotidienne des applications"),
+         L("Met à jour vos applications Flatpak une fois par jour, en arrière-plan")},
+        {"nebula-repo", L("Dépôt des mises à jour Nébula OS"),
+         L("Reçoit les nouvelles versions du store, des outils et du thème (aymeris.github.io/nebula-os)")},
+        {"snapshots", L("Point de restauration avant chaque mise à jour"),
+         L("Btrfs : un instantané est pris avant chaque installation pour pouvoir revenir en arrière")},
+        {"autotune", L("Optimisation automatique au démarrage"),
+         L("Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)")},
+        {"firewall", "Pare-feu", L("Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)")},
+        {"grub-snapshots", L("Restauration depuis le menu de démarrage"),
+         L("Les points de restauration apparaissent au démarrage du PC : on revient en arrière même si le système ne démarre plus")},
+        {"parental-dns", L("Filtre familial"),
+         L("Bloque les sites pour adultes et malveillants sur tout le PC (DNS Cloudflare for Families)")},
+        {"guest-session", L("Session invité"),
+         L("Un compte « Invité » sans mot de passe sur l'écran de connexion, entièrement effacé à la déconnexion")},
+        {"rtc-local", L("Horloge compatible Windows"),
+         L("Double démarrage : évite que Windows et Nébula OS affichent une heure différente")},
+        {"os-prober", L("Windows dans le menu de démarrage"),
+         L("Double démarrage : les autres systèmes installés apparaissent au démarrage du PC")},
+        {"auto-clean", L("Nettoyage automatique"),
+         L("Supprime régulièrement les paquets inutiles, les caches et les vieux journaux (fréquence ci-dessous)")},
     };
     return v;
 }
@@ -395,7 +396,7 @@ QString Backend::cleanFrequency() const {
 
 void Backend::setCleanFrequency(const QString& f) {
     if (f != "daily" && f != "weekly" && f != "monthly") return;
-    enqueue(new Operation("tool-clean", "Fréquence du nettoyage automatique", {"pkexec", TOOLS_HELPER, "clean-frequency", f},
+    enqueue(new Operation("tool-clean", L("Fréquence du nettoyage automatique"), {"pkexec", TOOLS_HELPER, "clean-frequency", f},
                           QString(), "eraser"));
 }
 
@@ -416,20 +417,20 @@ int Backend::batteryLimit() const {
 
 void Backend::setBatteryLimit(int pct) {
     const QString v = pct == 0 ? QStringLiteral("off") : QString::number(qBound(60, pct / 5 * 5, 100));
-    enqueue(new Operation("tool-battery", pct ? QStringLiteral("Limite de charge : %1 %").arg(v) : QStringLiteral("Limite de charge désactivée"),
+    enqueue(new Operation("tool-battery", pct ? L("Limite de charge : %1 %").arg(v) : L("Limite de charge désactivée"),
                           {"pkexec", TOOLS_HELPER, "battery-limit", v}, QString(), "battery"));
 }
 
 void Backend::installDeb(const QString& path) {
     const QFileInfo fi(path);
     if (!fi.isAbsolute() || !fi.isFile() || fi.isSymLink() || !path.endsWith(QLatin1String(".deb"))) return;
-    enqueue(new Operation("tool-deb", QStringLiteral("Installation de %1").arg(fi.fileName()),
+    enqueue(new Operation("tool-deb", L("Installation de %1").arg(fi.fileName()),
                           {"pkexec", TOOLS_HELPER, "install-deb", fi.absoluteFilePath()}, QString(), "download"));
 }
 
 void Backend::removeDeb(const QString& pkg) {
     if (!debs().contains(pkg)) return;
-    enqueue(new Operation("tool-deb", QStringLiteral("Retrait de %1").arg(pkg), {"pkexec", TOOLS_HELPER, "remove-deb", pkg},
+    enqueue(new Operation("tool-deb", L("Retrait de %1").arg(pkg), {"pkexec", TOOLS_HELPER, "remove-deb", pkg},
                           QString(), "trash"));
 }
 
@@ -459,7 +460,7 @@ void Backend::copyAppsToUsb(const QString& mountPath, const QStringList& appIds)
         if (isValidAppId(id)) ids << id;
     if (ids.isEmpty()) return;
     const QString flatpak = m_flatpak.isEmpty() ? QStringLiteral("flatpak") : m_flatpak;
-    enqueue(new Operation("usb", QStringLiteral("Copie de %1 application(s) sur la clé").arg(ids.size()),
+    enqueue(new Operation("usb", L("Copie de %1 application(s) sur la clé").arg(ids.size()),
                           QStringList{flatpak, "create-usb", "--user", "--allow-partial", mountPath} + ids, QString(), "download"));
 }
 
@@ -507,7 +508,7 @@ void Backend::setChildHours(const QString& user, const QString& hours) {
     static const QRegularExpression userRe("^[a-z_][a-z0-9_-]{0,31}$");
     static const QRegularExpression hoursRe("^(off|([01][0-9]|2[0-4])-([01][0-9]|2[0-4]))$");
     if (!userRe.match(user).hasMatch() || !hoursRe.match(hours).hasMatch()) return;
-    enqueue(new Operation("tool-parental", QStringLiteral("Horaires de %1").arg(user),
+    enqueue(new Operation("tool-parental", L("Horaires de %1").arg(user),
                           {"pkexec", TOOLS_HELPER, "parental-hours", user, hours}, QString(), "clock"));
 }
 
@@ -520,7 +521,7 @@ bool Backend::consoleDefault() const {
 }
 
 void Backend::setConsoleDefault(bool console) {
-    enqueue(new Operation("tool-session", console ? "Démarrer sur la console" : "Démarrer sur le bureau",
+    enqueue(new Operation("tool-session", console ? L("Démarrer sur la console") : L("Démarrer sur le bureau"),
                           {"pkexec", TOOLS_HELPER, "default-session", console ? "console" : "desktop"}, QString(), "gamepad"));
 }
 
@@ -533,16 +534,16 @@ bool Backend::hasWifi() const {
 
 void Backend::setHotspot(bool on, const QString& ssid, const QString& password) {
     if (on)
-        enqueue(new Operation("hotspot", QStringLiteral("Point d'accès Wi-Fi « %1 »").arg(ssid),
+        enqueue(new Operation("hotspot", L("Point d'accès Wi-Fi « %1 »").arg(ssid),
                               {"nmcli", "device", "wifi", "hotspot", "con-name", "Nebula-Hotspot", "ssid", ssid, "password", password},
                               QString(), "wifi"));
     else
-        enqueue(new Operation("hotspot", "Point d'accès Wi-Fi arrêté", {"nmcli", "connection", "down", "Nebula-Hotspot"}, QString(), "wifi"));
+        enqueue(new Operation("hotspot", L("Point d'accès Wi-Fi arrêté"), {"nmcli", "connection", "down", "Nebula-Hotspot"}, QString(), "wifi"));
 }
 
 void Backend::installPack(const Pack& pack, const QHash<QString, QString>& names) {
     if (!pack.tool.isEmpty())
-        enqueue(new Operation("tool", QStringLiteral("%1 : composants système").arg(pack.name),
+        enqueue(new Operation("tool", L("%1 : composants système").arg(pack.name),
                               {"pkexec", TOOLS_HELPER, pack.tool}, QString(), pack.icon));
     for (const QString& id : pack.apps) install(id, names.value(id, id));
 }
@@ -592,7 +593,7 @@ void Backend::runProcess(Operation* op) {
     });
     connect(proc, &QProcess::errorOccurred, this, [this, proc, op](QProcess::ProcessError e) {
         if (e == QProcess::FailedToStart) {
-            op->addOutput(QStringLiteral("Impossible de lancer : %1").arg(op->argv.first()));
+            op->addOutput(L("Impossible de lancer : %1").arg(op->argv.first()));
             finish(op, false);
             proc->deleteLater();
         }
@@ -602,22 +603,22 @@ void Backend::runProcess(Operation* op) {
 }
 
 void Backend::runDemo(Operation* op) {
-    op->addOutput("[mode démo] $ " + shownCommand(op));
+    op->addOutput(L("[mode démo] $ ") + shownCommand(op));
     static const QHash<QString, QStringList> steps = {
-        {"install", {"Recherche des dépendances…", "Téléchargement du runtime…", "Téléchargement de l'application…",
+        {"install", {L("Recherche des dépendances…"), L("Téléchargement du runtime…"), L("Téléchargement de l'application…"),
                      "Installation…"}},
-        {"remove", {"Suppression des fichiers…"}},
-        {"tool-auto", {"Application du réglage…"}},
-        {"tool-clean", {"Application du réglage…"}},
-        {"tool-battery", {"Application du réglage…"}},
-        {"hotspot", {"Configuration du Wi-Fi…"}},
-        {"tool-parental", {"Application des horaires…"}},
-        {"tool-session", {"Réglage de l'écran de connexion…"}},
-        {"tool-deb", {"Vérification du paquet…", "Installation des dépendances…", "Configuration…"}},
-        {"usb", {"Préparation de la clé…", "Copie des applications…", "Copie des runtimes…"}},
-        {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
-        {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
-        {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
+        {"remove", {L("Suppression des fichiers…")}},
+        {"tool-auto", {L("Application du réglage…")}},
+        {"tool-clean", {L("Application du réglage…")}},
+        {"tool-battery", {L("Application du réglage…")}},
+        {"hotspot", {L("Configuration du Wi-Fi…")}},
+        {"tool-parental", {L("Application des horaires…")}},
+        {"tool-session", {L("Réglage de l'écran de connexion…")}},
+        {"tool-deb", {L("Vérification du paquet…"), L("Installation des dépendances…"), "Configuration…"}},
+        {"usb", {L("Préparation de la clé…"), L("Copie des applications…"), L("Copie des runtimes…")}},
+        {"tool-remove", {L("Lecture du journal de l'outil…"), L("Retrait des paquets ajoutés…"), L("Suppression des réglages…")}},
+        {"update", {L("Recherche des mises à jour…"), "Téléchargement…", L("Application des mises à jour…")}},
+        {"tool", {L("Actualisation de la liste des paquets…"), L("Lecture des dépendances…"), "Téléchargement…",
                   "Configuration…"}}};
     const QStringList st = steps.value(op->kind);
     auto* timer = new QTimer(this);
@@ -639,7 +640,7 @@ void Backend::runDemo(Operation* op) {
 void Backend::finish(Operation* op, bool ok) {
     if (op->state == "done" || op->state == "failed") return;
     op->state = ok ? "done" : "failed";
-    op->addOutput(ok ? QStringLiteral("✓ Terminé") : QStringLiteral("✗ Échec de l'opération"));
+    op->addOutput(ok ? L("✓ Terminé") : L("✗ Échec de l'opération"));
     if (m_demo && ok && !op->appId.isEmpty()) {
         if (op->kind == "install") {
             const App* a = findApp(op->appId);
@@ -665,7 +666,7 @@ void Backend::finish(Operation* op, bool ok) {
     }
     if (ok && (op->kind == "install" || op->kind == "remove") && !op->appId.isEmpty())
         Library::logEvent(op->kind, op->appId, findApp(op->appId) ? findApp(op->appId)->name : m_installed.value(op->appId, op->appId));
-    if (ok && op->kind == "update") Library::logEvent("update", QString(), QStringLiteral("Mise à jour des applications"));
+    if (ok && op->kind == "update") Library::logEvent("update", QString(), L("Mise à jour des applications"));
     if (op->kind == "hotspot" && ok) m_hotspot = op->argv.size() > 3 && op->argv.at(2) == "wifi";
     m_current = nullptr;
     emit op->finished(ok);

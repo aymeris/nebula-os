@@ -1,8 +1,10 @@
 #include "settingsindex.h"
+#include "i18n.h"
 
 #include <QRegularExpression>
 #include <algorithm>
 
+// Textes en français (langue source) : traduits à l'affichage ; la recherche marche dans les deux langues.
 const QList<SettingEntry>& settingsIndex() {
     static const QList<SettingEntry> v = {
         // ── Performance & batterie ──
@@ -108,6 +110,8 @@ const QList<SettingEntry>& settingsIndex() {
          "vpn mullvad opensnitch pare-feu applicatif coffre fort chiffre vault vie privee securite"},
         {"Centre d'aide", "Les réponses aux questions courantes, sans Internet", "tools", "", "help",
          "aide help question comment faire tutoriel guide manuel documentation probleme faq"},
+        {"Langue", "Français ou anglais (English) ; par défaut, la langue du système", "tools", "Nébula Store", "globe",
+         "langue language english anglais francais french traduction translation"},
         {"Rapport de plantage", "Proposer un rapport anonyme quand une application plante (désactivé par défaut)",
          "tools", "Nébula Store", "lifebuoy", "plantage crash ferme brutalement bug rapport erreur coredump"},
         {"Déploiement sur plusieurs PC", "Clé USB qui préremplit l'installateur, puis applications et apparence identiques",
@@ -134,8 +138,8 @@ const QList<SettingEntry>& settingsIndex() {
 
 QString normalizeForSearch(const QString& text) {
     QString s = text.normalized(QString::NormalizationForm_D).toLower();
-    s.remove(QRegularExpression(QStringLiteral("[\\x{0300}-\\x{036f}]")));  // accents
-    s.replace(QRegularExpression(QStringLiteral("[^a-z0-9+]+")), QStringLiteral(" "));
+    s.remove(QRegularExpression("[\\x{0300}-\\x{036f}]"));  // accents
+    s.replace(QRegularExpression("[^a-z0-9+]+"), QStringLiteral(" "));
     return s.simplified();
 }
 
@@ -144,8 +148,9 @@ QList<SettingEntry> searchSettings(const QString& query, int max) {
     if (words.isEmpty()) return {};
     QList<QPair<int, SettingEntry>> scored;
     for (const SettingEntry& e : settingsIndex()) {
-        const QString title = normalizeForSearch(e.title);
-        const QStringList hay = (title + ' ' + normalizeForSearch(e.hint) + ' ' + e.keywords).split(' ');
+        const QString title = normalizeForSearch(e.title + ' ' + L(e.title));
+        const QStringList hay =
+            (title + ' ' + normalizeForSearch(e.hint + ' ' + L(e.hint)) + ' ' + e.keywords).split(' ');
         int score = 0;
         bool all = true;
         for (const QString& w : words) {

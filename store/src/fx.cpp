@@ -1,4 +1,5 @@
 #include "fx.h"
+#include "i18n.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -357,7 +358,7 @@ void Toast::showMessage(const QString& text, bool ok, const QString& iconName) {
     const QString c1 = ok ? Accent::primary() : QStringLiteral("#f43f5e");
     const QString c2 = ok ? QStringLiteral("#22d3ee") : QStringLiteral("#f97316");
     m_icon->setPixmap(gradientTile(30, c1, c2, iconName.isEmpty() ? (ok ? "check" : "x") : iconName, 0.55));
-    m_text->setText(text);
+    m_text->setText(L(text));
     adjustSize();
     QWidget* p = parentWidget();
     const int x = p->width() - width() - 28;

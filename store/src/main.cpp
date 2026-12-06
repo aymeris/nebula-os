@@ -28,6 +28,7 @@
 #include "library.h"
 #include "migration.h"
 #include "deploy.h"
+#include "i18n.h"
 #include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
@@ -358,6 +359,38 @@ static int runSelfTest(const QString& reportPath) {
               "déploiement : fuseau prérempli");
     }
     {
+        // version anglaise : dictionnaire valide, mêmes %1 %2… que le français, menu et titres sans accent
+        QFile f(":/i18n/en.json");
+        check(f.open(QIODevice::ReadOnly) && I18n::load(f.readAll()) && I18n::dict().size() > 100,
+              "anglais : dictionnaire intégré lisible");
+        static const QRegularExpression ph("%\\d");
+        QStringList bad;
+        for (auto it = I18n::dict().cbegin(); it != I18n::dict().cend(); ++it) {
+            QStringList a, b;
+            for (const auto& m : ph.globalMatch(it.key())) a << m.captured();
+            for (const auto& m : ph.globalMatch(it.value())) b << m.captured();
+            a.sort();
+            b.sort();
+            if (a != b) bad << it.key().left(40);
+        }
+        check(bad.isEmpty(), qPrintable("anglais : mêmes paramètres %1 %2 qu'en français " + bad.join(" | ")));
+        static const QRegularExpression accent("[À-ÿŒœ«»]");
+        QStringList french;
+        const auto en = [&](const QString& s) {
+            if (QString(L(s)).remove(QStringLiteral("Nébula"), Qt::CaseInsensitive).contains(accent)) french << s;  // nom propre
+        };
+        for (const PageEntry& p : storePages()) {
+            en(p.title);
+            en(p.section);
+        }
+        for (const Category& c : categories()) en(c.name);
+        for (const Tool& t : tools()) en(t.name);
+        for (const SettingEntry& e : settingsIndex()) en(e.title);
+        for (const char* s : {"Comment le store se comporte", "Nébula Store", "Pilotes & matériel", "Boîte à outils"}) en(s);
+        check(french.isEmpty(), qPrintable("anglais : menu, catégories, outils et réglages traduits " + french.join(" | ")));
+        I18n::init();  // langue réelle de nouveau
+    }
+    {
         QStringList missing;
         for (const Tool& t : tools())
             if (!iconPaths().contains(t.icon)) missing << t.id + ":" + t.icon;
@@ -406,38 +439,40 @@ int main(int argc, char* argv[]) {
     QImageReader::setAllocationLimit(64);
     QApplication app(argc, argv);
     Profile::mark("QApplication");
-    QApplication::setApplicationName("Nébula Store");
+    I18n::init();  // langue choisie dans la carte « Nébula Store » (par défaut : celle du système)
+    I18n::installFilter();
+    QApplication::setApplicationName(L("Nébula Store"));
     QApplication::setApplicationVersion("2.0");
     QApplication::setDesktopFileName("nebula-store");
     QApplication::setStyle("Fusion");
     QFont font;
-    font.setFamilies({"Inter", "Segoe UI", "Noto Sans", "Cantarell"});
+    font.setFamilies({"Inter", L("Segoe UI"), L("Noto Sans"), "Cantarell"});
     font.setPointSizeF(10);
     QApplication::setFont(font);
 
     QCommandLineParser cli;
-    cli.setApplicationDescription("Applications, pilotes et personnalisation de Nébula OS");
+    cli.setApplicationDescription(L("Applications, pilotes et personnalisation de Nébula OS"));
     cli.addHelpOption();
     cli.addVersionOption();
-    QCommandLineOption tools("tools", "Ouvrir la boîte à outils");
-    QCommandLineOption drivers("drivers", "Ouvrir la page Pilotes & matériel");
-    QCommandLineOption customize("customize", "Ouvrir le centre de personnalisation");
-    QCommandLineOption page("page", "Ouvrir une page", "nom");
-    QCommandLineOption search("search", "Lancer une recherche", "texte");
-    QCommandLineOption details("details", "Ouvrir la fiche d'une application", "id");
-    QCommandLineOption screenshot("screenshot", "Capture d'écran puis quitter (tests)", "fichier");
-    QCommandLineOption delay("delay", "Délai avant capture (ms)", "ms", "2500");
-    QCommandLineOption selftest("selftest", "Auto-test de sécurité (rapport dans un fichier)", "fichier");
-    QCommandLineOption tour("tour", "Visite automatique de toutes les pages avec captures (tests)", "dossier");
-    QCommandLineOption scroll("scroll", "Défilement de la page avant la capture, en pixels (tests)", "pixels", "0");
-    QCommandLineOption tray("tray", "Réglages rapides dans la barre des tâches (lancé à la connexion)");
-    QCommandLineOption welcome("welcome", "Assistant d'accueil (type de PC, mode, bascules automatiques)");
-    QCommandLineOption firstRun("first-run", "Avec --welcome : seulement si l'assistant n'a jamais été terminé");
-    QCommandLineOption step("step", "Avec --welcome : étape affichée (tests)", "n", "0");
-    QCommandLineOption palette("palette", "Afficher la palette de recherche pour ce texte (tests)", "texte");
-    QCommandLineOption setting("setting", "Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »", "page:carte");
-    QCommandLineOption openFile("open-file", "Installer un .deb ou lancer une AppImage (après confirmation)", "fichier");
-    QCommandLineOption bench("bench", "Mesures de performance (démarrage, mémoire) dans un fichier, puis quitter",
+    QCommandLineOption tools("tools", L("Ouvrir la boîte à outils"));
+    QCommandLineOption drivers("drivers", L("Ouvrir la page Pilotes & matériel"));
+    QCommandLineOption customize("customize", L("Ouvrir le centre de personnalisation"));
+    QCommandLineOption page("page", L("Ouvrir une page"), "nom");
+    QCommandLineOption search("search", L("Lancer une recherche"), "texte");
+    QCommandLineOption details("details", L("Ouvrir la fiche d'une application"), "id");
+    QCommandLineOption screenshot("screenshot", L("Capture d'écran puis quitter (tests)"), "fichier");
+    QCommandLineOption delay("delay", L("Délai avant capture (ms)"), "ms", "2500");
+    QCommandLineOption selftest("selftest", L("Auto-test de sécurité (rapport dans un fichier)"), "fichier");
+    QCommandLineOption tour("tour", L("Visite automatique de toutes les pages avec captures (tests)"), "dossier");
+    QCommandLineOption scroll("scroll", L("Défilement de la page avant la capture, en pixels (tests)"), "pixels", "0");
+    QCommandLineOption tray("tray", L("Réglages rapides dans la barre des tâches (lancé à la connexion)"));
+    QCommandLineOption welcome("welcome", L("Assistant d'accueil (type de PC, mode, bascules automatiques)"));
+    QCommandLineOption firstRun("first-run", L("Avec --welcome : seulement si l'assistant n'a jamais été terminé"));
+    QCommandLineOption step("step", L("Avec --welcome : étape affichée (tests)"), "n", "0");
+    QCommandLineOption palette("palette", L("Afficher la palette de recherche pour ce texte (tests)"), "texte");
+    QCommandLineOption setting("setting", L("Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »"), "page:carte");
+    QCommandLineOption openFile("open-file", L("Installer un .deb ou lancer une AppImage (après confirmation)"), "fichier");
+    QCommandLineOption bench("bench", L("Mesures de performance (démarrage, mémoire) dans un fichier, puis quitter"),
                              "fichier");
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
                     welcome, firstRun, step, setting, palette, bench, openFile});

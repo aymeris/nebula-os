@@ -4,5 +4,6 @@
         <file>assets/logo.svg</file>
         <file>assets/store.svg</file>
         <file>assets/wallpaper.jpg</file>
+        <file>i18n/en.json</file>
     </qresource>
 </RCC>

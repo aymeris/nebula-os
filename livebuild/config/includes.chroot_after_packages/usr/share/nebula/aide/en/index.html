@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help center — Nébula OS</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.6 "Inter", system-ui, sans-serif; background: #0b0c1a; color: #e6e8f5; }
+  header { padding: 48px 24px 28px; text-align: center;
+           background: radial-gradient(circle at 30% 0%, rgba(139,92,246,.35), transparent 60%),
+                       radial-gradient(circle at 80% 20%, rgba(34,211,238,.2), transparent 55%); }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  header p { margin: 0; color: #a5a9c9; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 24px 24px; }
+  nav a { padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,.07); color: #e6e8f5; text-decoration: none; font-size: 14px; }
+  nav a:hover, nav a:focus { background: rgba(139,92,246,.45); }
+  main { max-width: 760px; margin: 0 auto; padding: 0 24px 60px; }
+  section { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 8px 24px 16px; margin: 18px 0; }
+  h2 { font-size: 21px; margin: 18px 0 8px; }
+  h3 { font-size: 16px; margin: 16px 0 4px; color: #c4b5fd; }
+  kbd { background: #1a1c33; border: 1px solid #343760; border-radius: 6px; padding: 1px 6px; font-size: 14px; }
+  .path { color: #67e8f9; }
+  footer { text-align: center; color: #7d81a6; font-size: 14px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Help center</h1>
+  <p>Answers to common questions, without an Internet connection.</p>
+  <p><a href="../index.html" lang="fr" style="color:#67e8f9">Version française</a></p>
+</header>
+<nav aria-label="Contents">
+  <a href="#first-steps">First steps</a>
+  <a href="#apps">Apps</a>
+  <a href="#updates">Updates</a>
+  <a href="#restore">Going back</a>
+  <a href="#games">Games</a>
+  <a href="#windows">Coming from Windows</a>
+  <a href="#family">Family</a>
+  <a href="#customize">Customize</a>
+  <a href="#troubleshooting">Troubleshooting</a>
+</nav>
+<main>
+
+<section id="first-steps">
+  <h2>First steps</h2>
+  <p>Everything is set up from <b>Nébula Store</b> (the purple icon in the dock). Looking for a setting?
+  Press <kbd>Ctrl</kbd> + <kbd>K</kbd> in the store and type in your own words: “battery”,
+  “slow”, “wifi”, “dark mode”…</p>
+  <h3>Handy shortcuts</h3>
+  <p><kbd>Meta</kbd> opens the menu, <kbd>Meta</kbd> + <kbd>E</kbd> the file manager,
+  <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> the terminal, <kbd>Meta</kbd> + <kbd>L</kbd> locks the screen.
+  The full list: press <kbd>F1</kbd> in Nébula Store (you can change them in Customize).</p>
+  <h3>Everything can be undone</h3>
+  <p>Every installed tool has a <b>Remove</b> button, every automation a switch, every settings card
+  a <b>Reset</b> button.</p>
+  <h3>Language</h3>
+  <p><span class="path">Toolbox › Nébula Store › Language</span>: French, English, or the system language.</p>
+</section>
+
+<section id="apps">
+  <h2>Installing and removing apps</h2>
+  <p><b>Nébula Store › Discover</b>: hand-picked apps, or the whole Flathub library through
+  search. One click on <b>Install</b>; the queue shows at the top right.</p>
+  <h3>A downloaded .deb or AppImage file</h3>
+  <p>Double-click it: Nébula Store checks the package and asks for confirmation. .deb packages
+  installed this way can be removed from <span class="path">Installed</span>.</p>
+  <h3>Saving your list of apps</h3>
+  <p><span class="path">Installed › Export</span> creates a <code>.nebula-apps</code> file to import again
+  on another PC; <span class="path">Copy to a USB stick</span> even lets you install without Internet.</p>
+  <h3>Setting up several PCs the same way</h3>
+  <p><span class="path">Toolbox › Prepare a deployment</span> writes a USB stick: plug it in with the installation
+  stick, and the installer suggests the account and time zone, then the store offers your apps and look.</p>
+</section>
+
+<section id="updates">
+  <h2>Updates</h2>
+  <p>Security fixes and apps update on their own (switches in
+  <span class="path">Toolbox › Automations</span>). Everything else: <span class="path">Nébula Store › Updates</span>.</p>
+  <p>When an update needs a restart (new kernel), a notification tells you.
+  You can turn it off in <span class="path">Toolbox › Nébula Store</span>.</p>
+</section>
+
+<section id="restore">
+  <h2>Going back after a problem</h2>
+  <p>On a PC installed with Btrfs (the default choice), a <b>restore point</b> is created before every
+  update. To undo the last one: <span class="path">Toolbox › Undo an update</span>.</p>
+  <h3>The PC no longer starts?</h3>
+  <p>Turn on <span class="path">Automations › Restore from the boot menu</span> ahead of time.
+  Then, at startup, choose <b>Instantanés Nébula OS (restauration)</b> in the menu, then the restore point
+  you want (it starts read-only). Once on the desktop, use
+  <span class="path">Toolbox › Undo an update</span> to go back to the previous state for good.</p>
+</section>
+
+<section id="games">
+  <h2>Games</h2>
+  <p>Steam, Heroic, Lutris and Roblox (Sober) install from the store. The <b>Performance</b> page
+  offers modes (Eco, Balanced, Performance…) and can switch to Performance mode automatically when a game starts.</p>
+  <h3>Console mode</h3>
+  <p><span class="path">Toolbox › Console mode</span> adds the <b>Nébula Console</b> session: full-screen Steam
+  with a controller. Pick it on the login screen. To get back to the desktop: exit Steam
+  (Menu › Power › Exit Steam), then choose “Plasma”.</p>
+  <h3>Graphics card</h3>
+  <p>Drivers: the <b>Drivers &amp; hardware</b> page. Clocks and fans: the <b>LACT (system service)</b> tool.</p>
+</section>
+
+<section id="windows">
+  <h2>Coming from Windows</h2>
+  <p><span class="path">Toolbox › Coming from Windows</span> copies your Documents, Pictures, Music, Videos, Desktop,
+  Chrome or Edge bookmarks and wallpaper. Windows is opened <b>read-only</b>: nothing on it is changed.
+  Nothing is overwritten: a duplicate is copied as “name (Windows)”.</p>
+  <h3>The Windows partition does not open</h3>
+  <p>Windows has locked it (fast startup or hibernation). In Windows, hold <kbd>Shift</kbd> while
+  clicking <b>Restart</b>, then come back to Nébula OS.</p>
+  <h3>Dual boot</h3>
+  <p>Different times in Windows and Nébula OS, or Windows missing from the boot menu:
+  <span class="path">Automations › Windows-compatible clock</span> and <span class="path">Windows in the boot menu</span>.</p>
+</section>
+
+<section id="family">
+  <h2>Family and privacy</h2>
+  <p><span class="path">Toolbox › Parental controls</span>: login hours for each child account
+  (first create a “standard” account, not an administrator). <span class="path">Automations › Family filter</span>
+  blocks adult sites on the whole PC.</p>
+  <p><b>Guest session</b>: a passwordless account, fully erased at logout.
+  Privacy: OpenSnitch (application firewall), Mullvad VPN, encrypted vaults (Plasma Vault).</p>
+</section>
+
+<section id="customize">
+  <h2>Customize</h2>
+  <p><b>Nébula Store › Customize</b>: themes, colors, dock, wallpapers that change with the time of day, dark mode at
+  sunset, icons, cursors, sounds, widgets. <span class="path">Export my theme</span> creates a
+  <code>.nebula-theme</code> file to share or import again.</p>
+</section>
+
+<section id="troubleshooting">
+  <h2>Troubleshooting</h2>
+  <h3>The PC is slow</h3>
+  <p><span class="path">Toolbox › Nébula Doctor</span> checks the system and suggests fixes.
+  <span class="path">Hardware health</span> looks at the disk, battery and temperatures.</p>
+  <h3>No sound, no Wi-Fi, black screen after an update</h3>
+  <p>Restart once. If the problem stays: go back to the previous restore point (see above).</p>
+  <h3>Asking for help</h3>
+  <p><span class="path">Toolbox › Report a problem</span> creates an anonymous report on the Desktop.
+  Attach it to an issue on the project's GitHub page (aymeris/nebula-os).</p>
+</section>
+
+</main>
+<footer>Nébula OS — this help center is installed on your PC (<code>/usr/share/nebula/aide/en</code>).</footer>
+</body>
+</html>

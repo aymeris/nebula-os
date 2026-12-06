@@ -1,4 +1,5 @@
 #include "library.h"
+#include "i18n.h"
 
 #ifdef Q_OS_UNIX
 #include <unistd.h>
@@ -121,7 +122,7 @@ bool exportApps(const QString& path, const QMap<QString, QString>& apps, QString
         if (isValidAppId(it.key())) arr.append(QJsonObject{{"id", it.key()}, {"name", cleanName(it.value(), it.key())}});
     const QJsonObject root{{"format", "nebula-apps"}, {"version", 1}, {"apps", arr}};
     if (writeJson(path, QJsonDocument(root))) return true;
-    if (error) *error = QStringLiteral("Impossible d'écrire le fichier");
+    if (error) *error = L("Impossible d'écrire le fichier");
     return false;
 }
 
@@ -129,7 +130,7 @@ QMap<QString, QString> importApps(const QString& path, QString* error) {
     QMap<QString, QString> out;
     const QJsonObject root = readJson(path).object();
     if (root.value("format").toString() != QLatin1String("nebula-apps")) {
-        if (error) *error = QStringLiteral("Ce fichier n'est pas une liste d'applications Nébula (.nebula-apps)");
+        if (error) *error = L("Ce fichier n'est pas une liste d'applications Nébula (.nebula-apps)");
         return out;
     }
     int refused = 0;
@@ -143,7 +144,7 @@ QMap<QString, QString> importApps(const QString& path, QString* error) {
         }
         out.insert(id, cleanName(o.value("name").toString(), id));
     }
-    if (error) *error = refused ? QStringLiteral("%1 entrée(s) invalide(s) ignorée(s)").arg(refused) : QString();
+    if (error) *error = refused ? L("%1 entrée(s) invalide(s) ignorée(s)").arg(refused) : QString();
     return out;
 }
 
@@ -187,9 +188,9 @@ bool clearData(const QString& appId) {
 QString humanSize(qint64 bytes) {
     if (bytes < 0) return QStringLiteral("—");
     const double b = double(bytes);
-    if (b < 1024.0 * 1024) return QStringLiteral("%1 Ko").arg(qMax(1.0, b / 1024), 0, 'f', 0);
-    if (b < 1024.0 * 1024 * 1024) return QStringLiteral("%1 Mo").arg(b / (1024.0 * 1024), 0, 'f', 1);
-    return QStringLiteral("%1 Go").arg(b / (1024.0 * 1024 * 1024), 0, 'f', 2);
+    if (b < 1024.0 * 1024) return L("%1 Ko").arg(qMax(1.0, b / 1024), 0, 'f', 0);
+    if (b < 1024.0 * 1024 * 1024) return L("%1 Mo").arg(b / (1024.0 * 1024), 0, 'f', 1);
+    return L("%1 Go").arg(b / (1024.0 * 1024 * 1024), 0, 'f', 2);
 }
 
 // ── Préférences ──────────────────────────────────────────────────────
@@ -238,7 +239,7 @@ void setRebootNotify(bool on) { prefs().setValue("rebootNotify", on); }
 
 bool rebootNeeded(QString* why, const QString& root, const QString& runningKernel) {
     if (QFileInfo::exists(root + "/run/reboot-required")) {
-        if (why) *why = QStringLiteral("Des mises à jour demandent un redémarrage.");
+        if (why) *why = L("Des mises à jour demandent un redémarrage.");
         return true;
     }
     // noyau le plus récent installé (date du fichier) différent du noyau en cours
@@ -249,7 +250,7 @@ bool rebootNeeded(QString* why, const QString& root, const QString& runningKerne
     if (!newest.exists() || running.isEmpty()) return false;
     const QString version = newest.fileName().mid(8);
     if (version == running) return false;
-    if (why) *why = QStringLiteral("Le noyau %1 est installé : redémarrez pour l'utiliser.").arg(version);
+    if (why) *why = L("Le noyau %1 est installé : redémarrez pour l'utiliser.").arg(version);
     return true;
 }
 
