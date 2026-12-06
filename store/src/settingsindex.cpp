@@ -40,10 +40,12 @@ const QList<SettingEntry>& settingsIndex() {
         {"Icônes, texte et curseur", "Police, taille du texte, icônes et curseur de la souris", "customize",
          "Icônes, texte et curseur", "type",
          "police texte taille gros petit lisible illisible icones curseur souris pointeur flou"},
-        {"Accessibilité", "Lecteur d'écran, contraste élevé, zoom, texte et curseur plus grands",
+        {"Accessibilité", "Lecteur d'écran, contraste élevé, zoom, texte et curseur plus grands, aides au clavier",
          "customize", "Accessibilité", "accessibility",
          "accessibilite handicap malvoyant aveugle lecteur ecran orca voix lire contraste zoom loupe agrandir "
-         "texte gros grand police taille curseur touches remanentes une main"},
+         "texte gros grand police taille curseur touches remanentes une main lentes rebond tremblement tremblements "
+         "trembler parkinson souris clavier pave numerique sourd sourde malentendant entendre bip alerte visuelle clignote inverser "
+         "inversion couleurs negatif pointeur retrouver perdu"},
         {"Confort et mode nuit", "Lumière nocturne, simple clic, coin actif", "customize", "Confort", "moon",
          "nuit nocturne lumiere bleue yeux fatigue soir clic coin confort"},
         {"Alt+Tab", "Animation du sélecteur de fenêtres", "customize", "Alt+Tab", "layers",
@@ -108,6 +110,11 @@ const QList<SettingEntry>& settingsIndex() {
          "refresh", "redemarrer redemarrage reboot noyau kernel notification mise jour"},
         {"VPN et vie privée", "Mullvad VPN, OpenSnitch, coffres-forts chiffrés", "tools", "", "shield",
          "vpn mullvad opensnitch pare-feu applicatif coffre fort chiffre vault vie privee securite"},
+        {"Réseau : tester et se défendre", "Test de charge de vos serveurs, fail2ban, trafic, détection d'intrusion",
+         "tools", "Réseau : tester et se défendre", "shield",
+         "reseau test charge stress debit bande passante iperf iperf3 ab apache bench siege wrk serveur site web "
+         "defense attaque intrusion fail2ban brute force mot passe ssh bloquer ip suricata ids trafic iftop nload "
+         "nethogs vnstat bmon surveiller"},
         {"Centre d'aide", "Les réponses aux questions courantes, sans Internet", "tools", "", "help",
          "aide help question comment faire tutoriel guide manuel documentation probleme faq"},
         {"Langue", "Français ou anglais (English) ; par défaut, la langue du système", "tools", "Nébula Store", "globe",

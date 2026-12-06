@@ -204,6 +204,40 @@ static int runSelfTest(const QString& reportPath) {
     check(firstHit("flou") == "customize:Flou et transparence", "recherche : « flou » mène au flou et à la transparence");
     check(firstHit("raccourci clavier") == "customize:Raccourcis clavier", "recherche : plusieurs mots");
     check(firstHit("lumière bleue") == "customize:Confort", "recherche : « lumière bleue » mène au mode nuit");
+    check(firstHit("fail2ban") == "tools:Réseau : tester et se défendre" &&
+              firstHit("test de charge") == "tools:Réseau : tester et se défendre",
+          "recherche : « fail2ban », « test de charge » mènent à la défense réseau");
+    check(firstHit("sourd") == "customize:Accessibilité" && firstHit("tremblements") == "customize:Accessibilité",
+          "recherche : « sourd », « tremblements » mènent à l'accessibilité");
+    {
+        Desktop a(true);
+        a.set("slow_keys", true, false);
+        a.set("visual_bell", QStringLiteral("true;reboot"), false);
+        const QString slow = a.commands("slow_keys").value(0).join(' ');
+        const QString bell = a.commands("visual_bell").value(0).join(' ');
+        check(slow.contains("kaccessrc") && slow.contains("--group Keyboard --key SlowKeys true") &&
+                  bell.contains("--group Bell --key VisibleBell false"),
+              "accessibilité : touches lentes → kaccessrc, valeur piégée refusée");
+        a.set("invert", true, false);
+        const QStringList inv = [&] {
+            QStringList all;
+            for (const QStringList& c : a.commands("invert")) all << c.join(' ');
+            return all;
+        }();
+        a.set("locate_pointer", true, false);
+        check(inv.value(0).endsWith("--key invertEnabled true") && inv.value(1).endsWith("loadEffect string:invert") &&
+                  a.commands("locate_pointer").value(0).join(' ').endsWith("--key trackmouseEnabled true"),
+              "accessibilité : inversion des couleurs et repérage du pointeur → effets KWin");
+        a.reset();
+        check(!a.get("slow_keys").toBool() && !a.get("invert").toBool(), "accessibilité : « Réinitialiser » remet tout à l'arrêt");
+    }
+    {
+        QStringList net;
+        for (const Tool& t : tools())
+            if (t.group == "network" && !t.action.isEmpty() && t.shell.isEmpty()) net << t.id;
+        check(net == QStringList{"loadtest", "netdefense", "ids"},
+              "réseau : test de charge, défense et détection d'intrusion passent par nebula-helper (retirables)");
+    }
     check(searchSettings("zzqx").isEmpty() && searchSettings("   ").isEmpty() &&
               searchSettings(QString(5000, QChar('a'))).isEmpty(),
           "recherche : rien d'inventé, entrée vide ou énorme sans effet");
@@ -426,6 +460,26 @@ static int runSelfTest(const QString& reportPath) {
         check(!Library::rebootNeeded(nullptr, r + "/absent", "6.12.9-amd64"), "redémarrage : système sans /boot");
     }
 
+    // ── applications de départ (assistant d'accueil) : seulement des identifiants valides du catalogue ──
+    {
+        QTemporaryDir tmp;
+        const QString list = tmp.path() + "/starter-apps.list";
+        QFile f(list);
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write("org.libreoffice.LibreOffice\n  org.videolan.VLC  \norg.libreoffice.LibreOffice\n"
+                    "x; rm -rf ~\n../../etc/passwd\norg.inconnu.Absent\n\n");
+            f.close();
+        }
+        const QStringList got = WelcomeWizard::readStarterApps(list);
+        check(got == QStringList{"org.libreoffice.LibreOffice", "org.videolan.VLC"},
+              "applications de départ : identifiants piégés, inconnus et doublons ignorés");
+        check(WelcomeWizard::readStarterApps(tmp.path() + "/absent").isEmpty(), "applications de départ : fichier absent → rien");
+        WelcomeWizard wiz(true);
+        check(wiz.starterApps() == QStringList{"org.libreoffice.LibreOffice"},
+              "assistant d'accueil : la bureautique est cochée par défaut");
+        check(WelcomeWizard::starterFile().endsWith("/nebula/starter-apps.list"), "applications de départ : fichier d'état de Nébula");
+    }
+
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write(report.join('\n').toUtf8() + '\n');
@@ -466,7 +520,7 @@ int main(int argc, char* argv[]) {
     QCommandLineOption tour("tour", L("Visite automatique de toutes les pages avec captures (tests)"), "dossier");
     QCommandLineOption scroll("scroll", L("Défilement de la page avant la capture, en pixels (tests)"), "pixels", "0");
     QCommandLineOption tray("tray", L("Réglages rapides dans la barre des tâches (lancé à la connexion)"));
-    QCommandLineOption welcome("welcome", L("Assistant d'accueil (type de PC, mode, bascules automatiques)"));
+    QCommandLineOption welcome("welcome", L("Assistant d'accueil (type de PC, mode, bascules automatiques, applications de départ)"));
     QCommandLineOption firstRun("first-run", L("Avec --welcome : seulement si l'assistant n'a jamais été terminé"));
     QCommandLineOption step("step", L("Avec --welcome : étape affichée (tests)"), "n", "0");
     QCommandLineOption palette("palette", L("Afficher la palette de recherche pour ce texte (tests)"), "texte");
@@ -554,6 +608,21 @@ int main(int argc, char* argv[]) {
     if (cli.isSet(setting)) {
         const QString target = cli.value(setting);
         win.goToSetting(target.section(':', 0, 0), target.section(':', 1));
+    }
+
+    // Applications de départ choisies dans l'assistant d'accueil : installées une seule fois par la file
+    // normale (liste lue puis effacée), une fois la liste des applications déjà installées connue.
+    if (!cli.isSet(screenshot) && !cli.isSet(bench) && !cli.isSet(tour)) {
+        const QStringList starters = WelcomeWizard::readStarterApps(WelcomeWizard::starterFile());
+        QFile::remove(WelcomeWizard::starterFile());
+        if (!starters.isEmpty()) {
+            auto conn = std::make_shared<QMetaObject::Connection>();
+            *conn = QObject::connect(&backend, &Backend::installedChanged, &win, [&backend, conn, starters] {
+                QObject::disconnect(*conn);
+                for (const QString& id : starters) backend.install(id, findApp(id)->name);
+            });
+            backend.refreshInstalled();
+        }
     }
 
     // apparition en fondu de la fenêtre

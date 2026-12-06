@@ -554,7 +554,9 @@ void ScrollPage::section(const QString& title, const QString& subtitle) {
     auto* box = new QVBoxLayout;
     box->setSpacing(2);
     box->setContentsMargins(0, 14, 0, 2);
-    box->addWidget(makeLabel(title, "h2"));
+    QLabel* head = makeLabel(title, "h2");
+    head->setProperty("anchor", title);  // un titre de section est aussi une cible de la recherche Ctrl+K
+    box->addWidget(head);
     if (!subtitle.isEmpty()) box->addWidget(makeLabel(subtitle, "small"));
     lay->addLayout(box);
 }

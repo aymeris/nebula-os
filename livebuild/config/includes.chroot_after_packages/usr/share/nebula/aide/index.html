@@ -120,6 +120,13 @@
   bloque les sites pour adultes sur tout le PC.</p>
   <p><b>Session invité</b> : un compte sans mot de passe, entièrement effacé à la déconnexion.
   Vie privée : OpenSnitch (pare-feu applicatif), Mullvad VPN, coffres-forts chiffrés (Plasma Vault).</p>
+  <h3>Réseau : tester et se défendre</h3>
+  <p><span class="path">Boîte à outils › Défense réseau</span> installe <b>fail2ban</b> (bloque une heure une adresse
+  après 5 mots de passe faux) et des moniteurs de trafic (<code>iftop</code>, <code>nload</code>, <code>nethogs</code>,
+  <code>vnstat</code>). <span class="path">Détection d'intrusion</span> ajoute <b>Suricata</b>, dont les alertes vont
+  dans <code>/var/log/suricata/fast.log</code>. <span class="path">Test de charge</span> (iperf3, ab, siege, wrk) sert à
+  mesurer <b>vos propres</b> serveurs : tester celui de quelqu'un d'autre sans son accord écrit est illégal.
+  Chaque outil se retire avec <b>Retirer</b>.</p>
 </section>
 
 <section id="personnaliser">
@@ -127,6 +134,11 @@
   <p><b>Nébula Store › Personnaliser</b> : thèmes, couleurs, dock, fonds qui changent avec l'heure, mode sombre au
   coucher du soleil, icônes, curseurs, sons, widgets. <span class="path">Exporter mon thème</span> crée un fichier
   <code>.nebula-theme</code> à partager ou à réimporter.</p>
+  <h3>Accessibilité</h3>
+  <p><span class="path">Personnaliser › Accessibilité</span> : lecteur d'écran Orca (<kbd>Meta</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd>),
+  contraste élevé, loupe, texte et curseur plus grands, repérage du pointeur, inversion des couleurs, alerte visuelle
+  à la place du bip, touches rémanentes, lentes ou rebond, souris au pavé numérique. Le bouton <b>Réinitialiser</b>
+  de la carte arrête tout d'un coup.</p>
 </section>
 
 <section id="depannage">

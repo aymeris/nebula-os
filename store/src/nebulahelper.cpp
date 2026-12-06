@@ -139,7 +139,7 @@ const QSet<QString>& removableFiles() {
         "/etc/environment.d/90-nebula-rusticl.conf", "/etc/sysctl.d/80-nebula-gaming.conf",
         "/etc/systemd/zram-generator.conf",          "/etc/apt/sources.list.d/waydroid.sources",
         "/usr/share/keyrings/waydroid.gpg",          "/etc/apt/sources.list.d/mullvad.sources",
-        "/usr/share/wayland-sessions/nebula-console.desktop"};
+        "/usr/share/wayland-sessions/nebula-console.desktop", "/etc/fail2ban/jail.d/nebula.local"};
     return s;
 }
 
@@ -527,6 +527,62 @@ void doOpenSnitch() {
     say("OpenSnitch : pare-feu applicatif (demande l'autorisation avant qu'un programme se connecte)");
     installOpt({"opensnitch", "python3-opensnitch-ui"});
     print("Ouvrez « OpenSnitch » dans le menu. Pour le mettre en pause : « Retirer » ou désactivez-le dans sa fenêtre.");
+}
+
+// ── réseau : tester SES serveurs et se défendre (rien d'offensif) ────
+void doLoadTest() {
+    aptRefresh();
+    say("Test de charge : mesurez la tenue de VOS serveurs et de votre réseau");
+    installOpt({"iperf3", "apache2-utils", "siege", "wrk"});
+    print("Débit entre deux de vos PC : « iperf3 -s » sur l'un, « iperf3 -c <adresse> » sur l'autre.");
+    print("Site web : « ab -n 1000 -c 20 http://votre-serveur/ », « siege -c 20 -t 30S URL » ou « wrk -d 30s URL ».");
+    warn("Testez uniquement vos propres serveurs, ou ceux pour lesquels vous avez une autorisation écrite : "
+         "surcharger le serveur de quelqu'un d'autre est illégal.");
+}
+
+void doNetDefense() {
+    aptRefresh();
+    say("Défense réseau : blocage des essais de mots de passe (fail2ban) et suivi du trafic");
+    installOpt({"fail2ban", "python3-systemd", "iftop", "nload", "bmon", "nethogs", "vnstat"});
+    // fail2ban lit le journal systemd (Debian n'a plus de /var/log/auth.log par défaut)
+    writeFile("/etc/fail2ban/jail.d/nebula.local",
+              "# Nébula OS : protection contre les essais de mots de passe (Nébula Store › Boîte à outils)\n"
+              "[DEFAULT]\nbackend = systemd\nbantime = 1h\nfindtime = 10m\nmaxretry = 5\n\n[sshd]\nenabled = true\n");
+    run({"systemctl", "enable", "--now", "fail2ban.service"});
+    run({"systemctl", "restart", "fail2ban.service"});
+    runQuiet({"systemctl", "enable", "--now", "vnstat.service"});
+    print("Adresses bloquées : « sudo fail2ban-client status sshd ». Trafic en direct : « sudo iftop », « nload », "
+          "« bmon », « sudo nethogs » (par programme). Historique : « vnstat ».");
+}
+
+void doIds() {
+    aptRefresh();
+    say("Détection d'intrusion (Suricata) : analyse le trafic de ce PC et note les attaques connues");
+    installOpt({"suricata", "suricata-update"});
+    // interface surveillée = celle de la route par défaut (eth0 dans la configuration d'origine)
+    static const QRegularExpression dev(QStringLiteral("\\bdev ([A-Za-z0-9._-]{1,15})\\b"));
+    const QString iface = dev.match(capture({"ip", "-o", "route", "show", "default"})).captured(1);
+    const QString conf = "/etc/suricata/suricata.yaml";
+    QFile f(conf);
+    if (!iface.isEmpty() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QString yaml = QString::fromUtf8(f.readAll());
+        f.close();
+        static const QRegularExpression eth0(QStringLiteral("(-\\s+interface:\\s*)eth0\\b"));
+        if (yaml.contains(eth0)) {
+            say(QStringLiteral("Interface surveillée : %1").arg(iface));
+            writeFile(conf, yaml.replace(eth0, "\\1" + iface).toUtf8(), false);
+        }
+    } else if (iface.isEmpty()) {
+        warn("Aucune connexion réseau active : l'interface surveillée reste celle de la configuration d'origine.");
+    }
+    if (has("suricata-update") || g_dry) {
+        say("Téléchargement des règles libres (Emerging Threats Open)");
+        if (run({"suricata-update"}) != 0) warn("Règles non mises à jour (connexion Internet ?) : nouvel essai au prochain lancement.");
+    }
+    run({"systemctl", "enable", "--now", "suricata.service"});
+    run({"systemctl", "restart", "suricata.service"});
+    print("Alertes : /var/log/suricata/fast.log (« sudo tail -f /var/log/suricata/fast.log »). "
+          "Suricata utilise un peu de processeur et de mémoire : « Retirer » l'enlève complètement.");
 }
 
 // Mullvad VPN : dépôt officiel, signé par la clé de Mullvad embarquée dans Nébula OS
@@ -1208,6 +1264,9 @@ const QMap<QString, Action>& actions() {
         {"vault", {doVault, true}},
         {"opensnitch", {doOpenSnitch, true}},
         {"mullvad", {doMullvad, true}},
+        {"loadtest", {doLoadTest, true}},
+        {"netdefense", {doNetDefense, true}},
+        {"ids", {doIds, true}},
         {"doctor", {doDoctor, false}},
         {"health", {doHealth, false}},
         {"report", {[] { script({"/usr/lib/nebula/report"}); }, false}},
@@ -1392,6 +1451,9 @@ int doRemove(const QString& action) {
     if (action == "waydroid") run({"systemctl", "disable", "--now", "waydroid-container.service"});
     if (action == "lact") runQuiet({"systemctl", "disable", "--now", "lactd.service"});
     if (action == "console") doDefaultSession("desktop");
+    // services arrêtés seulement s'ils ont été ajoutés par l'outil
+    if (action == "netdefense" && pkgs.contains("fail2ban")) runQuiet({"systemctl", "disable", "--now", "fail2ban.service"});
+    if (action == "ids" && pkgs.contains("suricata")) runQuiet({"systemctl", "disable", "--now", "suricata.service"});
     if (!pkgs.isEmpty()) {
         say(QStringLiteral("Retrait de %1 paquet(s) ajouté(s) par cet outil").arg(pkgs.size()));
         print(pkgs.join(' '));

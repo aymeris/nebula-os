@@ -40,6 +40,7 @@ un interrupteur, chaque carte **Réinitialiser**, et tout se trouve avec **Ctrl 
 | **Outils** | Nébula Docteur, santé du matériel, PhotoRec, iPhone et Android (écran du téléphone), Input Remapper, CoreCtrl, LACT en service système, KDE Connect, coffres-forts chiffrés, OpenSnitch, Mullvad VPN, limite de charge de la batterie, point d'accès Wi-Fi, nettoyage automatique |
 | **Personnaliser** | mode sombre au coucher du soleil, fonds qui changent avec l'heure, icônes, curseurs et sons Nébula (créations originales), photo du jour sur l'écran de verrouillage, widgets de bureau (températures, mode de performance), HDR / VRR, export du thème (`.nebula-theme`) |
 | **Famille et sécurité** | contrôle parental (horaires par compte enfant, filtre familial), session invité effacée à la déconnexion, notification « redémarrage nécessaire » |
+| **Réseau : tester et se défendre** | test de charge de **vos** serveurs (iperf3, ab, siege, wrk), fail2ban et moniteurs de trafic (iftop, nload, nethogs, vnstat), détection d'intrusion Suricata — chaque outil retirable |
 | **Windows et jeux** | assistant **Venir de Windows** (copie en lecture seule, favoris et fond d'écran), horloge et menu de démarrage pour le double démarrage, **mode console** (Steam en plein écran à la manette) |
 | **Sécurité des mises à jour** | **restauration depuis le menu de démarrage** (grub-btrfs) même si le système ne démarre plus |
 | **Aide** | centre d'aide hors ligne, rapport de plantage proposé (désactivé par défaut, rien n'est envoyé), [guide de contribution](CONTRIBUTING.md) |
@@ -213,7 +214,8 @@ Chaque carte montre trois jauges (consommation, fluidité, effets) et explique e
 - **Réglages rapides dans la barre** (`nebula-store --tray`) : mode actif d'un coup d'œil, choix du palier,
   Wi-Fi, Bluetooth, son, luminosité, mode nuit et mode performance en un clic.
 - **Assistant d'accueil** au premier démarrage : portable, PC fixe ou PC modeste / machine virtuelle →
-  mode recommandé → bascules automatiques (3 étapes, relançable depuis la page).
+  mode recommandé → bascules automatiques → applications de départ (LibreOffice coché par défaut,
+  ONLYOFFICE, Thunderbird, VLC au choix ; 4 étapes, relançable depuis la page).
 - **Recherche des réglages** avec ses propres mots : « batterie », « lag », « lent », « flou »,
   « ventilateur », « lumière bleue »… mène directement à la bonne carte (et déplie les réglages avancés).
 - **Clair / avancé** : les réglages pointus sont repliés ; « Rétablir les réglages par défaut » reste

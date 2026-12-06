@@ -894,8 +894,17 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Texte plus grand"), L("Taille du texte de tout le système"),
            slider("font_size", 8, 18, [](int v) { return L("%1 pt").arg(v); }));
     c->row(L("Curseur plus grand"), {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, L("Très grand")}}));
+    c->row(L("Repérer le pointeur"), L("Maintenez Meta + Ctrl : un cercle entoure le pointeur de la souris"),
+           toggle("locate_pointer"));
+    c->row(L("Inversion des couleurs"), L("Meta + Ctrl + I inverse les couleurs de l'écran, et les remet"), toggle("invert"));
+    c->row(L("Alerte visuelle"), L("L'écran clignote au lieu du bip sonore : utile si vous entendez mal"),
+           toggle("visual_bell"));
     c->row(L("Touches rémanentes"), L("Ctrl, Maj et Alt restent appuyées : les raccourcis se font d'une main"),
            toggle("sticky_keys"));
+    c->row(L("Touches lentes"), L("Une touche ne compte que si elle est tenue un court instant"), toggle("slow_keys"));
+    c->row(L("Touches rebond"), L("Les appuis répétés trop rapides sur une même touche sont ignorés (tremblements)"),
+           toggle("bounce_keys"));
+    c->row(L("Souris au clavier"), L("Déplacez le pointeur avec le pavé numérique"), toggle("mouse_keys"));
     lay->addWidget(c);
 
     // ── Alt+Tab ────────────────────────────────────────────────────

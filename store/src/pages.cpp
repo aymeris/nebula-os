@@ -458,6 +458,11 @@ ToolsPage::ToolsPage(MainWindow* win) {
     lay->addWidget(toolGrid(win, "gaming"));
     section(L("Logiciels & services"));
     lay->addWidget(toolGrid(win, "software"));
+    section(L("Réseau : tester et se défendre"));
+    lay->addWidget(makeLabel(L("Pour mesurer vos propres serveurs et protéger ce PC. Tester le serveur de quelqu'un "
+                               "d'autre sans son accord écrit est illégal."),
+                             "muted", true));
+    lay->addWidget(toolGrid(win, "network"));
     section(L("Packs en un clic"));
     lay->addWidget(packGrid(win));
     automationsSection(win);

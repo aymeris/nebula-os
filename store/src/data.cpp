@@ -429,6 +429,9 @@ const QVector<Tool>& tools() {
         {"davinci", L("DaVinci Resolve (guide)"), L("Montage vidéo pro : téléchargez l'installeur officiel de Blackmagic, puis installez-le dans Distrobox"), "video", "#f97316", "#ef4444", "software", "", "xdg-open https://www.blackmagicdesign.com/products/davinciresolve", false},
         {"osint", L("Boîte à outils OSINT"), L("Plus de 130 outils : bbot, sherlock, maigret, holehe, theHarvester, amass, httpx, katana, exiftool, Volatility, Tor… (versions vérifiées)"), "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
         {"dev-tools", L("Outils de développement"), L("git, compilateurs, Python, Node.js"), "code", "#6366f1", "#22d3ee", "software", "dev", "", false},
+        {"loadtest", L("Test de charge"), L("iperf3, ab, siege et wrk : mesurez la tenue de VOS serveurs et de votre réseau"), "activity", "#0ea5e9", "#6366f1", "network", "loadtest", "", false},
+        {"netdefense", L("Défense réseau"), L("fail2ban bloque les essais de mots de passe ; iftop, nload, nethogs et vnstat montrent le trafic"), "shield", "#22c55e", "#0ea5e9", "network", "netdefense", "", false},
+        {"ids", L("Détection d'intrusion"), L("Suricata analyse le trafic de ce PC et note les attaques connues (règles libres, mises à jour)"), "scan", "#ef4444", "#8b5cf6", "network", "ids", "", false},
     };
     return v;
 }
@@ -665,6 +668,12 @@ const QHash<QString, QString>& settingMessages() {
         {"high_contrast", L("Contraste mis à jour")},
         {"zoom", L("Zoom de l'écran mis à jour (Meta + = / Meta + -)")},
         {"sticky_keys", L("Touches rémanentes mises à jour")},
+        {"slow_keys", L("Touches lentes mises à jour")},
+        {"bounce_keys", L("Touches rebond mises à jour")},
+        {"mouse_keys", L("Souris au clavier mise à jour")},
+        {"visual_bell", L("Alerte visuelle mise à jour")},
+        {"invert", L("Inversion des couleurs mise à jour (Meta + Ctrl + I)")},
+        {"locate_pointer", L("Repérage du pointeur mis à jour (Meta + Ctrl)")},
         {"borderless_max", L("Bordures des fenêtres agrandies mises à jour")},
         {"translucent_move", L("Effet mis à jour")},
         {"dim_inactive", L("Effet mis à jour")},
@@ -726,6 +735,12 @@ QVariantMap defaultSettings() {
     m.insert("high_contrast", QVariant(false));
     m.insert("zoom", QVariant(false));
     m.insert("sticky_keys", QVariant(false));
+    m.insert("slow_keys", QVariant(false));
+    m.insert("bounce_keys", QVariant(false));
+    m.insert("mouse_keys", QVariant(false));
+    m.insert("visual_bell", QVariant(false));
+    m.insert("invert", QVariant(false));
+    m.insert("locate_pointer", QVariant(false));
     m.insert("borderless_max", QVariant(false));
     m.insert("switcher", QVariant(QString("thumbnail_grid")));
     m.insert("switcher_highlight", QVariant(true));
@@ -926,6 +941,9 @@ const QHash<QString, QString>& toggleEffects() {
         {"dim_inactive", "diminactive"},
         {"shake_cursor", "shakecursor"},
         {"fall_apart", "fallapart"},
+        // accessibilité : effets de KWin activés par raccourci
+        {"invert", "invert"},             // Meta + Ctrl + I : couleurs inversées
+        {"locate_pointer", "trackmouse"}, // Meta + Ctrl maintenues : le pointeur est entouré
     };
     return v;
 }

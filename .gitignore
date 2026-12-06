@@ -32,3 +32,6 @@ PROMPT-SUITE.md
 
 # Journal de l'installation de Qt (aqtinstall)
 aqtinstall.log
+
+# Fichier de contexte local (ne pas publier)
+CONTEXTE-NEBULA.md

@@ -366,7 +366,7 @@ void Desktop::applyAll(const QString& message) {
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
              "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
-             "sound_theme", "lock_potd", "widget_monitor", "widget_perf"};
+             "slow_keys", "bounce_keys", "mouse_keys", "visual_bell", "sound_theme", "lock_potd", "widget_monitor", "widget_perf"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
     run(cmds, message);
@@ -585,6 +585,18 @@ QList<QStringList> Desktop::commands(const QString& key) const {
         return {kw("kaccessrc", {"Keyboard"}, "StickyKeys", s.value("sticky_keys").toBool() ? "true" : "false"),
                 kw("kaccessrc", {"Keyboard"}, "StickyKeysLatch", "true"),
                 {"pkill", "-x", "kaccess"}, {"setsid", "-f", "kaccess"}};
+    {
+        // autres aides de kaccess (clavier, souris, alerte visuelle) ; relu au redémarrage de kaccess
+        static const QHash<QString, QPair<QString, QString>> kaccess = {
+            {"slow_keys", {"Keyboard", "SlowKeys"}},   // une touche compte après un court appui
+            {"bounce_keys", {"Keyboard", "BounceKeys"}},  // appuis répétés trop rapides ignorés
+            {"mouse_keys", {"Mouse", "MouseKeys"}},    // pointeur déplacé au pavé numérique
+            {"visual_bell", {"Bell", "VisibleBell"}},  // l'écran clignote au lieu du bip
+        };
+        if (const auto it = kaccess.constFind(key); it != kaccess.cend())
+            return {kw("kaccessrc", {it->first}, it->second, s.value(key).toBool() ? "true" : "false"),
+                    {"pkill", "-x", "kaccess"}, {"setsid", "-f", "kaccess"}};
+    }
     if (key == "hot_corner")  // coin haut-gauche → Vue d'ensemble (7 = haut-gauche, 9 = aucun)
         return {kw("kwinrc", {"Effect-overview"}, "BorderActivate", s.value("hot_corner").toBool() ? "7" : "9"),
                 KWIN_RECONFIGURE};

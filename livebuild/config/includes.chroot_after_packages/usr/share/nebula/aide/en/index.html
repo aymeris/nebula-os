@@ -125,6 +125,13 @@
   blocks adult sites on the whole PC.</p>
   <p><b>Guest session</b>: a passwordless account, fully erased at logout.
   Privacy: OpenSnitch (application firewall), Mullvad VPN, encrypted vaults (Plasma Vault).</p>
+  <h3>Network: test and defend</h3>
+  <p><span class="path">Toolbox › Network defense</span> installs <b>fail2ban</b> (blocks an address for one hour
+  after 5 wrong passwords) and traffic monitors (<code>iftop</code>, <code>nload</code>, <code>nethogs</code>,
+  <code>vnstat</code>). <span class="path">Intrusion detection</span> adds <b>Suricata</b>, whose alerts go to
+  <code>/var/log/suricata/fast.log</code>. <span class="path">Load testing</span> (iperf3, ab, siege, wrk) is for
+  measuring <b>your own</b> servers: testing someone else's without their written consent is illegal.
+  Every tool can be taken off with <b>Remove</b>.</p>
 </section>
 
 <section id="customize">
@@ -132,6 +139,11 @@
   <p><b>Nébula Store › Customize</b>: themes, colors, dock, wallpapers that change with the time of day, dark mode at
   sunset, icons, cursors, sounds, widgets. <span class="path">Export my theme</span> creates a
   <code>.nebula-theme</code> file to share or import again.</p>
+  <h3>Accessibility</h3>
+  <p><span class="path">Customize › Accessibility</span>: Orca screen reader (<kbd>Meta</kbd> + <kbd>Alt</kbd> + <kbd>S</kbd>),
+  high contrast, magnifier, larger text and cursor, pointer locator, color inversion, a visual alert instead of the
+  beep, sticky, slow or bounce keys, mouse keys on the numeric keypad. The card's <b>Reset</b> button turns everything
+  off at once.</p>
 </section>
 
 <section id="troubleshooting">

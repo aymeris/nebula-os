@@ -1,17 +1,21 @@
 #include "welcome.h"
 #include "i18n.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QLabel>
+#include <QProcess>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include "backend.h"
 #include "customize.h"
+#include "data.h"
 #include "fx.h"
 #include "perf.h"
 #include "theme.h"
@@ -30,6 +34,19 @@ const Machine MACHINES[] = {
      "#f59e0b", "#f97316", "eco"},
 };
 
+// Applications proposées à l'étape 4 (identifiants du catalogue ; la bureautique est cochée par défaut)
+struct Starter {
+    const char *id, *title, *text;
+    bool on;
+};
+const Starter STARTERS[] = {
+    {"org.libreoffice.LibreOffice", "LibreOffice", "Bureautique : textes, tableurs et présentations, compatibles Office", true},
+    {"org.onlyoffice.desktopeditors", "ONLYOFFICE", "Autre suite bureautique, à l'allure très proche de Microsoft Office", false},
+    {"org.mozilla.Thunderbird", "Thunderbird", "Mails, agenda et contacts", false},
+    {"org.videolan.VLC", "VLC", "Lit toutes les vidéos et toutes les musiques", false},
+};
+constexpr int LAST_STEP = 3;
+
 QLabel* title(const QString& text) {
     QLabel* l = makeLabel(text, "h1");
     l->setWordWrap(true);
@@ -40,6 +57,39 @@ QLabel* title(const QString& text) {
 QString WelcomeWizard::markerFile() {
     const QString x = qEnvironmentVariable("XDG_STATE_HOME");
     return (x.isEmpty() ? QDir::homePath() + "/.local/state" : x) + "/nebula/welcome-done";
+}
+
+QString WelcomeWizard::starterFile() {
+    return QFileInfo(markerFile()).absolutePath() + "/starter-apps.list";
+}
+
+QStringList WelcomeWizard::readStarterApps(const QString& file) {
+    QStringList ids;
+    QFile f(file);
+    if (f.size() > 4096 || !f.open(QIODevice::ReadOnly | QIODevice::Text)) return ids;
+    for (const QByteArray& raw : f.readAll().split('\n')) {
+        const QString id = QString::fromUtf8(raw).trimmed();
+        if (isValidAppId(id) && findApp(id) && !ids.contains(id)) ids << id;
+    }
+    return ids;
+}
+
+QStringList WelcomeWizard::starterApps() const {
+    QStringList ids;
+    for (const Starter& s : STARTERS)
+        if (m_starters.value(s.id) && m_starters.value(s.id)->isChecked()) ids << s.id;
+    return ids;
+}
+
+void WelcomeWizard::saveStarterApps() const {
+    const QStringList ids = starterApps();
+    if (ids.isEmpty()) {
+        QFile::remove(starterFile());
+        return;
+    }
+    QDir().mkpath(QFileInfo(starterFile()).absolutePath());
+    QFile f(starterFile());
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) f.write(ids.join('\n').toUtf8() + '\n');
 }
 
 bool WelcomeWizard::shouldRun() {
@@ -147,6 +197,29 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     connect(m_auto, &QAbstractButton::toggled, this, [this] { updateSummary(); });
     connect(m_games, &QAbstractButton::toggled, this, [this] { updateSummary(); });
 
+    // ── 4. applications de départ ──
+    auto* p4 = new QWidget;
+    auto* l4 = new QVBoxLayout(p4);
+    l4->setContentsMargins(0, 0, 0, 0);
+    l4->setSpacing(10);
+    l4->addWidget(title(L("Vos applications de départ")));
+    l4->addWidget(makeLabel(L("Cochez ce que vous voulez trouver tout de suite. Le store les installe en arrière-plan ; "
+                              "vous pourrez retirer chacune d'un seul clic."),
+                            "muted", true));
+    l4->addSpacing(8);
+    auto* apps = new SettingsCard(L("Applications de départ"), {}, "file", "#10b981", "#0ea5e9");
+    for (const Starter& s : STARTERS) {
+        auto* sw = new ToggleSwitch(s.on);
+        sw->setAccessibleName(L("Installer %1").arg(s.title));
+        apps->row(s.title, L(s.text), sw);
+        m_starters.insert(s.id, sw);
+    }
+    l4->addWidget(apps);
+    l4->addWidget(makeLabel(L("Le navigateur Firefox est déjà installé. Plus de 200 autres applications vous attendent dans le store."),
+                            "muted", true));
+    l4->addStretch(1);
+    m_stack->addWidget(p4);
+
     // ── navigation ──
     auto* nav = new QHBoxLayout;
     nav->setSpacing(10);
@@ -158,7 +231,7 @@ WelcomeWizard::WelcomeWizard(bool demo, QWidget* parent) : QDialog(parent), m_en
     m_next = makeButton("Suivant", "primary");
     m_next->setDefault(true);  // Entrée = étape suivante
     connect(m_next, &QPushButton::clicked, this, [this] {
-        if (m_step < 2) setStep(m_step + 1);
+        if (m_step < LAST_STEP) setStep(m_step + 1);
         else finish();
     });
     nav->addWidget(later);
@@ -221,15 +294,15 @@ void WelcomeWizard::updateSummary() {
 }
 
 void WelcomeWizard::setStep(int step) {
-    m_step = qBound(0, step, 2);
+    m_step = qBound(0, step, LAST_STEP);
     m_stack->setCurrentIndex(m_step);
-    m_stepLabel->setText(L("Étape %1 sur 3").arg(m_step + 1));
+    m_stepLabel->setText(L("Étape %1 sur %2").arg(m_step + 1).arg(LAST_STEP + 1));
     m_back->setVisible(m_step > 0);
-    m_next->setText(m_step == 2 ? "Terminer" : "Suivant");
+    m_next->setText(m_step == LAST_STEP ? "Terminer" : "Suivant");
     // focus clavier sur le choix de l'étape
     if (m_step == 0 && m_machines.value(m_machine)) m_machines.value(m_machine)->setFocus();
     if (m_step == 1 && m_modes.value(m_mode)) m_modes.value(m_mode)->setFocus();
-    if (m_step == 2) m_next->setFocus();
+    if (m_step >= 2) m_next->setFocus();
 }
 
 // Exécute les commandes l'une après l'autre (chaque nebula-perf attend la fin du précédent).
@@ -244,6 +317,9 @@ void WelcomeWizard::chain(QList<std::function<void()>> steps) {
         QDir().mkpath(QFileInfo(markerFile()).absolutePath());
         QFile f(markerFile());
         if (f.open(QIODevice::WriteOnly)) f.write("1\n");
+        // applications de départ : le store s'ouvre et les installe (liste lue puis effacée)
+        if (!m_engine->demo() && QFileInfo::exists(starterFile()))
+            QProcess::startDetached(QCoreApplication::applicationFilePath(), {"--page", "installed"});
         accept();
         return;
     }
@@ -266,6 +342,7 @@ void WelcomeWizard::chain(QList<std::function<void()>> steps) {
 void WelcomeWizard::finish() {
     m_next->setEnabled(false);
     m_next->setText("Application…");
+    saveStarterApps();
     const bool autoOn = m_auto->isChecked();
     const QString games = m_games->isChecked() ? "games=on" : "games=off";
     if (autoOn)  // le mode choisi devient celui du secteur ; la règle applique le bon mode tout de suite
