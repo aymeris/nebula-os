@@ -129,7 +129,8 @@ jobs:
   # Publié seulement si le secret NEBULA_REPO_KEY (clé GPG privée du dépôt) existe.
   repo:
     needs: [store, version]
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    # une seule publication : par l'édition standard (les éditions Lite et Gaming utilisent le même dépôt)
+    if: (github.event_name == 'workflow_dispatch' && (inputs.edition || 'standard') == 'standard') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     container: debian:trixie
     permissions:
