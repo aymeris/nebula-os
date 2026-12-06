@@ -66,6 +66,16 @@ jobs:
       - name: Test de « Signaler un problème » (rapport anonyme)
         run: bash .github/scripts/report-test.sh
 
+  # Paquets de l'ISO vérifiés sans construire l'ISO (2 min) : les listes s'installent ensemble
+  # dans Debian 13, et les paquets proposés par les outils du store existent.
+  paquets:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Listes de paquets de l'ISO et des outils
+        run: bash .github/scripts/packages-test.sh
+
   # Version du paquet de thème : date du dernier commit qui touche le thème (elle ne change
   # que si le thème change, donc pas de gros téléchargement à chaque mise à jour).
   version:
@@ -137,7 +147,7 @@ jobs:
 
   # Construction de l'ISO (30 à 90 min) : lancée à la main (Actions → Run workflow) ou par un tag v*.
   iso:
-    needs: [store, snapshots, version]
+    needs: [store, snapshots, paquets, version]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 240
