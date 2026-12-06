@@ -27,7 +27,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
-            qt6-qpa-plugins
+            qt6-qpa-plugins qt6-declarative-dev
       - name: Compilation
         run: |
           cmake -S store -B store/build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -46,6 +46,8 @@ jobs:
         run: bash .github/scripts/system-test.sh store/build/nebula-system
       - name: Commandes du terminal (nebula-cli)
         run: bash .github/scripts/cli-test.sh store/build/nebula-cli
+      - name: Widgets Nébula (plugin C++ sur un faux /sys)
+        run: store/build/widget-tests
       - name: Performance (démarrage, mémoire, taille) comparée au budget
         run: bash .github/scripts/bench.sh store/build
       - name: Tests des modes de performance (faux /sys)
@@ -59,7 +61,7 @@ jobs:
           bash packaging/build-debs.sh out/debs
           for d in out/debs/*.deb; do dpkg-deb --info "$d"; done
           apt-get install -y --no-install-recommends ./out/debs/*.deb
-          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$|lib/nebula/nebula-cli$|bin/img$"
+          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$|lib/nebula/nebula-cli$|bin/img$|org/nebula/widgets/qmldir$|plasmoids/org.nebula.monitor/metadata.json$"
           /usr/lib/nebula/snapshots status
           palette '#8b5cf6' && titre Nebula >/dev/null
           ! dpkg -L nebula-os-core | grep -q "libexec/nebula-tools$"
@@ -106,7 +108,7 @@ jobs:
           fetch-depth: 0
       - id: v
         run: |
-          t=$(git log -1 --format=%ct -- livebuild/config/includes.chroot_after_packages/usr/share/wallpapers livebuild/config/includes.chroot_after_packages/usr/share/color-schemes livebuild/config/includes.chroot_after_packages/usr/share/plasma/look-and-feel livebuild/config/includes.chroot_after_packages/usr/share/plymouth/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/sddm/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/icons/hicolor livebuild/config/includes.chroot_after_packages/boot/grub/themes/nebula)
+          t=$(git log -1 --format=%ct -- livebuild/config/includes.chroot_after_packages/usr/share/wallpapers livebuild/config/includes.chroot_after_packages/usr/share/color-schemes livebuild/config/includes.chroot_after_packages/usr/share/plasma/look-and-feel livebuild/config/includes.chroot_after_packages/usr/share/plymouth/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/sddm/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/icons/hicolor livebuild/config/includes.chroot_after_packages/usr/share/icons/Nebula livebuild/config/includes.chroot_after_packages/usr/share/sounds/nebula livebuild/config/includes.chroot_after_packages/boot/grub/themes/nebula)
           echo "theme=1.0.${t:-0}" | tee -a "$GITHUB_OUTPUT"
 
   # Dépôt APT de Nébula OS (https://aymeris.github.io/nebula-os/) : les PC installés reçoivent

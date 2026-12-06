@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Nébula OS" }],
+        "Category": "System Information",
+        "Description": "Voir et changer le mode de performance de Nébula OS",
+        "Icon": "power-profile-balanced-symbolic",
+        "Id": "org.nebula.perfmode",
+        "License": "GPL-3.0-or-later",
+        "Name": "Nébula — Mode de performance",
+        "Version": "1.0",
+        "Website": "https://github.com/aymeris/nebula-os"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

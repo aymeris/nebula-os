@@ -56,6 +56,7 @@ add_executable(nebula-store WIN32
     src/hud.cpp src/hud.h src/quicksettings.cpp src/quicksettings.h
     src/settingsindex.cpp src/settingsindex.h
     src/library.cpp src/library.h
+    src/daylight.cpp src/daylight.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc
@@ -66,6 +67,32 @@ target_link_libraries(nebula-store PRIVATE nebula-perfcore Qt6::Widgets Qt6::Svg
 target_compile_definitions(nebula-store PRIVATE $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>)
 # Développement : retrouve les fonds d'écran de l'arborescence live-build
 target_compile_definitions(nebula-store PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+# Widgets Nébula pour Plasma : plugin QML en C++ (org.nebula.widgets) + tests sur un faux /sys.
+# Les widgets eux-mêmes (QML d'affichage) sont dans usr/share/plasma/plasmoids/org.nebula.*.
+find_package(Qt6 6.4 QUIET COMPONENTS Qml)
+if(TARGET Qt6::Qml)
+    if(QT_KNOWN_POLICY_QTP0001)
+        qt_policy(SET QTP0001 NEW)
+    endif()
+    qt_add_qml_module(nebulawidgets
+        URI org.nebula.widgets
+        VERSION 1.0
+        PLUGIN_TARGET nebulawidgets
+        OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml/org/nebula/widgets
+        SOURCES widgets/nebulasensors.cpp widgets/nebulasensors.h)
+    target_include_directories(nebulawidgets PRIVATE widgets)
+    add_executable(widget-tests tests/widget_tests.cpp widgets/nebulasensors.cpp widgets/nebulasensors.h)
+    target_include_directories(widget-tests PRIVATE widgets)
+    target_link_libraries(widget-tests PRIVATE Qt6::Core Qt6::Qml)
+    if(MSVC)
+        target_compile_options(widget-tests PRIVATE /utf-8)
+        target_compile_options(nebulawidgets PRIVATE /utf-8)
+    else()
+        target_compile_options(nebulawidgets PRIVATE -Wall -Wextra)
+        target_compile_options(widget-tests PRIVATE -Wall -Wextra)
+    endif()
+endif()
 
 # ── Optimisations ───────────────────────────────────────────────────
 # LTO : optimisation de tout le programme à l'édition de liens

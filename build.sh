@@ -12,7 +12,7 @@ ROOT=$PWD
 
 BUILD_DEPS="live-build apt-utils debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
 	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates dpkg-dev
-	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev"
+	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-declarative-dev"
 
 if [ "${1:-}" = "--docker" ]; then
 	exec docker run --rm --privileged -e NEBULA_VERSION -e NEBULA_THEME_VERSION \

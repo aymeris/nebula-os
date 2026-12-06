@@ -41,6 +41,15 @@ install -Dm755 "$BUILD/nebula-cli" "$D/usr/lib/nebula/nebula-cli"
 for c in img gif vid qrc fond palette titre terminal-aide osint nebula-live-setup; do
 	ln -s ../lib/nebula/nebula-cli "$D/usr/bin/$c"
 done
+# widgets Nébula : plugin QML en C++ (org.nebula.widgets) ; les widgets QML sont copiés plus bas
+QMLSRC=$BUILD/qml/org/nebula/widgets
+QMLDST=$D/usr/lib/x86_64-linux-gnu/qt6/qml/org/nebula/widgets
+WIDGET_SO=$(find "$QMLSRC" -maxdepth 1 -name 'libnebulawidgets*.so' 2>/dev/null | head -1)
+[ -f "$QMLSRC/qmldir" ] && [ -n "$WIDGET_SO" ] || { echo "✗ plugin des widgets introuvable (qt6-declarative-dev manquant ?)" >&2; exit 1; }
+install -Dm644 "$QMLSRC/qmldir" "$QMLDST/qmldir"
+install -m755 "$WIDGET_SO" "$QMLDST/"
+for f in "$QMLSRC"/*.qmltypes; do [ -f "$f" ] && install -m644 "$f" "$QMLDST/"; done
+strip --strip-unneeded "$QMLDST"/*.so 2>/dev/null || true
 strip --strip-unneeded "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" "$D/usr/libexec/nebula-perfmode-helper" \
 	"$D/usr/libexec/nebula-helper" "$D/usr/lib/nebula/nebula-system" "$D/usr/lib/nebula/nebula-cli" 2>/dev/null || true
 
@@ -56,6 +65,11 @@ for f in "$INC"/usr/share/polkit-1/actions/org.nebula.*.policy "$INC"/usr/share/
 	"$INC"/usr/lib/systemd/system/nebula-*; do
 	[ -f "$f" ] && copy "${f#"$INC"/}" 644
 done
+for w in "$INC"/usr/share/plasma/plasmoids/org.nebula.*; do
+	[ -d "$w" ] || continue
+	mkdir -p "$D/usr/share/plasma/plasmoids"
+	cp -r "$w" "$D/usr/share/plasma/plasmoids/"
+done
 printf 'version=%s\n' "$VERSION" >"$D/usr/share/nebula/package-version"
 # clé publique du dépôt Nébula : apt vérifie avec elle chaque mise à jour
 if [ -f "$ROOT/packaging/nebula-archive-keyring.gpg" ]; then
@@ -66,7 +80,8 @@ fi
 mkdir -p "$WORK/debian"
 printf 'Source: %s\n\nPackage: %s\nArchitecture: amd64\n' "$PKG" "$PKG" >"$WORK/debian/control"
 SHLIBS=$(cd "$WORK" && dpkg-shlibdeps -O "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" \
-	"$D/usr/libexec/nebula-perfmode-helper" "$D/usr/libexec/nebula-helper" "$D/usr/lib/nebula/nebula-system" "$D/usr/lib/nebula/nebula-cli" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+	"$D/usr/libexec/nebula-perfmode-helper" "$D/usr/libexec/nebula-helper" "$D/usr/lib/nebula/nebula-system" "$D/usr/lib/nebula/nebula-cli" \
+	"$QMLDST"/*.so 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [ -n "$SHLIBS" ] || { echo "✗ dpkg-shlibdeps n'a trouvé aucune dépendance" >&2; exit 1; }
 
 SIZE=$(du -sk --exclude=DEBIAN "$D" | cut -f1)
@@ -77,7 +92,7 @@ Architecture: amd64
 Maintainer: Nebula OS <nebula-os@users.noreply.github.com>
 Installed-Size: $SIZE
 Depends: $SHLIBS, pkexec | policykit-1, qt6-svg-plugins | libqt6svg6
-Recommends: nebula-os-theme, power-profiles-daemon, snapper
+Recommends: nebula-os-theme, power-profiles-daemon, snapper, plasma-wallpapers-addons, bibata-cursor-theme
 Section: admin
 Priority: optional
 Homepage: https://github.com/aymeris/nebula-os
@@ -101,7 +116,8 @@ TVERSION=${NEBULA_THEME_VERSION:-$VERSION}
 T=$WORK/nebula-os-theme
 mkdir -p "$T/DEBIAN"
 for p in usr/share/wallpapers usr/share/color-schemes usr/share/plasma/look-and-feel usr/share/plymouth/themes/nebula \
-	usr/share/sddm/themes/nebula usr/share/icons/hicolor boot/grub/themes/nebula; do
+	usr/share/sddm/themes/nebula usr/share/icons/hicolor usr/share/icons/Nebula \
+	usr/share/sounds/nebula boot/grub/themes/nebula; do
 	[ -e "$INC/$p" ] || continue
 	mkdir -p "$T/$(dirname "$p")"
 	cp -a "$INC/$p" "$T/$p"

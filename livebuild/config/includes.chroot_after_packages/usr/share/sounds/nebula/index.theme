@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=Nébula
+Comment=Sons originaux de Nébula OS (doux et courts, licence CC0)
+Inherits=freedesktop
+Directories=stereo
+
+[stereo]
+OutputProfile=stereo

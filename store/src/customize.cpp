@@ -7,6 +7,8 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QRegularExpression>
+#include <QTimeZone>
 #include <QDialog>
 #include <QHBoxLayout>
 #include <QKeySequenceEdit>
@@ -19,6 +21,7 @@
 
 #include "data.h"
 #include "desktop.h"
+#include "daylight.h"
 #include "fx.h"
 #include "mainwindow.h"
 #include "theme.h"
@@ -726,6 +729,24 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row("Matière", "Liquid Glass rend fenêtres, menus et boutons translucides", seg("material", choices(materials())));
     lay->addWidget(c);
 
+    // ── Jour et nuit ───────────────────────────────────────────────
+    c = new SettingsCard("Jour et nuit", "Le bureau passe tout seul en sombre le soir et en clair le matin", "moon",
+                         "#6366f1", "#f59e0b");
+    QTime rise, set;
+    Daylight::sunTimes(QDate::currentDate(), Daylight::placeForZone(QString::fromUtf8(QTimeZone::systemTimeZoneId())),
+                       &rise, &set);
+    c->row("Mode sombre automatique",
+           QStringLiteral("Au coucher du soleil : aujourd'hui sombre à %1, clair à %2 (calculé avec votre fuseau horaire, "
+                          "sans localisation)").arg(set.toString("H' h 'mm"), rise.toString("H' h 'mm")),
+           seg("auto_dark", {{"off", "Non"}, {"hours", "Aux heures choisies"}, {"sun", "Au coucher du soleil"}}));
+    c->row("Sombre à partir de", "Avec « Aux heures choisies »",
+           slider("dark_from", 0, 23, [](int v) { return QStringLiteral("%1 h").arg(v); }));
+    c->row("Clair à partir de", "Avec « Aux heures choisies »",
+           slider("dark_to", 0, 23, [](int v) { return QStringLiteral("%1 h").arg(v); }));
+    c->row("Fond d'écran au fil de la journée", "Aurore le matin, ciel clair la journée, soleil couchant le soir, abysses la nuit",
+           toggle("wallpaper_cycle"));
+    lay->addWidget(c);
+
     // ── Fond d'écran ───────────────────────────────────────────────
     c = new SettingsCard("Fond d'écran", "Aussi utilisé pour l'écran de verrouillage", "monitor", "#0ea5e9", "#8b5cf6");
     auto* flow = new FlowWidget(12);
@@ -759,6 +780,10 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
         if (!path.isEmpty()) d->set("wallpaper", path);
     });
     c->add(flow);
+    c->row("Photo du jour sur l'écran de verrouillage", "Une nouvelle photo chaque jour (téléchargée par KDE)",
+           toggle("lock_potd"));
+    c->row("Source de la photo", {},
+           seg("potd_provider", {{"bing", "Bing"}, {"apod", "NASA"}, {"wcpotd", "Wikimedia"}, {"natgeo", "National Geographic"}}));
     lay->addWidget(c);
 
     // ── Barre des tâches / disposition ─────────────────────────────
@@ -843,6 +868,21 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row("Coin actif", "Pointez le coin haut-gauche pour voir toutes vos fenêtres", toggle("hot_corner"));
     c->row("Fenêtres agrandies sans bordure", "Plus de place pour le contenu", toggle("borderless_max"));
     lay->addWidget(c);
+
+    // ── Sons ───────────────────────────────────────────────────────
+    c = new SettingsCard("Sons", "Notifications, branchement d'une clé USB, corbeille…", "music", "#ec4899", "#8b5cf6");
+    c->row("Sons du système", "Nébula : sons originaux, doux et courts",
+           seg("sound_theme", {{"nebula", "Nébula"}, {"ocean", "Océan (KDE)"}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
+    lay->addWidget(c);
+
+    // ── Widgets Nébula ─────────────────────────────────────────────
+    c = new SettingsCard("Widgets Nébula", "Ajoutés ou retirés d'un clic", "grid", "#22d3ee", "#8b5cf6");
+    c->row("Moniteur sur le bureau", "Températures et charge du processeur, de la carte graphique et de la mémoire",
+           toggle("widget_monitor"));
+    c->row("Mode de performance dans la barre", "Voir et changer le mode (Éco, Équilibré, Performance…) d'un clic",
+           toggle("widget_perf"));
+    lay->addWidget(c);
+    displaysCard();
 
     // ── Accessibilité ──────────────────────────────────────────────
     c = new SettingsCard("Accessibilité", "Pour voir, entendre et utiliser le clavier plus facilement",
@@ -936,12 +976,14 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     QPushButton* exp = makeButton("Exporter mon thème", "ghost", "download", "#e6e8f5");
     connect(exp, &QPushButton::clicked, this, [this, d] {
         const QString path = QFileDialog::getSaveFileName(this, "Exporter mon thème",
-                                                          QDir::homePath() + "/mon-theme-nebula.json", "Thème Nébula (*.json)");
+                                                          QDir::homePath() + "/mon-theme.nebula-theme",
+                                                          "Thème Nébula (*.nebula-theme)");
         if (!path.isEmpty() && d->exportTo(path)) m_win->toast()->showMessage("Thème exporté");
     });
     QPushButton* imp = makeButton("Importer", "ghost", "package", "#e6e8f5");
     connect(imp, &QPushButton::clicked, this, [this, d] {
-        const QString path = QFileDialog::getOpenFileName(this, "Importer un thème", QDir::homePath(), "Thème Nébula (*.json)");
+        const QString path = QFileDialog::getOpenFileName(this, "Importer un thème", QDir::homePath(),
+                                                          "Thème Nébula (*.nebula-theme *.json)");
         if (!path.isEmpty() && !d->importFrom(path)) m_win->toast()->showMessage("Fichier de thème invalide", false);
     });
     QPushButton* rst = makeButton("Réinitialiser", "danger", "history", "#e6e8f5");
@@ -994,6 +1036,79 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
 
     connect(d, &Desktop::changed, this, &CustomizePage::sync);
     addCardResets();
+}
+
+// HDR et VRR : réglages de l'écran lui-même (pas du thème), lus et appliqués par kscreen-doctor.
+// La carte n'apparaît que si un écran branché sait faire l'un ou l'autre.
+void CustomizePage::displaysCard() {
+    auto* card = new SettingsCard("Écrans : HDR et VRR", "Couleurs étendues et fréquence variable, si votre écran les gère",
+                                  "monitor", "#f59e0b", "#ef4444");
+    card->setVisible(false);
+    lay->addWidget(card);
+    QPointer<SettingsCard> guard(card);
+    const bool demo = m_d->demo();
+    auto run = [this, demo](const QStringList& args) {
+        if (demo) qInfo("[démo] kscreen-doctor %s", qPrintable(args.join(' ')));
+        else QProcess::startDetached(QStringLiteral("kscreen-doctor"), args);
+        m_win->toast()->showMessage("Écran mis à jour");
+    };
+    auto build = [this, guard, run](const QString& raw) {
+        if (!guard) return;
+        static const QRegularExpression ansi(QStringLiteral("\x1b\\[[0-9;]*m"));
+        static const QRegularExpression name(QStringLiteral("^[A-Za-z0-9._-]{1,32}$"));
+        static const QRegularExpression vrrRe(QStringLiteral("Vrr:\\s*(\\w+)"), QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression hdrRe(QStringLiteral("HDR:\\s*(\\w+)"), QRegularExpression::CaseInsensitiveOption);
+        QString text = raw;
+        text.remove(ansi);
+        QList<std::function<void()>> resets;
+        for (const QString& chunk : text.split(QStringLiteral("Output:"), Qt::SkipEmptyParts)) {
+            const QString out = chunk.simplified().section(' ', 1, 1);
+            if (!name.match(out).hasMatch()) continue;
+            const QString vrr = vrrRe.match(chunk).captured(1).toLower();
+            const QString hdr = hdrRe.match(chunk).captured(1).toLower();
+            if (!hdr.isEmpty() && hdr != "incapable") {
+                auto* t = new ToggleSwitch(hdr == "enabled");
+                t->setAccessibleName(QStringLiteral("HDR %1").arg(out));
+                connect(t, &ToggleSwitch::toggled, this, [run, out](bool on) {
+                    run({QStringLiteral("output.%1.hdr.%2").arg(out, on ? "enable" : "disable")});
+                });
+                guard->row(QStringLiteral("HDR — %1").arg(out), "Couleurs et luminosité étendues (films, jeux compatibles)", t);
+                QPointer<ToggleSwitch> tg(t);
+                resets << [tg] { if (tg) tg->setChecked(false); };
+            }
+            if (!vrr.isEmpty() && vrr != "incapable") {
+                auto* sg = new Segmented({{"never", "Jamais"}, {"automatic", "Automatique"}, {"always", "Toujours"}},
+                                         vrr == "never" || vrr == "always" ? vrr : QStringLiteral("automatic"));
+                sg->setAccessibleName(QStringLiteral("VRR %1").arg(out));
+                connect(sg, &Segmented::changed, this, [run, out](const QVariant& v) {
+                    run({QStringLiteral("output.%1.vrrpolicy.%2").arg(out, v.toString())});
+                });
+                guard->row(QStringLiteral("VRR — %1").arg(out), "Fréquence variable : plus fluide en jeu, sans déchirure", sg);
+                QPointer<Segmented> sgg(sg);
+                resets << [sgg] { if (sgg) { sgg->setValue("automatic"); emit sgg->changed("automatic"); } };
+            }
+        }
+        if (resets.isEmpty()) return;
+        QPushButton* b = makeButton("Réinitialiser", "ghost", "history", "#e6e8f5");
+        b->setAccessibleName("Réinitialiser les écrans");
+        connect(b, &QPushButton::clicked, this, [resets] { for (const auto& r : resets) r(); });
+        guard->addHeaderWidget(b);
+        guard->setVisible(true);
+    };
+    if (demo) {
+        build(QStringLiteral("Output: 1 DP-1 enabled connected priority 1 DisplayPort Vrr: Automatic RgbRange: Automatic "
+                             "HDR: disabled Wide Color Gamut: disabled"));
+        return;
+    }
+    auto* proc = new QProcess(this);
+    connect(proc, &QProcess::finished, this, [proc, build] {
+        build(QString::fromUtf8(proc->readAllStandardOutput().left(256 * 1024)));
+        proc->deleteLater();
+    });
+    connect(proc, &QProcess::errorOccurred, proc, [proc](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) proc->deleteLater();
+    });
+    proc->start(QStringLiteral("kscreen-doctor"), {QStringLiteral("-o")});
 }
 
 // 100 % modifiable : chaque carte peut revenir à ses valeurs d'origine, sans toucher au reste.

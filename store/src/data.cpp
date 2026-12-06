@@ -466,6 +466,7 @@ const QHash<QString, QString>& iconPaths() {
         {"upload", "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"M17 8l-5-5-5 5\"/><path d=\"M12 3v12\"/>"},
         {"usb", "<rect x=\"7\" y=\"10\" width=\"10\" height=\"12\" rx=\"2\"/><path d=\"M9 10V3h6v7\"/><path d=\"M11 6h0M13 6h0\"/>"},
         {"heart", "<path d=\"M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z\"/>"},
+        {"music", "<path d=\"M9 18V5l12-2v13\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><circle cx=\"18\" cy=\"16\" r=\"3\"/>"},
         {"star", "<polygon points=\"12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2\"/>"},
         {"zap", "<polygon points=\"13 2 3 14 12 14 11 22 21 10 12 10 13 2\"/>"},
         {"bluetooth", "<path d=\"M7 7l10 10-5 5V2l5 5L7 17\"/>"},
@@ -525,6 +526,7 @@ const QVector<Choice>& desktopEffects() {
 
 const QVector<Choice>& iconThemes() {
     static const QVector<Choice> v = {
+        {QVariant(QString("Nebula")), "Nébula"},
         {QVariant(QString("Papirus-Dark")), "Papirus sombre"},
         {QVariant(QString("Papirus")), "Papirus clair"},
         {QVariant(QString("breeze-dark")), "Breeze sombre"},
@@ -537,6 +539,10 @@ const QVector<Choice>& cursors() {
     static const QVector<Choice> v = {
         {QVariant(QString("breeze_cursors")), "Breeze"},
         {QVariant(QString("Breeze_Light")), "Breeze clair"},
+        {QVariant(QString("Bibata-Modern-Classic")), "Bibata"},
+        {QVariant(QString("Bibata-Modern-Ice")), "Bibata blanc"},
+        {QVariant(QString("Bibata-Modern-Amber")), "Bibata ambre"},
+        {QVariant(QString("DMZ-White")), "DMZ"},
     };
     return v;
 }
@@ -651,6 +657,15 @@ const QHash<QString, QString>& settingMessages() {
         {"dim_inactive", "Effet mis à jour"},
         {"shake_cursor", "Effet mis à jour"},
         {"fall_apart", "Effet mis à jour"},
+        {"auto_dark", "Mode sombre automatique mis à jour"},
+        {"dark_from", "Heure du mode sombre enregistrée"},
+        {"dark_to", "Heure du mode clair enregistrée"},
+        {"wallpaper_cycle", "Fond d'écran au fil de la journée mis à jour"},
+        {"sound_theme", "Sons du système appliqués"},
+        {"lock_potd", "Écran de verrouillage mis à jour"},
+        {"potd_provider", "Source de la photo du jour changée"},
+        {"widget_monitor", "Widget Moniteur mis à jour"},
+        {"widget_perf", "Widget Mode de performance mis à jour"},
     };
     return v;
 }
@@ -706,6 +721,16 @@ QVariantMap defaultSettings() {
     m.insert("files_previews", QVariant(true));
     m.insert("files_fullpath", QVariant(false));
     m.insert("files_tabs", QVariant(true));
+    // jour et nuit, sons, écran de verrouillage, widgets (lot D)
+    m.insert("auto_dark", QVariant(QString("off")));
+    m.insert("dark_from", QVariant(19));
+    m.insert("dark_to", QVariant(7));
+    m.insert("wallpaper_cycle", QVariant(false));
+    m.insert("sound_theme", QVariant(QString("ocean")));
+    m.insert("lock_potd", QVariant(false));
+    m.insert("potd_provider", QVariant(QString("bing")));
+    m.insert("widget_monitor", QVariant(false));
+    m.insert("widget_perf", QVariant(false));
     for (const ShortcutDef& sc : shortcutDefs()) m.insert("sc_" + sc.id, QVariant(sc.def));
     return m;
 }

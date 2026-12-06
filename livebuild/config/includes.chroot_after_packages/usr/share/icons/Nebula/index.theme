@@ -1,0 +1,13 @@
+[Icon Theme]
+Name=Nébula
+Comment=Dossiers Nébula (dégradé violet), le reste vient de Papirus
+Inherits=Papirus-Dark,breeze-dark,hicolor
+Directories=places/scalable
+Example=folder
+
+[places/scalable]
+Size=64
+MinSize=16
+MaxSize=512
+Type=Scalable
+Context=Places

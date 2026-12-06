@@ -124,6 +124,7 @@ private:
     void sync(const QString& key, const QVariant& value);
     void addCardResets();
     void editShortcut(const QString& id);
+    void displaysCard();  // HDR et VRR (kscreen-doctor), seulement pour les écrans compatibles
 
     QMultiHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour (parfois plusieurs par réglage)
     QHash<QString, QPushButton*> m_shortcutButtons;

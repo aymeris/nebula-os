@@ -11,8 +11,10 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QTimeZone>
 
 #include "data.h"
+#include "daylight.h"
 
 static QString configPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nebula/settings.json";
@@ -234,6 +236,10 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "night_temp") return intIn(2500, 6500);
     if (key == "switcher") return inChoices(switchers(), s) ? QVariant(s) : def;
     if (key == "files_view") return intIn(0, 2);
+    if (key == "auto_dark") return oneOf({"off", "hours", "sun"});
+    if (key == "dark_from" || key == "dark_to") return intIn(0, 23);
+    if (key == "sound_theme") return oneOf({"nebula", "ocean", "freedesktop", "none"});
+    if (key == "potd_provider") return oneOf({"bing", "apod", "wcpotd", "natgeo"});
     if (key.startsWith("sc_")) {
         bool ok = false;
         const QString canon = canonicalShortcut(s, &ok);
@@ -261,13 +267,45 @@ Desktop::Desktop(bool demo, QObject* parent) : QObject(parent), m_settings(defau
     m_kwrite = QStandardPaths::findExecutable("kwriteconfig6");
     m_demo = demo || m_kwrite.isEmpty();
     if (m_kwrite.isEmpty()) m_kwrite = "kwriteconfig6";
+    reload();
+}
+
+void Desktop::reload() {
     QFile f(configPath());
-    if (f.open(QIODevice::ReadOnly)) {
-        const QVariantMap saved = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
-        for (auto it = saved.cbegin(); it != saved.cend(); ++it) {
-            const QVariant v = sanitizeSetting(it.key(), it.value());
-            if (v.isValid()) m_settings.insert(it.key(), v);
+    if (f.size() > 256 * 1024 || !f.open(QIODevice::ReadOnly)) return;
+    const QVariantMap saved = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
+    for (auto it = saved.cbegin(); it != saved.cend(); ++it) {
+        const QVariant v = sanitizeSetting(it.key(), it.value());
+        if (v.isValid()) m_settings.insert(it.key(), v);
+    }
+}
+
+void Desktop::evaluateAuto(const QDateTime& now) {
+    auto applyKey = [this](const char* key, const QString& value) {
+        if (m_settings.value(key).toString() == value) return;
+        m_settings.insert(key, value);  // ni le pack ni le thème ne passent en « personnalisé »
+        save();
+        emit changed(key, value);
+        run(commands(key), QString());
+    };
+    const QString mode = m_settings.value("auto_dark").toString();
+    if (mode != "off" && !m_settings.value("high_contrast").toBool()) {
+        bool dark = false;
+        const QTime t = now.time();
+        if (mode == "hours") {
+            const int h = t.hour(), from = m_settings.value("dark_from").toInt(), to = m_settings.value("dark_to").toInt();
+            dark = from != to && (from < to ? (h >= from && h < to) : (h >= from || h < to));
+        } else {
+            static const Daylight::Place place = Daylight::placeForZone(QString::fromUtf8(QTimeZone::systemTimeZoneId()));
+            QTime rise, set;
+            Daylight::sunTimes(now.date(), place, &rise, &set);
+            dark = t < rise || t >= set;
         }
+        applyKey("mode", dark ? QStringLiteral("dark") : QStringLiteral("light"));
+    }
+    if (m_settings.value("wallpaper_cycle").toBool()) {
+        const QString id = Daylight::wallpaperForHour(now.time().hour());
+        if (!wallpaperPath(id).isEmpty()) applyKey("wallpaper", id);
     }
 }
 
@@ -289,6 +327,7 @@ void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
     save();
     emit changed(key, value);
     if (apply) run(commands(key), settingMessages().value(key, QStringLiteral("Réglage appliqué")));
+    if (QStringList{"auto_dark", "dark_from", "dark_to", "wallpaper_cycle"}.contains(key)) evaluateAuto(QDateTime::currentDateTime());
 }
 
 void Desktop::applyPreset(const Preset& p) {
@@ -325,7 +364,8 @@ void Desktop::applyAll(const QString& message) {
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
-             "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast"};
+             "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
+             "sound_theme", "lock_potd", "widget_monitor", "widget_perf"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
     run(cmds, message);
@@ -340,6 +380,7 @@ void Desktop::reset() {
     m_settings.insert(keep);
     save();
     applyAll(QStringLiteral("Nébula a retrouvé son apparence d'origine"));
+    // si le fond était un « photo du jour » : l'écran de verrouillage reprend le fond normal (dans applyAll)
 }
 
 void Desktop::resetShortcuts() {
@@ -437,7 +478,37 @@ QList<QStringList> Desktop::commands(const QString& key) const {
         return {{"plasma-apply-wallpaperimage", path},
                 kw("kscreenlockerrc", {"Greeter", "Wallpaper", "org.kde.image", "General"}, "Image", "file://" + path)};
     }
-    if (key == "layout") return {plasmaJs(layoutJs(s))};
+    if (key == "layout") {
+        // une nouvelle disposition recrée les barres : le widget du mode de performance y est remis
+        QList<QStringList> cmds = {plasmaJs(layoutJs(s))};
+        if (s.value("widget_perf").toBool()) cmds += commands("widget_perf");
+        return cmds;
+    }
+    if (key == "sound_theme") {
+        const QString t = S("sound_theme");
+        if (t == "none") return {kw("kdeglobals", {"Sounds"}, "Enable", "false")};
+        return {kw("kdeglobals", {"Sounds"}, "Enable", "true"), kw("kdeglobals", {"Sounds"}, "Theme", t)};
+    }
+    if (key == "lock_potd" || key == "potd_provider") {
+        const bool on = s.value("lock_potd").toBool();
+        return {kw("kscreenlockerrc", {"Greeter"}, "WallpaperPlugin", on ? "org.kde.potd" : "org.kde.image"),
+                kw("kscreenlockerrc", {"Greeter", "Wallpaper", "org.kde.potd", "General"}, "Provider", S("potd_provider")),
+                kw("kscreenlockerrc", {"Greeter", "Wallpaper", "org.kde.potd", "General"}, "UpdateOverMeteredConnection", "0")};
+    }
+    if (key == "widget_monitor") {
+        static const char* add = "var f=false;desktops().forEach(function(d){if(d.widgets(\"org.nebula.monitor\").length)f=true;});"
+                                 "if(!f&&desktops().length){desktops()[0].addWidget(\"org.nebula.monitor\",48,48,300,190);}";
+        static const char* del = "desktops().forEach(function(d){d.widgets(\"org.nebula.monitor\").forEach(function(w){w.remove();});});";
+        return {plasmaJs(QString::fromUtf8(s.value("widget_monitor").toBool() ? add : del))};
+    }
+    if (key == "widget_perf") {
+        static const char* add = "var f=false;panels().forEach(function(p){if(p.widgets(\"org.nebula.perfmode\").length)f=true;});"
+                                 "if(!f){var ps=panels();for(var i=0;i<ps.length;i++){var w=ps[i].widgets(),t=false;"
+                                 "for(var j=0;j<w.length;j++){if(w[j].type.indexOf(\"tasks\")>=0)t=true;}"
+                                 "if(t){ps[i].addWidget(\"org.nebula.perfmode\");break;}}}";
+        static const char* del = "panels().forEach(function(p){p.widgets(\"org.nebula.perfmode\").forEach(function(w){w.remove();});});";
+        return {plasmaJs(QString::fromUtf8(s.value("widget_perf").toBool() ? add : del))};
+    }
     if (QStringList{"panel_position", "panel_size", "panel_floating", "panel_fill", "panel_autohide"}.contains(key))
         return {plasmaJs(panelOptionsJs(s))};
     if (key == "buttons_left") {
@@ -499,8 +570,7 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     if (key == "screen_reader") {  // Orca, le lecteur d'écran de KDE
         const bool on = s.value("screen_reader").toBool();
         return {kw("kaccessrc", {"ScreenReader"}, "Enabled", on ? "true" : "false"),
-                on ? QStringList{"sh", "-c", "pgrep -x orca >/dev/null || setsid -f orca >/dev/null 2>&1"}
-                   : QStringList{"pkill", "-x", "orca"}};
+                on ? QStringList{"setsid", "-f", "orca", "--replace"} : QStringList{"pkill", "-x", "orca"}};
     }
     if (key == "high_contrast") {  // couleurs très contrastées, sans transparence
         if (s.value("high_contrast").toBool())
@@ -513,7 +583,7 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     if (key == "sticky_keys")  // Ctrl, Maj, Alt restent appuyées : raccourcis à une main
         return {kw("kaccessrc", {"Keyboard"}, "StickyKeys", s.value("sticky_keys").toBool() ? "true" : "false"),
                 kw("kaccessrc", {"Keyboard"}, "StickyKeysLatch", "true"),
-                {"sh", "-c", "pgrep -x kaccess >/dev/null && pkill -x kaccess; setsid -f kaccess >/dev/null 2>&1 || true"}};
+                {"pkill", "-x", "kaccess"}, {"setsid", "-f", "kaccess"}};
     if (key == "hot_corner")  // coin haut-gauche → Vue d'ensemble (7 = haut-gauche, 9 = aucun)
         return {kw("kwinrc", {"Effect-overview"}, "BorderActivate", s.value("hot_corner").toBool() ? "7" : "9"),
                 KWIN_RECONFIGURE};

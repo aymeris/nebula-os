@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Nébula OS" }],
+        "Category": "System Information",
+        "Description": "Températures et charge du processeur, de la carte graphique et de la mémoire",
+        "Icon": "utilities-system-monitor",
+        "Id": "org.nebula.monitor",
+        "License": "GPL-3.0-or-later",
+        "Name": "Nébula — Moniteur",
+        "Version": "1.0",
+        "Website": "https://github.com/aymeris/nebula-os"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

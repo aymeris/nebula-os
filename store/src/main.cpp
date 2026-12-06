@@ -25,6 +25,7 @@
 #include "data.h"
 #include "hud.h"
 #include "library.h"
+#include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
 #include "profile.h"
@@ -244,6 +245,35 @@ static int runSelfTest(const QString& reportPath) {
         QDir(dir).removeRecursively();
     }
 
+    // ── Lot D : jour et nuit (calcul hors ligne), réglages hors limites ──
+    {
+        const Daylight::Place paris = Daylight::parseIso6709("+4852+00220");
+        check(paris.known && qAbs(paris.lat - 48.867) < 0.01 && qAbs(paris.lon - 2.333) < 0.01, "soleil : coordonnées lues");
+        check(!Daylight::parseIso6709("abc").known && !Daylight::parseIso6709("+9952+00220").known &&
+                  !Daylight::parseIso6709("+4852+00220; rm").known,
+              "soleil : coordonnées piégées refusées");
+        auto dayLength = [&paris](const QDate& d) {
+            QTime r, s;
+            Daylight::sunTimes(d, paris, &r, &s);
+            return r.secsTo(s) / 60;
+        };
+        const int june = dayLength(QDate(2026, 6, 21)), december = dayLength(QDate(2026, 12, 21));
+        check(qAbs(june - 976) < 20 && qAbs(december - 494) < 20,
+              QStringLiteral("soleil : durée du jour à Paris (%1 et %2 min)").arg(june).arg(december));
+        QTime r, s;
+        Daylight::sunTimes(QDate(2026, 12, 21), Daylight::parseIso6709("+6940+01858"), &r, &s);
+        check(r == s, "soleil : nuit polaire gérée");
+        Daylight::sunTimes(QDate(2026, 12, 21), Daylight::Place{}, &r, &s);
+        check(r == QTime(7, 0) && s == QTime(19, 0), "soleil : sans position, 7 h et 19 h");
+        check(Daylight::wallpaperForHour(8) == "Aurora" && Daylight::wallpaperForHour(23) == "Abyss",
+              "fond au fil de la journée");
+        check(sanitizeSetting("auto_dark", "rm -rf").toString() == "off" && sanitizeSetting("dark_from", 99).toInt() == 23 &&
+                  sanitizeSetting("sound_theme", "../../x").toString() == "ocean" &&
+                  sanitizeSetting("potd_provider", "evil.example").toString() == "bing" &&
+                  sanitizeSetting("widget_perf", "true").toBool() == false,
+              "réglages du lot D : valeurs piégées remplacées");
+    }
+
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write(report.join('\n').toUtf8() + '\n');
@@ -322,6 +352,17 @@ int main(int argc, char* argv[]) {
         Desktop desktop(QStandardPaths::findExecutable("flatpak").isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1");
         app.setStyleSheet(makeStyle(desktop.str("accent")));
         QuickSettings quick(&desktop, desktop.demo());
+        // mode sombre automatique et fond au fil de la journée : vérifiés chaque minute (quelques microsecondes)
+        QTimer autoTheme;
+        autoTheme.setTimerType(Qt::VeryCoarseTimer);
+        QObject::connect(&autoTheme, &QTimer::timeout, &desktop, [&desktop] {
+            desktop.reload();
+            desktop.evaluateAuto(QDateTime::currentDateTime());
+        });
+        if (!cli.isSet(screenshot)) {
+            autoTheme.start(60 * 1000);
+            QTimer::singleShot(5000, &desktop, [&desktop] { desktop.evaluateAuto(QDateTime::currentDateTime()); });
+        }
         if (cli.isSet(screenshot)) {
             quick.panel()->popupAt(QGuiApplication::primaryScreen()->availableGeometry().center());
             QTimer::singleShot(cli.value(delay).toInt(), &quick, [&] {

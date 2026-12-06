@@ -2,6 +2,7 @@
 // Tout passe par les outils officiels de Plasma (kwriteconfig6, plasma-apply-*, D-Bus),
 // sans droits administrateur. En mode démo, les commandes sont seulement affichées.
 #pragma once
+#include <QDateTime>
 #include <QList>
 #include <QObject>
 #include <QStringList>
@@ -36,6 +37,10 @@ public:
     void applyAll(const QString& message = QStringLiteral("Tous les réglages ont été appliqués"));
     void reset();
     void resetShortcuts();
+    // Mode sombre automatique et fond au fil de la journée : appliqués si l'heure le demande
+    // (appelé chaque minute par l'icône des réglages rapides, et à chaque changement de réglage)
+    void evaluateAuto(const QDateTime& now);
+    void reload();  // relit les réglages (modifiés par une autre fenêtre du store)
     bool exportTo(const QString& path) const;
     bool importFrom(const QString& path);
     void openKcm(const QString& kcm);

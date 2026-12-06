@@ -121,3 +121,7 @@ power-profiles-daemon
 brightnessctl
 pulseaudio-utils
 rfkill
+# Personnalisation : curseurs au choix, photo du jour (écran de verrouillage), modules QML des widgets
+bibata-cursor-theme
+dmz-cursor-theme
+plasma-wallpapers-addons
