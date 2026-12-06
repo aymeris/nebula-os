@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -724,6 +725,80 @@ const QMap<QString, Action>& actions() {
     return m;
 }
 
+// ── automatismes (interrupteurs du store) ────────────────────────────
+// nebula-helper auto <nom> on|off — l'état se lit sans root (voir store/src/automations.cpp).
+void setLineValue(const QString& path, const QString& key, const QString& line) {
+    QStringList lines;
+    QFile f(path);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) lines = QString::fromUtf8(f.readAll()).split('\n');
+    f.close();
+    bool found = false;
+    for (QString& l : lines)
+        if (l.trimmed().startsWith(key)) {
+            l = line;
+            found = true;
+        }
+    if (!found) {
+        if (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
+        lines << line << QString();
+    }
+    writeFile(path, lines.join('\n').toUtf8(), false);
+}
+
+int doAuto(const QString& name, bool on) {
+    if (name == "security-updates") {
+        say(on ? "Correctifs de sécurité installés automatiquement" : "Correctifs de sécurité : installation manuelle");
+        setLineValue("/etc/apt/apt.conf.d/20auto-upgrades", "APT::Periodic::Unattended-Upgrade",
+                     QStringLiteral("APT::Periodic::Unattended-Upgrade \"%1\";").arg(on ? 1 : 0));
+    } else if (name == "flatpak-updates") {
+        say(on ? "Applications mises à jour chaque jour" : "Applications : mises à jour à la main");
+        run({"systemctl", "--global", on ? "enable" : "disable", "nebula-flatpak-update.timer"});
+    } else if (name == "nebula-repo") {
+        const QString src = "/etc/apt/sources.list.d/nebula.sources", flag = "/var/lib/nebula/repo-disabled";
+        if (on) {
+            if (!QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg"))
+                die("La clé du dépôt Nébula est absente : réinstallez le paquet nebula-os-core.");
+            say("Dépôt des mises à jour de Nébula OS activé");
+            QFile tpl("/usr/share/nebula/nebula.sources");
+            if (!tpl.open(QIODevice::ReadOnly)) die("Modèle du dépôt introuvable (/usr/share/nebula/nebula.sources)");
+            writeFile(src, tpl.readAll(), false);
+            if (!g_dry) QFile::remove(flag);
+        } else {
+            say("Dépôt des mises à jour de Nébula OS désactivé (vous ne recevrez plus les nouvelles versions)");
+            if (!g_dry) QFile::remove(src);
+            writeFile(flag, "désactivé depuis Nébula Store\n", false);
+        }
+    } else if (name == "snapshots") {
+        if (!QFileInfo::exists("/etc/snapper/configs/root"))
+            die("Les instantanés demandent un système installé sur Btrfs.");
+        say(on ? "Point de restauration automatique avant chaque mise à jour"
+               : "Plus de point de restauration automatique avant les mises à jour");
+        setLineValue("/etc/default/snapper", "DISABLE_APT_SNAPSHOT",
+                     QStringLiteral("DISABLE_APT_SNAPSHOT=\"%1\"").arg(on ? "no" : "yes"));
+    } else if (name == "autotune") {
+        say(on ? "Optimisation automatique au démarrage activée" : "Optimisation automatique au démarrage désactivée");
+        run({"systemctl", on ? "enable" : "disable", "nebula-autotune.service"});
+    } else if (name == "firewall") {
+        if (on) {
+            if (!has("ufw")) {
+                doFirewall();
+                return 0;
+            }
+            say("Pare-feu activé");
+            run({"ufw", "--force", "enable"});
+        } else {
+            say("Pare-feu désactivé : votre PC accepte de nouveau les connexions entrantes");
+            run({"ufw", "disable"});
+        }
+    } else {
+        return 2;
+    }
+    return 0;
+}
+
+const QStringList kAutomations = {"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune",
+                                  "firewall"};
+
 // ── journal de retrait ───────────────────────────────────────────────
 QString recordPath(const QString& action) { return kRecordDir + '/' + action + ".list"; }
 
@@ -812,6 +887,25 @@ int main(int argc, char** argv) {
     if (args == QStringList{"--list"}) {
         for (auto it = actions().cbegin(); it != actions().cend(); ++it)
             print(it.key() + (it->removable ? " R" : ""));
+        return 0;
+    }
+    if (args == QStringList{"--list-auto"}) {
+        for (const QString& a : kAutomations) print(a);
+        return 0;
+    }
+    // Interrupteurs : auto <nom> on|off
+    if (!args.isEmpty() && args.first() == "auto") {
+        if (args.size() != 3 || !kAutomations.contains(args.at(1)) || (args.at(2) != "on" && args.at(2) != "off")) {
+            std::fprintf(stderr, "Usage : nebula-helper auto <%s> on|off\n", qPrintable(kAutomations.join('|')));
+            return 2;
+        }
+        if (!g_dry && ::geteuid() != 0) {
+            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            return 3;
+        }
+        ::umask(022);
+        doAuto(args.at(1), args.at(2) == "on");
+        say("Terminé ✓");
         return 0;
     }
     // Sécurité : l'action doit être dans la table, sans autre argument.

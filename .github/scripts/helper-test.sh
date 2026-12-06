@@ -26,9 +26,20 @@ for line in "${ACTIONS[@]}"; do
 	fi
 done
 
+echo "── 1 bis. Interrupteurs des automatismes"
+while read -r a; do
+	for v in on off; do
+		code=0
+		out=$("$H" --dry-run auto "$a" "$v" 2>&1) || code=$?
+		# sans Btrfs ni clé du dépôt, ces deux-là refusent proprement (code 1 et message ✗)
+		if [ "$code" = 0 ] || { [ "$code" = 1 ] && grep -q "^✗" <<<"$out"; }; then ok "auto $a $v"; else ko "auto $a $v (code $code)"; fi
+	done
+done < <("$H" --list-auto)
+
 echo "── 2. Arguments piégés refusés"
 for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all extra" "remove" "remove inconnue" \
-	"remove update-all" "remove firewall" "remove codecs extra"; do
+	"remove update-all" "remove firewall" "remove codecs extra" "auto" "auto firewall" "auto firewall peut-etre" \
+	"auto inconnue on" "auto firewall on extra"; do
 	# shellcheck disable=SC2086
 	if "$H" --dry-run $bad >/dev/null 2>&1; then ko "accepté à tort : « $bad »"; else ok "refusé : « $bad »"; fi
 done

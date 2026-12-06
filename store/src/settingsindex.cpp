@@ -55,6 +55,15 @@ const QList<SettingEntry>& settingsIndex() {
         // ── Autres pages ──
         {"Boîte à outils", "Mises à jour, nettoyage, sauvegarde, réparation", "tools", "", "toolbox",
          "outils nettoyage nettoyer place disque plein sauvegarde reparer reparation mise jour lent"},
+        {"Automatismes", "Mises à jour automatiques, dépôt Nébula, points de restauration, pare-feu : marche / arrêt",
+         "tools", "Automatismes", "refresh",
+         "automatique automatiques automatisme mise jour maj securite correctifs unattended flatpak applications "
+         "depot nebula instantane instantanes snapshot restauration btrfs optimisation demarrage autotune "
+         "pare-feu parefeu firewall ufw desactiver activer arreter couper"},
+        {"Retirer un outil", "Désinstaller ce qu'un outil de la boîte à outils a ajouté (codecs, Wine, pilotes…)",
+         "tools", "", "trash",
+         "retirer desinstaller supprimer enlever outil outils codecs wine gaming pilote java podman docker "
+         "virtualisation imprimante scanner empreinte zram waydroid distrobox"},
         {"Pilotes & matériel", "Carte graphique, Wi-Fi, imprimante, micrologiciels", "drivers", "", "chip",
          "pilote pilotes driver nvidia amd intel wifi imprimante materiel carte graphique bluetooth firmware"},
     };

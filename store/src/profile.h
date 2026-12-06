@@ -20,10 +20,9 @@ inline void mark(const char* what) {
 inline qint64 residentKiB() {
     QFile f(QStringLiteral("/proc/self/status"));
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return 0;
-    while (!f.atEnd()) {
-        const QByteArray l = f.readLine();
+    // /proc annonce une taille nulle : on lit tout d'un coup au lieu de tester atEnd()
+    for (const QByteArray& l : f.readAll().split('\n'))
         if (l.startsWith("VmRSS:")) return l.mid(6).trimmed().split(' ').value(0).toLongLong();
-    }
     return 0;
 }
 }  // namespace Profile

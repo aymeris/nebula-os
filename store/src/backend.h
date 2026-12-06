@@ -91,6 +91,15 @@ public:
     void removeTool(const Tool& tool);
     // Outil installé par le store et retirable (vrai aussi en mode démo pour quelques outils)
     bool toolInstalled(const Tool& tool) const;
+
+    // Automatismes du système (interrupteurs de la boîte à outils) — état lu sans root
+    struct Automation {
+        QString id, title, summary;
+    };
+    static const QVector<Automation>& automations();
+    bool automationAvailable(const QString& id) const;
+    bool automationOn(const QString& id) const;
+    void setAutomation(const QString& id, bool on);
     void installPack(const Pack& pack, const QHash<QString, QString>& names);
 
 signals:
@@ -116,6 +125,7 @@ private:
     QMap<QString, QString> m_installed;  // app_id -> nom
     QStringList m_updates;
     QSet<QString> m_demoTools{"codecs", "gaming", "wine"};  // mode démo : outils « installés »
+    QSet<QString> m_demoAuto{"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune", "firewall"};
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;

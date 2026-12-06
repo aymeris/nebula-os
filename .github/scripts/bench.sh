@@ -22,6 +22,7 @@ first=$(printf '%s\n' "${T[@]}" | median)
 rss=$(printf '%s\n' "${M[@]}" | median)
 size_store=$(stat -c %s "$BUILD/nebula-store")
 size_helper=$(stat -c %s "$BUILD/nebula-perfmode-helper")
+size_tools=$(stat -c %s "$BUILD/nebula-helper")
 
 printf '%-28s %12s %12s\n' "Mesure" "Valeur" "Budget"
 fail=0
@@ -41,6 +42,7 @@ check first_frame_ms "$first" 10 50
 check rss_kib "$rss" 10 10
 check size_store_bytes "$size_store" 10 10
 check size_helper_bytes "$size_helper" 10 10
+check size_nebula_helper_bytes "$size_tools" 10 10
 
 [ -f "$BUDGET" ] || echo "(pas encore de budget : copier les valeurs ci-dessus dans $BUDGET)"
 exit "$fail"

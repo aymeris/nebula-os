@@ -10,13 +10,16 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRegularExpression>
+#include <QPointer>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <functional>
 #include <memory>
 
 #include "backend.h"
 #include "data.h"
+#include "customize.h"
 #include "fx.h"
 #include "icons.h"
 #include "mainwindow.h"
@@ -326,7 +329,40 @@ ToolsPage::ToolsPage(MainWindow* win) {
     lay->addWidget(toolGrid(win, "software"));
     section("Packs en un clic");
     lay->addWidget(packGrid(win));
+    automationsSection(win);
     lay->addStretch(1);
+}
+
+// 100 % modifiable : chaque automatisme du système a son interrupteur (pkexec nebula-helper auto …)
+void ToolsPage::automationsSection(MainWindow* win) {
+    Backend* b = win->backend();
+    auto* card = new SettingsCard("Automatismes", "Ce que Nébula OS fait tout seul — à vous de choisir", "refresh",
+                                  "#22c55e", "#0ea5e9");
+    int shown = 0;
+    for (const Backend::Automation& a : Backend::automations()) {
+        if (!b->automationAvailable(a.id)) continue;
+        auto* t = new ToggleSwitch(b->automationOn(a.id));
+        t->setAccessibleName(a.title);
+        QPointer<ToggleSwitch> g(t);
+        auto sync = [b, g, id = a.id] {
+            if (!g) return;
+            const QSignalBlocker block(g);
+            g->setChecked(b->automationOn(id));
+        };
+        connect(t, &ToggleSwitch::toggled, this, [b, id = a.id](bool on) { b->setAutomation(id, on); });
+        // après l'opération (ou un mot de passe refusé), l'interrupteur montre l'état réel
+        connect(b, &Backend::operationFinished, t, [sync](Operation* op, bool) {
+            if (op->kind == QLatin1String("tool-auto")) sync();
+        });
+        card->row(a.title, a.summary, t);
+        ++shown;
+    }
+    if (!shown) {
+        delete card;
+        return;
+    }
+    lay->addSpacing(28);
+    lay->addWidget(card);
 }
 
 // ─────────────────────────────────────────────────────────────── Pilotes & matériel

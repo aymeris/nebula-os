@@ -298,6 +298,66 @@ bool Backend::toolInstalled(const Tool& tool) const {
     return QFileInfo::exists(QStringLiteral("/var/lib/nebula/tools/%1.list").arg(tool.action));
 }
 
+// ── automatismes ──
+const QVector<Backend::Automation>& Backend::automations() {
+    static const QVector<Automation> v = {
+        {"security-updates", "Correctifs de sécurité automatiques",
+         "Installe chaque jour les correctifs de sécurité de Debian et les nouvelles versions de Nébula OS"},
+        {"flatpak-updates", "Mise à jour quotidienne des applications",
+         "Met à jour vos applications Flatpak une fois par jour, en arrière-plan"},
+        {"nebula-repo", "Dépôt des mises à jour Nébula OS",
+         "Reçoit les nouvelles versions du store, des outils et du thème (aymeris.github.io/nebula-os)"},
+        {"snapshots", "Point de restauration avant chaque mise à jour",
+         "Btrfs : un instantané est pris avant chaque installation pour pouvoir revenir en arrière"},
+        {"autotune", "Optimisation automatique au démarrage",
+         "Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)"},
+        {"firewall", "Pare-feu", "Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)"},
+    };
+    return v;
+}
+
+static QByteArray readSmall(const QString& path) {
+    QFile f(path);
+    return f.open(QIODevice::ReadOnly) ? f.read(64 * 1024) : QByteArray();
+}
+
+bool Backend::automationAvailable(const QString& id) const {
+    if (m_demo) return true;
+    if (isLiveSession()) return false;  // clé USB : les changements seraient perdus au redémarrage
+    if (id == "snapshots") return QFileInfo::exists("/etc/snapper/configs/root");
+    if (id == "nebula-repo") return QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg");
+    return true;
+}
+
+bool Backend::automationOn(const QString& id) const {
+    if (m_demo) return m_demoAuto.contains(id);
+    if (id == "security-updates") {
+        static const QRegularExpression re(R"(^\s*APT::Periodic::Unattended-Upgrade\s+"1")", QRegularExpression::MultilineOption);
+        return re.match(QString::fromUtf8(readSmall("/etc/apt/apt.conf.d/20auto-upgrades"))).hasMatch();
+    }
+    if (id == "flatpak-updates")
+        return QFileInfo::exists("/etc/systemd/user/timers.target.wants/nebula-flatpak-update.timer");
+    if (id == "nebula-repo") return QFileInfo::exists("/etc/apt/sources.list.d/nebula.sources");
+    if (id == "snapshots")
+        return QFileInfo::exists("/etc/snapper/configs/root") &&
+               !readSmall("/etc/default/snapper").contains("DISABLE_APT_SNAPSHOT=\"yes\"");
+    if (id == "autotune") return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/nebula-autotune.service");
+    if (id == "firewall") {
+        static const QRegularExpression re(R"(^\s*ENABLED\s*=\s*yes)", QRegularExpression::MultilineOption);
+        return re.match(QString::fromUtf8(readSmall("/etc/ufw/ufw.conf"))).hasMatch();
+    }
+    return false;
+}
+
+void Backend::setAutomation(const QString& id, bool on) {
+    for (const Automation& a : automations())
+        if (a.id == id) {
+            enqueue(new Operation("tool-auto", QStringLiteral("%1 : %2").arg(a.title, on ? "activé" : "désactivé"),
+                                  {"pkexec", TOOLS_HELPER, "auto", id, on ? "on" : "off"}, QString(), "toolbox"));
+            return;
+        }
+}
+
 void Backend::installPack(const Pack& pack, const QHash<QString, QString>& names) {
     if (!pack.tool.isEmpty())
         enqueue(new Operation("tool", QStringLiteral("%1 : composants système").arg(pack.name),
@@ -357,6 +417,7 @@ void Backend::runDemo(Operation* op) {
         {"install", {"Recherche des dépendances…", "Téléchargement du runtime…", "Téléchargement de l'application…",
                      "Installation…"}},
         {"remove", {"Suppression des fichiers…"}},
+        {"tool-auto", {"Application du réglage…"}},
         {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
         {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
         {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
@@ -394,6 +455,10 @@ void Backend::finish(Operation* op, bool ok) {
     if (m_demo && ok && op->argv.size() >= 3 && op->argv.first() == "pkexec") {
         if (op->kind == "tool-remove") m_demoTools.remove(op->argv.last());
         else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
+        else if (op->kind == "tool-auto" && op->argv.size() == 5) {
+            if (op->argv.last() == "on") m_demoAuto.insert(op->argv.at(3));
+            else m_demoAuto.remove(op->argv.at(3));
+        }
     }
     m_current = nullptr;
     emit op->finished(ok);

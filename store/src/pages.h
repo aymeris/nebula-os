@@ -50,6 +50,9 @@ private:
 class ToolsPage : public ScrollPage {
 public:
     explicit ToolsPage(MainWindow* win);
+
+private:
+    void automationsSection(MainWindow* win);
 };
 
 class DriversPage : public ScrollPage {
