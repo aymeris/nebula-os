@@ -12,6 +12,7 @@
 //   firstboot           pare-feu et profil d'énergie (premier démarrage)         root
 //   flatpak-firstboot   données Flathub et applications préinstallées            root
 //   install-osint       boîte à outils OSINT (construction de l'ISO, store)      root
+//   screen-colors       vibrance, température et contraste de l'écran (store)    utilisateur
 //
 // Appel direct : nebula-system <commande> [arguments].
 // Aucun shell : chaque programme externe est lancé avec une liste d'arguments (QProcess).
@@ -49,6 +50,7 @@
 #include <vector>
 
 #include "deploy.h"
+#include "screencolors.h"
 #include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
 
 namespace {
@@ -65,6 +67,11 @@ int fail(const QString& s) {
     print("✗ " + s + "\n");
     return 1;
 }
+// Texte de T() ou littéral : converti ici, une seule fois, et non à chaque appel (binaire plus petit)
+__attribute__((noinline)) void print(const char* s) { print(QString::fromUtf8(s)); }
+__attribute__((noinline)) void say(const char* s) { say(QString::fromUtf8(s)); }
+__attribute__((noinline)) void warn(const char* s) { warn(QString::fromUtf8(s)); }
+__attribute__((noinline)) int fail(const char* s) { return fail(QString::fromUtf8(s)); }
 
 bool has(const QString& cmd) { return !QStandardPaths::findExecutable(cmd).isEmpty(); }
 bool isDir(const QString& p) { return QFileInfo(p).isDir(); }
@@ -1196,6 +1203,87 @@ int consoleSession(const QStringList& args) {
     return 1;
 }
 
+// ───────────────────────────────────────────────────────────── screen-colors
+// Couleurs de l'écran (carte « Couleurs de l'écran » du store) : un profil ICC calculé par screencolors.cpp,
+// posé sur chaque écran actif par kscreen-doctor. KWin le garde d'une session à l'autre.
+//   screen-colors <vibrance %> <température K> <contraste %>     100 6500 100 = d'origine
+//   screen-colors --profile <fichier> <vibrance> <température> <contraste>   écrit seulement le profil (tests)
+// Retour à l'origine : seulement sur les écrans que Nébula a réglés (un profil choisi dans les
+// paramètres de KDE n'est jamais retiré).
+int screenColors(const QStringList& argv) {
+    QStringList args = argv;
+    QString profileOnly;
+    if (args.size() >= 2 && args.first() == "--profile") {
+        profileOnly = args.at(1);
+        args = args.mid(2);
+    }
+    screencolors::Look look;
+    bool ok = args.size() == 3;
+    if (ok) {
+        bool a = false, b = false, c = false;
+        look = {args[0].toInt(&a), args[1].toInt(&b), args[2].toInt(&c)};
+        ok = a && b && c && look.valid();
+    }
+    if (!ok) {
+        std::fprintf(stderr, T("usage : screen-colors [--profile fichier] <vibrance %d-%d> <température %d-%d> <contraste %d-%d>\n"),
+                     screencolors::kVibranceMin, screencolors::kVibranceMax, screencolors::kTempMin, screencolors::kTempMax,
+                     screencolors::kContrastMin, screencolors::kContrastMax);
+        return 2;
+    }
+    if (!profileOnly.isEmpty())
+        return saveFile(profileOnly, screencolors::iccProfile(look)) ? 0 : fail(T("Écriture impossible : ") + profileOnly);
+
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/nebula/screen-colors";
+    const QString state = dir + "/outputs";
+    if (look.neutral() && !QFileInfo::exists(state)) {
+        print(T("Couleurs de l'écran : déjà d'origine.\n"));
+        return 0;
+    }
+    if (qEnvironmentVariable("XDG_SESSION_TYPE") == "x11")
+        return fail(T("Les couleurs de l'écran se règlent dans la session Wayland (celle de Nébula par défaut)."));
+    if (!has("kscreen-doctor")) return fail(T("kscreen-doctor est introuvable : les couleurs de l'écran ne peuvent pas être réglées."));
+
+    QStringList outputs;
+    if (look.neutral()) {  // les écrans réglés par Nébula, même éteints depuis
+        outputs = readText(state).split('\n', Qt::SkipEmptyParts);
+    } else {
+        const QJsonObject data = QJsonDocument::fromJson(exec({"kscreen-doctor", "-j"}, Ch::Capture, Ch::Quiet, 15000).out).object();
+        for (const QJsonValue& v : data.value("outputs").toArray())
+            if (v.toObject().value("enabled").toBool()) outputs << v.toObject().value("name").toString();
+    }
+    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9_-]{1,32}$"));
+    outputs.removeIf([](const QString& o) { return !safe.match(o).hasMatch(); });
+    outputs.removeDuplicates();
+    if (outputs.isEmpty() && !look.neutral()) return fail(T("Aucun écran actif trouvé."));
+
+    // un nom par réglage : KWin relit le profil quand son chemin change
+    const QString path = QStringLiteral("%1/nebula-%2-%3-%4.icc").arg(dir).arg(look.vibrance).arg(look.temperature).arg(look.contrast);
+    if (!look.neutral() && !saveFile(path, screencolors::iccProfile(look))) return fail(T("Écriture impossible : ") + path);
+    int failures = 0;
+    for (const QString& o : outputs) {
+        const QString pre = "output." + o + ".";
+        // Plasma 6.2 et plus : colorProfileSource ; avant : le chemin seul (vide = aucun profil)
+        const QStringList modern = look.neutral() ? QStringList{pre + "colorProfileSource.sRGB", pre + "iccprofile."}
+                                                  : QStringList{pre + "iccprofile." + path, pre + "colorProfileSource.ICC"};
+        const QString older = pre + "iccprofile." + (look.neutral() ? QString() : path);
+        if (!quiet(QStringList{"kscreen-doctor"} + modern) && !quiet({"kscreen-doctor", older})) {
+            warn(T("Écran ") + o + T(" : réglage refusé par KWin."));
+            ++failures;
+        }
+    }
+    for (const QString& f : entries(dir, {"nebula-*.icc"}))
+        if (dir + "/" + f != path) QFile::remove(dir + "/" + f);
+    if (look.neutral()) {
+        QFile::remove(state);
+        print(T("Couleurs de l'écran d'origine rétablies.\n"));
+    } else {
+        saveFile(state, outputs.join('\n').toUtf8() + '\n');
+        print(QString::fromUtf8(T("Couleurs de l'écran : vibrance %1 %, %2 K, contraste %3 % (%4).\n"))
+                  .arg(look.vibrance).arg(look.temperature).arg(look.contrast).arg(outputs.join(", ")));
+    }
+    return failures ? 1 : 0;
+}
+
 struct Command {
     int (*fn)(const QStringList&);
     bool system;  // lancé en root par le système : PATH sûr et umask 022
@@ -1208,6 +1296,7 @@ const QMap<QString, Command>& commands() {
         {"autotune-session", {autotuneSession, false}}, {"console-session", {consoleSession, false}},
         {"deploy-live", {deployLive, true}}, {"firstboot", {firstboot, true}},
         {"flatpak-firstboot", {flatpakFirstboot, true}}, {"install-osint", {installOsint, true}},
+        {"screen-colors", {screenColors, false}},
     };
     return c;
 }

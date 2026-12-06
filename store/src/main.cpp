@@ -34,6 +34,7 @@
 #include "pages.h"
 #include "profile.h"
 #include "quicksettings.h"
+#include "screencolors.h"
 #include "settingsindex.h"
 #include "welcome.h"
 #include "theme.h"
@@ -478,6 +479,68 @@ static int runSelfTest(const QString& reportPath) {
         check(wiz.starterApps() == QStringList{"org.libreoffice.LibreOffice"},
               "assistant d'accueil : la bureautique est cochée par défaut");
         check(WelcomeWizard::starterFile().endsWith("/nebula/starter-apps.list"), "applications de départ : fichier d'état de Nébula");
+    }
+
+    // Couleurs de l'écran : profil ICC accepté par KWin, aperçu fidèle, valeurs bornées
+    {
+        using namespace screencolors;
+        const QByteArray icc = iccProfile({130, 8000, 110});
+        auto be32 = [&icc](int at) {
+            return at + 4 <= icc.size() ? (quint32(uchar(icc[at])) << 24) | (quint32(uchar(icc[at + 1])) << 16) |
+                                              (quint32(uchar(icc[at + 2])) << 8) | quint32(uchar(icc[at + 3]))
+                                        : 0u;
+        };
+        bool tagsOk = be32(0) == quint32(icc.size()) && icc.mid(36, 4) == "acsp" && icc.mid(12, 4) == "mntr";
+        QStringList tags;
+        for (quint32 i = 0, n = be32(128); i < n && tagsOk; ++i) {
+            const int e = 132 + int(i) * 12;
+            tags << QString::fromLatin1(icc.mid(e, 4));
+            const quint32 off = be32(e + 4), len = be32(e + 8);
+            tagsOk = off % 4 == 0 && off >= 132 && quint64(off) + len <= quint64(icc.size()) && icc.mid(int(off), 4).size() == 4;
+        }
+        check(tagsOk, "couleurs de l'écran : profil ICC bien formé (taille, signature, balises dans le fichier)");
+        for (const char* t : {"desc", "wtpt", "chad", "rXYZ", "gXYZ", "bXYZ", "rTRC", "gTRC", "bTRC", "vcgt"})
+            check(tags.contains(t), QStringLiteral("couleurs de l'écran : balise %1 présente").arg(t));
+        check(iccProfile({130, 8000, 110}) == icc, "couleurs de l'écran : même réglage → même profil (octet pour octet)");
+        bool gamutOk = true;
+        for (int v : {kVibranceMin, 100, kVibranceMax})
+            for (int t : {kTempMin, 6500, kTempMax}) {
+                const Gamut g = declaredGamut({v, t, 100});
+                gamutOk = gamutOk && g.area >= 0.02 && g.whiteInside;
+            }
+        check(gamutOk, "couleurs de l'écran : gamut accepté par KWin (aire ≥ 0,02, blanc dedans) à toutes les bornes");
+        const Gamut base = declaredGamut({100, 6500, 100}), vivid = declaredGamut({150, 6500, 100});
+        check(std::abs(base.r[0] - 0.64) < 0.002 && std::abs(base.r[1] - 0.33) < 0.002 && std::abs(base.white[0] - 0.3127) < 0.002,
+              "couleurs de l'écran : réglage d'origine = primaires sRGB et blanc D65");
+        check(vivid.area < base.area, "couleurs de l'écran : plus de vibrance = primaires annoncées plus proches du blanc");
+        const auto g6500 = whiteGains(6500), warm = whiteGains(4500), cold = whiteGains(9000);
+        check(std::abs(g6500[0] - 1) < 1e-9 && std::abs(g6500[1] - 1) < 1e-9 && std::abs(g6500[2] - 1) < 1e-9,
+              "couleurs de l'écran : 6500 K = blanc inchangé");
+        check(warm[0] == 1.0 && warm[2] < 0.8 && cold[2] == 1.0 && cold[0] < 0.9, "couleurs de l'écran : chaud = moins de bleu, froid = moins de rouge");
+        bool monotonic = contrastCurve(0, 120) == 0 && contrastCurve(1, 80) == 1;
+        for (int c : {kContrastMin, kContrastMax})
+            for (int i = 1; i <= 255; ++i) monotonic = monotonic && contrastCurve(i / 255.0, c) > contrastCurve((i - 1) / 255.0, c);
+        check(monotonic, "couleurs de l'écran : courbe de contraste croissante, noir et blanc fixes");
+        const Simulator same({100, 6500, 100}), vivid2({150, 6500, 100});
+        bool identity = true;
+        for (QRgb c : {qRgb(0, 0, 0), qRgb(255, 255, 255), qRgb(200, 30, 60), qRgb(12, 140, 230), qRgb(128, 128, 128)})
+            identity = identity && std::abs(qRed(same.map(c)) - qRed(c)) <= 1 && std::abs(qGreen(same.map(c)) - qGreen(c)) <= 1 &&
+                       std::abs(qBlue(same.map(c)) - qBlue(c)) <= 1;
+        check(identity, "couleurs de l'écran : aperçu d'origine identique à l'image");
+        const QRgb gray = vivid2.map(qRgb(128, 128, 128)), red = vivid2.map(qRgb(200, 60, 60));
+        check(qRed(gray) == qGreen(gray) && qGreen(gray) == qBlue(gray) && qRed(red) - qBlue(red) > 140,
+              "couleurs de l'écran : la vibrance avive les couleurs sans teinter les gris");
+        Desktop d(true);
+        d.set("screen_vibrance", 999, false);
+        d.set("screen_temp", -5, false);
+        d.set("screen_contrast", QStringLiteral("100; rm -rf ~"), false);
+        check(d.get("screen_vibrance").toInt() == kVibranceMax && d.get("screen_temp").toInt() == kTempMin &&
+                  d.get("screen_contrast").toInt() == 100,
+              "couleurs de l'écran : valeurs hors limites bornées, texte piégé refusé");
+        const QList<QStringList> cmds = d.commands("screen_temp");
+        check(cmds.size() == 1 && cmds.first() == QStringList{"/usr/lib/nebula/nebula-system", "screen-colors",
+                                                              QString::number(kVibranceMax), QString::number(kTempMin), "100"},
+              "couleurs de l'écran : une seule commande, arguments séparés (sans shell)");
     }
 
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);

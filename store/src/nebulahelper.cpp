@@ -65,6 +65,11 @@ void saveRecord();
     saveRecord();  // ce qui a déjà été installé reste retirable
     std::exit(1);
 }
+// Texte de T() ou littéral : converti ici, une seule fois, et non à chacun des ~200 appels (binaire plus petit)
+__attribute__((noinline)) void print(const char* s) { print(QString::fromUtf8(s)); }
+__attribute__((noinline)) void say(const char* s) { say(QString::fromUtf8(s)); }
+__attribute__((noinline)) void warn(const char* s) { warn(QString::fromUtf8(s)); }
+[[noreturn]] __attribute__((noinline)) void die(const char* s) { die(QString::fromUtf8(s)); }
 
 // ── lancement de programmes ──────────────────────────────────────────
 QProcessEnvironment cleanEnv() {

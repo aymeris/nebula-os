@@ -30,7 +30,7 @@ if(UNIX)
     add_executable(nebula-helper src/nebulahelper.cpp)
     target_link_libraries(nebula-helper PRIVATE Qt6::Core)
     # Outils du système (instantanés, rapport, autotune…) : un programme, une commande par lien
-    add_executable(nebula-system src/nebulasystem.cpp src/deploy.cpp src/deploy.h)
+    add_executable(nebula-system src/nebulasystem.cpp src/deploy.cpp src/deploy.h src/screencolors.cpp src/screencolors.h)
     target_link_libraries(nebula-system PRIVATE Qt6::Core)
     # Commandes du terminal (img, qrc, titre…) : C++ seul, sans Qt (démarrage instantané)
     add_executable(nebula-cli src/nebulacli.cpp)
@@ -45,6 +45,23 @@ add_executable(perf-tests tests/perf_tests.cpp)
 target_link_libraries(perf-tests PRIVATE Qt6::Core)
 target_compile_definitions(perf-tests PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_dependencies(perf-tests nebula-perf nebula-perfmode-helper)
+# Outils des tests de la CI : valeur d'une clé JSON (json-get) et profils ICC relus par lcms2 (icc-check),
+# la bibliothèque que KWin utilise ; icc-check seulement si lcms2 est installé (liblcms2-dev).
+# Images du système (fonds d'écran, démarrage, connexion…) : outil de développement, non installé
+add_executable(nebula-artwork ../tools/nebula-artwork.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(nebula-artwork PRIVATE Qt6::Gui Qt6::Svg Threads::Threads)
+target_compile_definitions(nebula-artwork PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_executable(json-get tests/json_get.cpp)
+target_link_libraries(json-get PRIVATE Qt6::Core)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(LCMS2 QUIET IMPORTED_TARGET lcms2)
+endif()
+if(TARGET PkgConfig::LCMS2)
+    add_executable(icc-check tests/icc_check.cpp)
+    target_link_libraries(icc-check PRIVATE PkgConfig::LCMS2)
+endif()
 
 add_executable(nebula-store WIN32
     src/main.cpp
@@ -62,6 +79,7 @@ add_executable(nebula-store WIN32
     src/settingsindex.cpp src/settingsindex.h
     src/library.cpp src/library.h
     src/daylight.cpp src/daylight.h
+    src/screencolors.cpp src/screencolors.h
     src/migration.cpp src/migration.h
     src/deploy.cpp src/deploy.h
     src/deploydialog.cpp src/deploydialog.h
@@ -107,7 +125,10 @@ endif()
 # LTO : optimisation de tout le programme à l'édition de liens
 include(CheckIPOSupported)
 check_ipo_supported(RESULT NEBULA_IPO OUTPUT NEBULA_IPO_MSG LANGUAGES CXX)
-set(NEBULA_TARGETS nebula-store nebula-perfcore nebula-perf nebula-perfmode-helper perf-tests nebula-i18n)
+set(NEBULA_TARGETS nebula-store nebula-perfcore nebula-perf nebula-perfmode-helper perf-tests nebula-i18n json-get nebula-artwork)
+if(TARGET icc-check)
+    list(APPEND NEBULA_TARGETS icc-check)
+endif()
 if(UNIX)
     list(APPEND NEBULA_TARGETS nebula-helper nebula-system nebula-cli)
 endif()

@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QPainter>
 #include <QPainterPath>
+#include <cmath>
 #include <QSlider>
 #include <QVariantAnimation>
 
@@ -25,6 +26,7 @@
 #include "daylight.h"
 #include "fx.h"
 #include "mainwindow.h"
+#include "screencolors.h"
 #include "theme.h"
 
 static QPixmap loadScaled(const QString& path, int w, int h) {
@@ -639,6 +641,91 @@ static void drawSwitcher(QPainter& p, const QRectF& r, const QString& id, const 
 // ── Fenêtre de saisie d'un raccourci ───────────────────────────────
 static QString shortcutText(const QString& s) { return s.isEmpty() ? "Aucun" : s; }
 
+// ── Couleurs de l'écran : styles prêts à l'emploi et aperçu ────────
+struct ScreenLook {
+    QString id, name;
+    screencolors::Look look;
+};
+static QList<ScreenLook> screenLooks() {
+    return {{"natural", L("Naturel"), {100, 6500, 100}}, {"vivid", L("Vibrant"), {130, 6500, 104}},
+            {"bright", L("Éclatant"), {155, 6700, 108}}, {"game", L("Jeu"), {140, 7000, 110}},
+            {"cinema", L("Cinéma"), {92, 5800, 110}},    {"cold", L("Froid"), {108, 8500, 102}},
+            {"warm", L("Chaud"), {100, 5000, 100}},      {"soft", L("Doux"), {82, 6000, 92}}};
+}
+static screencolors::Look currentLook(const Desktop* d) {
+    return {d->get("screen_vibrance").toInt(), d->get("screen_temp").toInt(), d->get("screen_contrast").toInt()};
+}
+// Paysage de démonstration (ciel, soleil, prairie, fleurs, dégradé de gris), dessiné une fois par taille
+static const QImage& sampleScene(const QSize& size) {
+    static QHash<quint64, QImage> cache;
+    const quint64 k = (quint64(size.width()) << 32) | quint32(size.height());
+    if (const auto it = cache.constFind(k); it != cache.cend()) return *it;
+    QImage img(size, QImage::Format_ARGB32_Premultiplied);
+    const qreal w = size.width(), h = size.height();
+    QPainter p(&img);
+    p.setRenderHint(QPainter::Antialiasing);
+    QLinearGradient sky(0, 0, 0, h * 0.62);
+    sky.setColorAt(0, QColor("#1e3a8a"));
+    sky.setColorAt(0.55, QColor("#60a5fa"));
+    sky.setColorAt(1, QColor("#fdba74"));
+    p.fillRect(QRectF(0, 0, w, h), sky);
+    QRadialGradient sun(QPointF(w * 0.74, h * 0.40), h * 0.22);
+    sun.setColorAt(0, QColor("#fffbeb"));
+    sun.setColorAt(0.35, QColor("#fde047"));
+    sun.setColorAt(1, QColor(253, 186, 116, 0));
+    p.fillRect(QRectF(0, 0, w, h), sun);
+    QPainterPath hills;
+    hills.moveTo(0, h * 0.62);
+    hills.cubicTo(w * 0.25, h * 0.48, w * 0.5, h * 0.66, w, h * 0.54);
+    hills.lineTo(w, h);
+    hills.lineTo(0, h);
+    QLinearGradient grass(0, h * 0.5, 0, h);
+    grass.setColorAt(0, QColor("#65a30d"));
+    grass.setColorAt(1, QColor("#14532d"));
+    p.fillPath(hills, grass);
+    const QColor flowers[] = {QColor("#ef4444"), QColor("#facc15"), QColor("#d946ef"), QColor("#3b82f6"), QColor("#f97316")};
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < 26; ++i) {  // positions fixes : même aperçu à chaque ouverture
+        const qreal x = w * std::fmod(i * 0.618034, 1.0), y = h * (0.72 + 0.14 * std::fmod(i * 0.414214, 1.0));
+        p.setBrush(flowers[i % 5]);
+        p.drawEllipse(QPointF(x, y), h * 0.028, h * 0.028);
+    }
+    QLinearGradient ramp(0, 0, w, 0);
+    ramp.setColorAt(0, Qt::black);
+    ramp.setColorAt(1, Qt::white);
+    p.fillRect(QRectF(0, h * 0.92, w, h * 0.08), ramp);
+    p.end();
+    return *cache.insert(k, img);
+}
+// Le paysage tel qu'il s'affichera avec ce réglage ; split : moitié gauche d'origine (comparaison)
+static void paintLook(QPainter& p, const QRectF& r, const screencolors::Look& look, bool split = false) {
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    QImage img = sampleScene(QSize(qMax(1, int(r.width() * dpr)), qMax(1, int(r.height() * dpr)))).copy();
+    const screencolors::Simulator sim(look);
+    for (int y = 0; y < img.height(); ++y) {
+        auto* line = reinterpret_cast<QRgb*>(img.scanLine(y));
+        for (int x = split ? img.width() / 2 : 0; x < img.width(); ++x) line[x] = sim.map(line[x]);
+    }
+    img.setDevicePixelRatio(dpr);
+    QPainterPath clip;
+    clip.addRoundedRect(r, 10, 10);
+    p.save();
+    p.setClipPath(clip);
+    p.drawImage(r.topLeft(), img);
+    if (split) {
+        p.setPen(QPen(QColor(255, 255, 255, 220), 2));
+        p.drawLine(QPointF(r.center().x(), r.top()), QPointF(r.center().x(), r.bottom()));
+        QFont f = p.font();
+        f.setPixelSize(11);
+        f.setBold(true);
+        p.setFont(f);
+        const QRectF left(r.left() + 8, r.top() + 6, r.width() / 2 - 16, 18), right(r.center().x() + 8, r.top() + 6, r.width() / 2 - 16, 18);
+        p.drawText(left, Qt::AlignLeft | Qt::AlignVCenter, L("Origine"));
+        p.drawText(right, Qt::AlignRight | Qt::AlignVCenter, L("Avec réglage"));
+    }
+    p.restore();
+}
+
 
 CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) {
     Desktop* d = m_d;
@@ -869,6 +956,8 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Coin actif"), L("Pointez le coin haut-gauche pour voir toutes vos fenêtres"), toggle("hot_corner"));
     c->row(L("Fenêtres agrandies sans bordure"), L("Plus de place pour le contenu"), toggle("borderless_max"));
     lay->addWidget(c);
+
+    screenColorsCard();
 
     // ── Sons ───────────────────────────────────────────────────────
     c = new SettingsCard("Sons", L("Notifications, branchement d'une clé USB, corbeille…"), "music", "#ec4899", "#8b5cf6");
@@ -1119,6 +1208,62 @@ void CustomizePage::displaysCard() {
         if (e == QProcess::FailedToStart) proc->deleteLater();
     });
     proc->start(QStringLiteral("kscreen-doctor"), {QStringLiteral("-o")});
+}
+
+// Couleurs de l'écran : vibrance, température (froid ↔ chaud) et contraste pour tout l'affichage.
+// Appliqué par nebula-system screen-colors (profil ICC posé par KWin) ; « Naturel » rend l'écran d'origine.
+void CustomizePage::screenColorsCard() {
+    auto* c = new SettingsCard(L("Couleurs de l'écran"), L("Vibrance, froid ou chaud, contraste : pour tout ce qui s'affiche"),
+                               "monitor", "#ec4899", "#22d3ee");
+    auto* preview = new ImageTile(L("Avant / après"), [this](QPainter& p, const QRectF& r) {
+        paintLook(p, r, currentLook(m_d), true);
+    }, 420, 196);
+    preview->setCursor(Qt::ArrowCursor);
+    preview->setAccessibleName(L("Aperçu des couleurs de l'écran"));
+    c->add(preview);
+
+    auto* flow = new FlowWidget(10);
+    for (const ScreenLook& sl : screenLooks()) {
+        auto* tile = new ImageTile(sl.name, [look = sl.look](QPainter& p, const QRectF& r) { paintLook(p, r, look); }, 132,
+                                   100, currentLook(m_d) == sl.look);
+        tile->setAccessibleName(L("Style d'écran %1").arg(sl.name));
+        connect(tile, &ClickableFrame::clicked, this, [this, look = sl.look] {
+            // une seule application pour les trois valeurs
+            m_d->set("screen_vibrance", look.vibrance, false);
+            m_d->set("screen_temp", look.temperature, false);
+            m_d->set("screen_contrast", look.contrast, false);
+            m_d->set("screen_contrast", look.contrast);
+        });
+        flow->add(tile);
+        m_lookTiles.insert(sl.id, tile);
+    }
+    c->add(flow);
+
+    const QString kelvin = L("%1 K");
+    c->row("Vibrance", L("Couleurs plus vives ou plus douces ; les gris ne changent pas"),
+           slider("screen_vibrance", screencolors::kVibranceMin, screencolors::kVibranceMax,
+                  [](int v) { return QStringLiteral("%1 %").arg(v); }));
+    c->row("Température", L("Vers la gauche : plus chaud (orangé) ; vers la droite : plus froid (bleuté)"),
+           slider("screen_temp", screencolors::kTempMin, screencolors::kTempMax, [kelvin](int v) {
+               return kelvin.arg(v) + " · " + (v < 6300 ? L("chaud") : v > 6700 ? L("froid") : L("neutre"));
+           }));
+    c->row("Contraste", L("Noirs plus profonds et blancs plus nets, ou image plus douce"),
+           slider("screen_contrast", screencolors::kContrastMin, screencolors::kContrastMax,
+                  [](int v) { return QStringLiteral("%1 %").arg(v); }));
+    if (qEnvironmentVariable("XDG_SESSION_TYPE") == QLatin1String("x11"))
+        c->add(makeLabel(L("Ces réglages s'appliquent dans la session Wayland (celle de Nébula par défaut)."), "muted", true));
+    else
+        c->add(makeLabel(L("S'ajoute à la lumière nocturne. Désactivé automatiquement pendant le HDR."), "small", true));
+    lay->addWidget(c);
+
+    QPointer<ImageTile> pv(preview);
+    connect(m_d, &Desktop::changed, this, [this, pv](const QString& key, const QVariant&) {
+        if (!key.startsWith(QLatin1String("screen_"))) return;
+        if (pv) pv->update();
+        const screencolors::Look now = currentLook(m_d);
+        for (const ScreenLook& sl : screenLooks())
+            if (ImageTile* t = m_lookTiles.value(sl.id)) t->setSelected(now == sl.look);
+    });
 }
 
 // 100 % modifiable : chaque carte peut revenir à ses valeurs d'origine, sans toucher au reste.

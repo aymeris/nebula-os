@@ -48,6 +48,10 @@ const QList<SettingEntry>& settingsIndex() {
          "inversion couleurs negatif pointeur retrouver perdu"},
         {"Confort et mode nuit", "Lumière nocturne, simple clic, coin actif", "customize", "Confort", "moon",
          "nuit nocturne lumiere bleue yeux fatigue soir clic coin confort"},
+        {"Couleurs de l'écran", "Vibrance, couleurs froides ou chaudes, contraste", "customize", "Couleurs de l'écran",
+         "monitor",
+         "couleurs ecran vibrance saturation vif vives eclatant terne fade froid chaud temperature bleute orange "
+         "contraste cinema jeu doux calibrage calibrer moniteur icc profil"},
         {"Alt+Tab", "Animation du sélecteur de fenêtres", "customize", "Alt+Tab", "layers",
          "alt tab alttab selecteur fenetres basculer changer"},
         {"Explorateur de fichiers", "Dolphin : vue, aperçus, fichiers cachés", "customize", "Explorateur de fichiers",

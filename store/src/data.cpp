@@ -662,6 +662,9 @@ const QHash<QString, QString>& settingMessages() {
         {"files_fullpath", L("Explorateur mis à jour (rouvrez Dolphin)")},
         {"files_tabs", L("Explorateur mis à jour (rouvrez Dolphin)")},
         {"night_temp", L("Température de la lumière nocturne réglée")},
+        {"screen_vibrance", L("Couleurs de l'écran mises à jour")},
+        {"screen_temp", L("Couleurs de l'écran mises à jour")},
+        {"screen_contrast", L("Couleurs de l'écran mises à jour")},
         {"single_click", L("Ouverture des fichiers mise à jour")},
         {"hot_corner", L("Coin actif mis à jour")},
         {"screen_reader", L("Lecteur d'écran mis à jour")},
@@ -728,6 +731,9 @@ QVariantMap defaultSettings() {
     m.insert("cursor_size", QVariant(24));
     m.insert("night_light", QVariant(false));
     m.insert("night_temp", QVariant(4500));
+    m.insert("screen_vibrance", QVariant(100));  // couleurs de l'écran : d'origine
+    m.insert("screen_temp", QVariant(6500));
+    m.insert("screen_contrast", QVariant(100));
     m.insert("single_click", QVariant(false));
     m.insert("hot_corner", QVariant(true));
     // accessibilité

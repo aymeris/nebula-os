@@ -5,6 +5,8 @@ first_frame_ms 52.5
 rss_kib 73136
 size_store_bytes 2719592
 size_helper_bytes 102264
-size_nebula_helper_bytes 272608
-size_nebula_system_bytes 266520
+size_nebula_helper_bytes 308296
+size_nebula_system_bytes 306000
 size_nebula_cli_bytes 158608
+# 2026-12-06 : nebula-helper (outils traduits en anglais, mesuré en CI) et nebula-system
+# (+ commande screen-colors, profils ICC ; estimé, à remplacer par la mesure de la CI).

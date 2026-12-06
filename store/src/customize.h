@@ -125,10 +125,12 @@ private:
     void addCardResets();
     void editShortcut(const QString& id);
     void displaysCard();  // HDR et VRR (kscreen-doctor), seulement pour les écrans compatibles
+    void screenColorsCard();  // vibrance, température et contraste de l'écran (profil ICC)
 
     QMultiHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour (parfois plusieurs par réglage)
     QHash<QString, QPushButton*> m_shortcutButtons;
     QHash<QString, ImageTile*> m_switcherTiles;
+    QHash<QString, ImageTile*> m_lookTiles;  // styles des couleurs de l'écran
 
     MainWindow* m_win;
     Desktop* m_d;

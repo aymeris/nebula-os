@@ -516,6 +516,10 @@ Si tu choisis ext4 dans l'installateur, tout fonctionne sauf les instantanés.
   ([nebula-system report](store/src/nebulasystem.cpp)). Rien n'est envoyé.
 - **Accessibilité** (Personnaliser) : lecteur d'écran Orca, contraste élevé (noir, blanc, jaune),
   zoom de l'écran (Meta + = / Meta + -), texte jusqu'à 18 pt, grand curseur, touches rémanentes.
+- **Couleurs de l'écran** (Personnaliser) : vibrance, température (froid ↔ chaud) et contraste pour
+  tout l'affichage, avec aperçu avant / après et des styles prêts (Vibrant, Éclatant, Jeu, Cinéma,
+  Froid, Chaud, Doux). Un profil ICC calculé en C++ ([screencolors.cpp](store/src/screencolors.cpp))
+  est posé par KWin (session Wayland) ; « Naturel » rend l'écran d'origine.
 - **Applications Android** (Waydroid, depuis le dépôt officiel du projet) et **logiciels d'autres
   distributions** (Distrobox + Podman, interface BoxBuddy) en un clic dans la Boîte à outils ;
   **Pika Backup** et **Déjà Dup** pour sauvegarder ses fichiers ; **Boxes** et virt-manager pour Windows.
@@ -523,12 +527,14 @@ Si tu choisis ext4 dans l'installateur, tout fonctionne sauf les instantanés.
 ## Régénérer les images
 
 ```powershell
-pip install PyQt6
-python tools/generate-assets.py
+cmake --build store/build --target nebula-artwork
+store/build/nebula-artwork all        # ou : assets, liquidglass, packs
 ```
 
-Ce petit script Python n'est qu'un **outil de création d'images**, utilisé une seule fois pendant
-le développement. Il n'est pas inclus dans le système : Nébula OS ne contient aucun code Python à lui.
+[nebula-artwork](tools/nebula-artwork.cpp) (C++ / Qt) dessine les icônes, les fonds d'écran (Nébula et
+ses variantes, Liquid Glass, Rétro, Lagon, Sylve, Dune, Encre), l'écran de connexion, le démarrage,
+GRUB et l'installateur, en une douzaine de secondes (fonds calculés en parallèle). C'est un outil de
+développement : il n'est pas inclus dans le système, qui ne contient aucun code Python à lui.
 
 ## Limites connues
 

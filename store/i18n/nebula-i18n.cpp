@@ -289,7 +289,7 @@ private:
 QList<Item> collectGui() {
     // fichiers de l'interface graphique (les outils en ligne de commande ont leur propre dictionnaire)
     static const QStringList skip = {"nebulahelper.cpp", "nebulacli.cpp", "nebulasystem.cpp", "perfhelper.cpp", "perfcli.cpp",
-                                     "deploy.cpp", "i18n.cpp", "icons.cpp", "daylight.cpp"};
+                                     "deploy.cpp", "i18n.cpp", "icons.cpp", "daylight.cpp", "screencolors.cpp"};
     static const QStringList order = {"mainwindow.cpp", "widgets.cpp", "fx.cpp", "pages.cpp", "data.cpp", "backend.cpp",
                                       "library.cpp", "customize.cpp", "desktop.cpp", "theme.cpp", "perf.cpp", "perfcore.cpp",
                                       "hud.cpp", "quicksettings.cpp", "welcome.cpp", "migration.cpp", "deploydialog.cpp",

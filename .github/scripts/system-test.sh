@@ -10,8 +10,9 @@ BIN=$(readlink -f "${1:?chemin de nebula-system}")
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 fail() { echo "✗ $*"; exit 1; }
-command -v python3 >/dev/null || { apt-get install -y -qq --no-install-recommends python3-minimal >/dev/null; }
-json() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; print(json.dumps(v))' "$1" "$2"; }
+# json-get (C++, compilé avec nebula-system) : valeur d'une clé en JSON compact
+JSON_GET=$(dirname "$BIN")/json-get
+json() { "$JSON_GET" "$1" "$2"; }
 
 # faux PC : fake <dossier> <Mo de RAM> <portable 0|1> <fournisseur GPU 0x…> [vendeur DMI]
 fake() {
@@ -85,6 +86,32 @@ mkdir -p "$T/home"
 HOME=$T/home XDG_STATE_HOME= NEBULA_ROOT=$A NEBULA_SLEEP=0 PATH=/usr/bin:/bin "$BIN" autotune-session
 grep -q "Accélération graphique disponible" "$T/home/.local/state/nebula/autotune-session.txt" ||
 	fail "journal de session absent"
+
+echo "▸ screen-colors (couleurs de l'écran, faux kscreen-doctor)"
+mkdir -p "$T/kbin" "$T/khome"
+cat >"$T/kbin/kscreen-doctor" <<'EOF'
+#!/bin/sh
+if [ "$1" = -j ]; then
+	echo '{"outputs":[{"name":"eDP-1","enabled":true},{"name":"HDMI-A-1","enabled":false},{"name":"x;rm -rf","enabled":true}]}'
+	exit 0
+fi
+echo "$*" >>"$KLOG"
+EOF
+chmod +x "$T/kbin/kscreen-doctor"
+sc() { HOME=$T/khome XDG_DATA_HOME= XDG_SESSION_TYPE=wayland NEBULA_LANG=fr KLOG=$T/klog PATH=$T/kbin:/usr/bin:/bin "$BIN" screen-colors "$@"; }
+sc 130 6500 100 >/dev/null
+P=$T/khome/.local/share/nebula/screen-colors/nebula-130-6500-100.icc
+[ -s "$P" ] || fail "screen-colors : profil ICC non écrit"
+grep -qxF "output.eDP-1.iccprofile.$P output.eDP-1.colorProfileSource.ICC" "$T/klog" || { cat "$T/klog"; fail "screen-colors : profil non posé"; }
+if grep -qF -e HDMI-A-1 -e "x;rm" "$T/klog"; then fail "screen-colors : écran éteint ou nom piégé réglé"; fi
+sc 100 6500 100 >/dev/null
+grep -qxF "output.eDP-1.colorProfileSource.sRGB output.eDP-1.iccprofile." "$T/klog" || fail "screen-colors : retour à l'origine absent"
+[ ! -e "$P" ] || fail "screen-colors : ancien profil non supprimé"
+: >"$T/klog"
+sc 100 6500 100 | grep -q "déjà d'origine" || fail "screen-colors : état d'origine non reconnu"
+[ ! -s "$T/klog" ] || fail "screen-colors : profil choisi dans KDE retiré sans raison"
+if sc 999 6500 100 2>/dev/null; then fail "screen-colors : valeur hors limites acceptée"; fi
+if sc "130;id" 6500 100 2>/dev/null; then fail "screen-colors : argument piégé accepté"; fi
 
 echo "▸ appel par lien symbolique et commandes refusées"
 ln -s "$BIN" "$T/autotune"

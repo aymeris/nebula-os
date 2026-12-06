@@ -33,7 +33,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
-            qt6-qpa-plugins qt6-declarative-dev
+            qt6-qpa-plugins qt6-declarative-dev liblcms2-dev pkg-config
       - name: Compilation
         run: |
           cmake -S store -B store/build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -50,6 +50,13 @@ jobs:
         run: bash .github/scripts/helper-test.sh store/build/nebula-helper
       - name: Outils du système (nebula-system) sur un faux PC
         run: bash .github/scripts/system-test.sh store/build/nebula-system
+      - name: Couleurs de l'écran (profils ICC relus par lcms2, comme KWin)
+        run: |
+          for look in "100 6500 100" "140 6500 108" "70 5000 90" "170 10000 120" "50 4000 80" "100 8500 100"; do
+            set -- $look
+            store/build/nebula-system screen-colors --profile /tmp/couleurs.icc "$1" "$2" "$3"
+            store/build/icc-check /tmp/couleurs.icc "$1" "$2" "$3"
+          done
       - name: Commandes du terminal (nebula-cli)
         run: bash .github/scripts/cli-test.sh store/build/nebula-cli
       - name: Traduction anglaise des outils en ligne de commande

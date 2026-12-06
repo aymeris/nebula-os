@@ -16,6 +16,7 @@
 
 #include "data.h"
 #include "daylight.h"
+#include "screencolors.h"
 
 static QString configPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nebula/settings.json";
@@ -235,6 +236,9 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "terminal_opacity") return intIn(30, 100);
     if (key == "font_size") return intIn(6, 24);
     if (key == "night_temp") return intIn(2500, 6500);
+    if (key == "screen_vibrance") return intIn(screencolors::kVibranceMin, screencolors::kVibranceMax);
+    if (key == "screen_temp") return intIn(screencolors::kTempMin, screencolors::kTempMax);
+    if (key == "screen_contrast") return intIn(screencolors::kContrastMin, screencolors::kContrastMax);
     if (key == "switcher") return inChoices(switchers(), s) ? QVariant(s) : def;
     if (key == "files_view") return intIn(0, 2);
     if (key == "auto_dark") return oneOf({"off", "hours", "sun"});
@@ -365,7 +369,7 @@ void Desktop::applyAll(const QString& message) {
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
-             "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
+             "screen_vibrance", "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
              "slow_keys", "bounce_keys", "mouse_keys", "visual_bell", "sound_theme", "lock_potd", "widget_monitor", "widget_perf"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
@@ -564,6 +568,8 @@ QList<QStringList> Desktop::commands(const QString& key) const {
         return {kw("kwinrc", {"NightColor"}, "Active", s.value("night_light").toBool() ? "true" : "false"),
                 kw("kwinrc", {"NightColor"}, "Mode", "Constant"),
                 kw("kwinrc", {"NightColor"}, "NightTemperature", S("night_temp")), KWIN_RECONFIGURE};
+    if (key == "screen_vibrance" || key == "screen_temp" || key == "screen_contrast")  // profil ICC posé par KWin
+        return {{"/usr/lib/nebula/nebula-system", "screen-colors", S("screen_vibrance"), S("screen_temp"), S("screen_contrast")}};
     if (key == "single_click")
         return {kw("kdeglobals", {"KDE"}, "SingleClick", s.value("single_click").toBool() ? "true" : "false"),
                 notifyChange(3)};
