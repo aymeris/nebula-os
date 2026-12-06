@@ -582,8 +582,12 @@ static QString shownCommand(const Operation* op) {
 void Backend::runProcess(Operation* op) {
     auto* proc = new QProcess(this);
     proc->setProcessChannelMode(QProcess::MergedChannels);
+    // Messages dans la langue du store : apt (LC_ALL) et outils de Nébula (LANGUAGE, lu par clitr.h ;
+    // pkexec garde ces deux variables). C.UTF-8 existe toujours, contrairement à en_US.UTF-8.
+    const bool en = I18n::active() == QLatin1String("en");
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert("LC_ALL", "fr_FR.UTF-8");
+    env.insert("LC_ALL", en ? QStringLiteral("C.UTF-8") : QStringLiteral("fr_FR.UTF-8"));
+    env.insert("LANGUAGE", en ? QStringLiteral("en") : QStringLiteral("fr"));
     proc->setProcessEnvironment(env);
     connect(proc, &QProcess::readyReadStandardOutput, op,
             [proc, op] { op->addOutput(QString::fromUtf8(proc->readAllStandardOutput())); });

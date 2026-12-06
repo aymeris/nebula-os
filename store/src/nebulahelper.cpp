@@ -35,7 +35,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
+
 namespace {
+
+QString TQ(const char* fr) { return QString::fromUtf8(T(fr)); }
 
 const QString kRecordDir = QStringLiteral("/var/lib/nebula/tools");
 const QStringList kSysPath = {"/usr/sbin", "/usr/bin", "/sbin", "/bin"};
@@ -82,7 +86,7 @@ int exec(const QStringList& argv, bool show, const QByteArray& input = {}, QByte
     if (captured) p.setStandardErrorFile(QProcess::nullDevice());  // lecture seule : erreurs ignorées
     p.start(argv.first(), argv.mid(1));
     if (!p.waitForStarted(-1)) {
-        if (show) warn(QStringLiteral("Programme introuvable : %1").arg(argv.first()));
+        if (show) warn(TQ("Programme introuvable : %1").arg(argv.first()));
         return 127;
     }
     if (!input.isEmpty()) p.write(input);
@@ -146,7 +150,7 @@ const QSet<QString>& removableFiles() {
 bool writeFile(const QString& path, const QByteArray& content, bool record = true) {
     if (record && removableFiles().contains(path) && !g_recFiles.contains(path)) g_recFiles << path;
     if (g_dry) {
-        print(QStringLiteral("  [simulation] écriture de %1").arg(path));
+        print(TQ("  [simulation] écriture de %1").arg(path));
         return true;
     }
     QDir().mkpath(QFileInfo(path).absolutePath());
@@ -170,8 +174,8 @@ bool available(const QString& pkg) {
 
 void aptRefresh() {
     if (g_refreshed) return;
-    say("Actualisation de la liste des paquets");
-    if (apt({"update"}) != 0) die("Impossible de contacter les dépôts (connexion Internet ?)");
+    say(T("Actualisation de la liste des paquets"));
+    if (apt({"update"}) != 0) die(T("Impossible de contacter les dépôts (connexion Internet ?)"));
     g_refreshed = true;
 }
 
@@ -185,10 +189,10 @@ void recordNew(const QStringList& pkgs) {
 void installOpt(const QStringList& pkgs) {
     QStringList ok, missing;
     for (const QString& p : pkgs) (available(p) ? ok : missing) << p;
-    if (!missing.isEmpty()) warn(QStringLiteral("Indisponible(s), ignoré(s) : %1").arg(missing.join(' ')));
+    if (!missing.isEmpty()) warn(TQ("Indisponible(s), ignoré(s) : %1").arg(missing.join(' ')));
     if (ok.isEmpty()) return;
     recordNew(ok);
-    if (apt(QStringList{"install"} + ok) != 0) die("L'installation a échoué");
+    if (apt(QStringList{"install"} + ok) != 0) die(T("L'installation a échoué"));
 }
 
 // Installation depuis une version précise (ex. trixie-backports) ; renvoie le code d'apt.
@@ -200,7 +204,7 @@ int aptInstallFrom(const QString& release, const QStringList& pkgs) {
 // ── dépôts ───────────────────────────────────────────────────────────
 // Ajoute contrib, non-free et non-free-firmware à chaque source Debian.
 void enableNonfree() {
-    say("Activation des dépôts contrib / non-free");
+    say(T("Activation des dépôts contrib / non-free"));
     static const QSet<QString> extra = {"contrib", "non-free", "non-free-firmware"};
     auto fix = [](const QString& path, bool deb822) {
         QFile f(path);
@@ -241,7 +245,7 @@ void enableNonfree() {
 
 void enableI386() {
     if (capture({"dpkg", "--print-foreign-architectures"}).split('\n').contains("i386")) return;
-    say("Activation de l'architecture 32 bits (jeux et programmes Windows)");
+    say(T("Activation de l'architecture 32 bits (jeux et programmes Windows)"));
     run({"dpkg", "--add-architecture", "i386"});
     g_refreshed = false;
 }
@@ -250,7 +254,7 @@ bool hasI386() { return capture({"dpkg", "--print-foreign-architectures"}).split
 void enableBackports() {
     const QString src = "/etc/apt/sources.list.d/nebula-backports.sources";
     if (!QFileInfo::exists(src)) {
-        say("Ajout du dépôt officiel Debian « backports » (noyau, Mesa et firmwares récents)");
+        say(T("Ajout du dépôt officiel Debian « backports » (noyau, Mesa et firmwares récents)"));
         writeFile(src, "Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie-backports\n"
                        "Components: main contrib non-free non-free-firmware\n", false);
         g_refreshed = false;
@@ -289,7 +293,7 @@ void kernelHeaders() {
 
 void secureBootNotice() {
     if (has("mokutil") && capture({"mokutil", "--sb-state"}).contains("enabled", Qt::CaseInsensitive))
-        warn("Secure Boot est actif : au redémarrage, choisissez « Enroll MOK » et saisissez le mot de passe demandé.");
+        warn(T("Secure Boot est actif : au redémarrage, choisissez « Enroll MOK » et saisissez le mot de passe demandé."));
 }
 
 void updateGrub() {
@@ -298,7 +302,7 @@ void updateGrub() {
 
 // ── pilotes graphiques ───────────────────────────────────────────────
 void doNvidia() {
-    if (!hasGpu("10de")) warn("Aucune carte NVIDIA détectée : installation quand même.");
+    if (!hasGpu("10de")) warn(T("Aucune carte NVIDIA détectée : installation quand même."));
     enableNonfree();
     aptRefresh();
     installOpt({"nvidia-detect"});
@@ -316,16 +320,16 @@ void doNvidia() {
     // on n'accepte qu'un nom de paquet NVIDIA bien formé
     static const QRegularExpression good("^nvidia-[a-z0-9.-]+$");
     if (!good.match(pkg).hasMatch()) pkg = "nvidia-driver";
-    say(QStringLiteral("Installation du pilote NVIDIA : %1").arg(pkg));
+    say(TQ("Installation du pilote NVIDIA : %1").arg(pkg));
     kernelHeaders();
     installOpt({pkg, "firmware-misc-nonfree", "firmware-nvidia-graphics", "nvidia-settings", "nvidia-vaapi-driver",
                 "nvidia-suspend-common", "libnvidia-egl-wayland1", "nvtop"});
-    say("Activation du mode noyau (indispensable pour Wayland)");
+    say(T("Activation du mode noyau (indispensable pour Wayland)"));
     writeFile("/etc/modprobe.d/nebula-nvidia.conf", "options nvidia-drm modeset=1 fbdev=1\n");
     run({"update-initramfs", "-u"});
     secureBootNotice();
-    say("Redémarrez l'ordinateur pour activer le pilote NVIDIA.");
-    say("Après le redémarrage, lancez « Tout mettre à jour » pour que les applications Flatpak utilisent aussi le pilote.");
+    say(T("Redémarrez l'ordinateur pour activer le pilote NVIDIA."));
+    say(T("Après le redémarrage, lancez « Tout mettre à jour » pour que les applications Flatpak utilisent aussi le pilote."));
 }
 
 void doAmd() {
@@ -334,11 +338,11 @@ void doAmd() {
     aptRefresh();
     static const QRegularExpression rdna4("Navi 4[0-9]|RX 90[0-9]0", QRegularExpression::CaseInsensitiveOption);
     if (rdna4.match(gpuLines().join('\n')).hasMatch())
-        say("Carte Radeon RDNA 4 détectée (RX 9060 / 9070) : noyau, firmware et Mesa les plus récents");
-    say("Noyau Linux et firmware AMD récents (backports)");
+        say(T("Carte Radeon RDNA 4 détectée (RX 9060 / 9070) : noyau, firmware et Mesa les plus récents"));
+    say(T("Noyau Linux et firmware AMD récents (backports)"));
     if (aptInstallFrom("trixie-backports", {"linux-image-amd64", "linux-headers-amd64", "firmware-amd-graphics"}) != 0)
-        warn("Backports indisponibles, on garde le noyau actuel.");
-    say("Pilotes AMD Radeon (Mesa / RADV) et outils");
+        warn(T("Backports indisponibles, on garde le noyau actuel."));
+    say(T("Pilotes AMD Radeon (Mesa / RADV) et outils"));
     apt({"full-upgrade"});
     installOpt({"mesa-vulkan-drivers", "mesa-va-drivers", "mesa-vdpau-drivers", "libvulkan1", "vulkan-tools",
                 "mesa-utils", "radeontop", "nvtop", "corectrl", "lm-sensors", "amd64-microcode"});
@@ -351,18 +355,18 @@ void doAmd() {
         if (g.open(QIODevice::ReadOnly) && g.readAll().contains("amdgpu.ppfeaturemask")) masked = true;
     }
     if (!masked) {
-        say("Déblocage du contrôle fréquence / tension / ventilateurs (CoreCtrl)");
+        say(T("Déblocage du contrôle fréquence / tension / ventilateurs (CoreCtrl)"));
         writeFile("/etc/default/grub.d/91-nebula-amdgpu.cfg",
                   "GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_CMDLINE_LINUX_DEFAULT amdgpu.ppfeaturemask=0xffffffff\"\n");
     }
     updateGrub();
-    say("Redémarrez pour profiter du nouveau noyau.");
+    say(T("Redémarrez pour profiter du nouveau noyau."));
 }
 
 void doIntel() {
     enableNonfree();
     aptRefresh();
-    say("Pilotes Intel (accélération vidéo et Vulkan)");
+    say(T("Pilotes Intel (accélération vidéo et Vulkan)"));
     installOpt({"firmware-intel-graphics", "firmware-misc-nonfree", "intel-media-va-driver-non-free",
                 "i965-va-driver-shaders", "mesa-vulkan-drivers", "mesa-va-drivers", "libvulkan1", "vulkan-tools",
                 "mesa-utils", "intel-gpu-tools", "vainfo"});
@@ -372,20 +376,20 @@ void doBroadcom() {
     enableNonfree();
     aptRefresh();
     kernelHeaders();
-    say("Pilote Wi-Fi Broadcom (wl)");
+    say(T("Pilote Wi-Fi Broadcom (wl)"));
     installOpt({"broadcom-sta-dkms", "firmware-brcm80211"});
     runQuiet({"modprobe", "-r", "b44", "b43", "b43legacy", "ssb", "brcmsmac", "bcma"});
-    if (runQuiet({"modprobe", "wl"}) != 0) warn("Le module sera chargé au prochain redémarrage.");
+    if (runQuiet({"modprobe", "wl"}) != 0) warn(T("Le module sera chargé au prochain redémarrage."));
 }
 
 // NVIDIA RTX 20 → RTX 50 : modules noyau ouverts (obligatoires pour Blackwell / RTX 50).
 void doNvidiaOpen() {
-    if (!hasGpu("10de")) warn("Aucune carte NVIDIA détectée : installation quand même.");
+    if (!hasGpu("10de")) warn(T("Aucune carte NVIDIA détectée : installation quand même."));
     enableNonfree();
     enableBackports();
     aptRefresh();
     kernelHeaders();
-    say("Pilote NVIDIA avec modules noyau ouverts (RTX 20, 30, 40 et 50)");
+    say(T("Pilote NVIDIA avec modules noyau ouverts (RTX 20, 30, 40 et 50)"));
     if (aptInstallFrom("trixie-backports", {"nvidia-open-kernel-dkms", "nvidia-driver", "firmware-nvidia-gsp"}) != 0)
         installOpt({"nvidia-open-kernel-dkms", "nvidia-driver", "firmware-nvidia-gsp"});
     installOpt({"firmware-misc-nonfree", "nvidia-settings", "nvidia-vaapi-driver", "nvidia-suspend-common",
@@ -394,30 +398,30 @@ void doNvidiaOpen() {
     writeFile("/etc/modprobe.d/nebula-nvidia.conf", "options nvidia-drm modeset=1 fbdev=1\n");
     run({"update-initramfs", "-u"});
     secureBootNotice();
-    say("Redémarrez pour activer le pilote. Les cartes GTX 10xx et plus anciennes utilisent « Pilote NVIDIA ».");
+    say(T("Redémarrez pour activer le pilote. Les cartes GTX 10xx et plus anciennes utilisent « Pilote NVIDIA »."));
 }
 
 void doNvidiaCuda() {
     enableNonfree();
     aptRefresh();
-    say("CUDA et OpenCL NVIDIA (Blender, IA locale, montage)");
+    say(T("CUDA et OpenCL NVIDIA (Blender, IA locale, montage)"));
     installOpt({"nvidia-cuda-toolkit", "nvidia-opencl-icd", "libcuda1", "libnvidia-encode1", "clinfo"});
-    say("Vérifiez avec « nvidia-smi » et « clinfo » après le redémarrage.");
+    say(T("Vérifiez avec « nvidia-smi » et « clinfo » après le redémarrage."));
 }
 
 void doAmdCompute() {
     enableNonfree();
     aptRefresh();
-    say("Calcul GPU AMD : OpenCL (rusticl), ROCm et outils");
+    say(T("Calcul GPU AMD : OpenCL (rusticl), ROCm et outils"));
     installOpt({"mesa-opencl-icd", "clinfo", "rocminfo", "rocm-smi", "libamdhip64-6", "hipcc", "radeontop"});
     writeFile("/etc/environment.d/90-nebula-rusticl.conf", "RUSTICL_ENABLE=radeonsi\n");
-    say("OpenCL Radeon activé (rusticl). Reconnectez-vous pour l'appliquer.");
+    say(T("OpenCL Radeon activé (rusticl). Reconnectez-vous pour l'appliquer."));
 }
 
 void doIntelCompute() {
     enableNonfree();
     aptRefresh();
-    say("Intel Arc / Xe / iGPU : OpenCL, Level Zero et encodage vidéo");
+    say(T("Intel Arc / Xe / iGPU : OpenCL, Level Zero et encodage vidéo"));
     installOpt({"firmware-intel-graphics", "intel-opencl-icd", "libze1", "libze-intel-gpu1",
                 "intel-media-va-driver-non-free", "libvpl2", "libmfx-gen1.2", "intel-gpu-tools", "clinfo", "vainfo"});
 }
@@ -426,7 +430,7 @@ void doVulkan() {
     enableNonfree();
     enableI386();
     aptRefresh();
-    say("Vulkan 64 et 32 bits pour toutes les cartes (Proton, Wine, jeux natifs)");
+    say(T("Vulkan 64 et 32 bits pour toutes les cartes (Proton, Wine, jeux natifs)"));
     installOpt({"libvulkan1", "libvulkan1:i386", "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "vulkan-tools",
                 "libgl1-mesa-dri:i386", "libglx-mesa0:i386"});
     if (hasGpu("10de") && installed("nvidia-driver"))
@@ -440,17 +444,17 @@ const QStringList kFirmwareBase = {"firmware-linux",  "firmware-linux-nonfree", 
 void doFirmwareAll() {
     enableNonfree();
     aptRefresh();
-    say("Tous les firmwares : Wi-Fi, Bluetooth, son, cartes graphiques, microcode");
+    say(T("Tous les firmwares : Wi-Fi, Bluetooth, son, cartes graphiques, microcode"));
     installOpt(kFirmwareBase + QStringList{"firmware-brcm80211", "firmware-libertas", "firmware-sof-signed",
                                            "firmware-amd-graphics", "firmware-intel-graphics",
                                            "firmware-nvidia-graphics", "firmware-intel-sound", "bluez-firmware",
                                            "amd64-microcode", "intel-microcode"});
     run({"update-initramfs", "-u"});
-    say("Redémarrez pour charger les nouveaux firmwares.");
+    say(T("Redémarrez pour charger les nouveaux firmwares."));
 }
 
 void doDriversAuto() {
-    say("Détection du matériel");
+    say(T("Détection du matériel"));
     const QStringList gpus = gpuLines();
     if (!gpus.isEmpty()) print(gpus.join('\n'));
     bool done = false;
@@ -465,40 +469,40 @@ void doDriversAuto() {
         }
     enableNonfree();
     aptRefresh();
-    say("Firmwares génériques");
+    say(T("Firmwares génériques"));
     installOpt(kFirmwareBase + QStringList{"firmware-sof-signed", "bluez-firmware", "amd64-microcode", "intel-microcode"});
-    if (!done) say("Carte graphique virtuelle ou inconnue : les pilotes libres intégrés suffisent.");
+    if (!done) say(T("Carte graphique virtuelle ou inconnue : les pilotes libres intégrés suffisent."));
 }
 
 // ── autres actions ───────────────────────────────────────────────────
 void doUpdateAll() {
     aptRefresh();
-    say("Mise à jour du système");
-    if (apt({"full-upgrade"}) != 0) die("La mise à jour a échoué");
+    say(T("Mise à jour du système"));
+    if (apt({"full-upgrade"}) != 0) die(T("La mise à jour a échoué"));
     if (has("flatpak")) {
-        say("Mise à jour des applications Flatpak (système)");
+        say(T("Mise à jour des applications Flatpak (système)"));
         run({"flatpak", "update", "-y", "--noninteractive", "--system"});
     }
 }
 
 void doClean() {
-    say("Suppression des paquets inutiles");
+    say(T("Suppression des paquets inutiles"));
     apt({"autoremove", "--purge"});
-    say("Vidage du cache APT");
+    say(T("Vidage du cache APT"));
     run({"apt-get", "clean"});
-    say("Suppression des runtimes Flatpak inutilisés");
+    say(T("Suppression des runtimes Flatpak inutilisés"));
     run({"flatpak", "uninstall", "-y", "--noninteractive", "--unused", "--system"});
-    say("Réduction des journaux système (7 jours)");
+    say(T("Réduction des journaux système (7 jours)"));
     run({"journalctl", "--vacuum-time=7d"});
 }
 
 // ── Lot B : outils installables et retirables ───────────────────────
 void doInputRemapper() {
     aptRefresh();
-    say("Installation d'Input Remapper (boutons de souris, touches et manettes)");
+    say(T("Installation d'Input Remapper (boutons de souris, touches et manettes)"));
     installOpt({"input-remapper"});
     run({"systemctl", "enable", "--now", "input-remapper.service"});
-    print("Ouvrez « Input Remapper » dans le menu pour réattribuer vos boutons.");
+    print(T("Ouvrez « Input Remapper » dans le menu pour réattribuer vos boutons."));
 }
 
 // ── Lot E : système ──────────────────────────────────────────────────
@@ -506,43 +510,43 @@ void doInputRemapper() {
 // (/var/lib/nebula/tools/kdeconnect.list, vault.list) : « Retirer » fonctionne dès le premier jour.
 void doKdeConnect() {
     aptRefresh();
-    say("KDE Connect : téléphone et PC ensemble (notifications, fichiers, presse-papiers, télécommande)");
+    say(T("KDE Connect : téléphone et PC ensemble (notifications, fichiers, presse-papiers, télécommande)"));
     installOpt({"kdeconnect"});
     if (has("ufw")) {
         runQuiet({"ufw", "allow", "1714:1764/udp", "comment", "KDEConnect"});
         runQuiet({"ufw", "allow", "1714:1764/tcp", "comment", "KDEConnect"});
     }
-    print("Installez « KDE Connect » sur votre téléphone (Play Store, F-Droid ou App Store), puis associez-le.");
+    print(T("Installez « KDE Connect » sur votre téléphone (Play Store, F-Droid ou App Store), puis associez-le."));
 }
 
 void doVault() {
     aptRefresh();
-    say("Coffres-forts Plasma Vault : dossiers chiffrés, ouverts par mot de passe");
+    say(T("Coffres-forts Plasma Vault : dossiers chiffrés, ouverts par mot de passe"));
     installOpt({"plasma-vault", "gocryptfs"});
-    print("Icône cadenas de la barre des tâches › « Créer un nouveau coffre ».");
+    print(T("Icône cadenas de la barre des tâches › « Créer un nouveau coffre »."));
 }
 
 void doOpenSnitch() {
     aptRefresh();
-    say("OpenSnitch : pare-feu applicatif (demande l'autorisation avant qu'un programme se connecte)");
+    say(T("OpenSnitch : pare-feu applicatif (demande l'autorisation avant qu'un programme se connecte)"));
     installOpt({"opensnitch", "python3-opensnitch-ui"});
-    print("Ouvrez « OpenSnitch » dans le menu. Pour le mettre en pause : « Retirer » ou désactivez-le dans sa fenêtre.");
+    print(T("Ouvrez « OpenSnitch » dans le menu. Pour le mettre en pause : « Retirer » ou désactivez-le dans sa fenêtre."));
 }
 
 // ── réseau : tester SES serveurs et se défendre (rien d'offensif) ────
 void doLoadTest() {
     aptRefresh();
-    say("Test de charge : mesurez la tenue de VOS serveurs et de votre réseau");
+    say(T("Test de charge : mesurez la tenue de VOS serveurs et de votre réseau"));
     installOpt({"iperf3", "apache2-utils", "siege", "wrk"});
-    print("Débit entre deux de vos PC : « iperf3 -s » sur l'un, « iperf3 -c <adresse> » sur l'autre.");
-    print("Site web : « ab -n 1000 -c 20 http://votre-serveur/ », « siege -c 20 -t 30S URL » ou « wrk -d 30s URL ».");
-    warn("Testez uniquement vos propres serveurs, ou ceux pour lesquels vous avez une autorisation écrite : "
-         "surcharger le serveur de quelqu'un d'autre est illégal.");
+    print(T("Débit entre deux de vos PC : « iperf3 -s » sur l'un, « iperf3 -c <adresse> » sur l'autre."));
+    print(T("Site web : « ab -n 1000 -c 20 http://votre-serveur/ », « siege -c 20 -t 30S URL » ou « wrk -d 30s URL »."));
+    warn(T("Testez uniquement vos propres serveurs, ou ceux pour lesquels vous avez une autorisation écrite : "
+         "surcharger le serveur de quelqu'un d'autre est illégal."));
 }
 
 void doNetDefense() {
     aptRefresh();
-    say("Défense réseau : blocage des essais de mots de passe (fail2ban) et suivi du trafic");
+    say(T("Défense réseau : blocage des essais de mots de passe (fail2ban) et suivi du trafic"));
     installOpt({"fail2ban", "python3-systemd", "iftop", "nload", "bmon", "nethogs", "vnstat"});
     // fail2ban lit le journal systemd (Debian n'a plus de /var/log/auth.log par défaut)
     writeFile("/etc/fail2ban/jail.d/nebula.local",
@@ -551,13 +555,13 @@ void doNetDefense() {
     run({"systemctl", "enable", "--now", "fail2ban.service"});
     run({"systemctl", "restart", "fail2ban.service"});
     runQuiet({"systemctl", "enable", "--now", "vnstat.service"});
-    print("Adresses bloquées : « sudo fail2ban-client status sshd ». Trafic en direct : « sudo iftop », « nload », "
-          "« bmon », « sudo nethogs » (par programme). Historique : « vnstat ».");
+    print(T("Adresses bloquées : « sudo fail2ban-client status sshd ». Trafic en direct : « sudo iftop », « nload », "
+          "« bmon », « sudo nethogs » (par programme). Historique : « vnstat »."));
 }
 
 void doIds() {
     aptRefresh();
-    say("Détection d'intrusion (Suricata) : analyse le trafic de ce PC et note les attaques connues");
+    say(T("Détection d'intrusion (Suricata) : analyse le trafic de ce PC et note les attaques connues"));
     installOpt({"suricata", "suricata-update"});
     // interface surveillée = celle de la route par défaut (eth0 dans la configuration d'origine)
     static const QRegularExpression dev(QStringLiteral("\\bdev ([A-Za-z0-9._-]{1,15})\\b"));
@@ -569,37 +573,37 @@ void doIds() {
         f.close();
         static const QRegularExpression eth0(QStringLiteral("(-\\s+interface:\\s*)eth0\\b"));
         if (yaml.contains(eth0)) {
-            say(QStringLiteral("Interface surveillée : %1").arg(iface));
+            say(TQ("Interface surveillée : %1").arg(iface));
             writeFile(conf, yaml.replace(eth0, "\\1" + iface).toUtf8(), false);
         }
     } else if (iface.isEmpty()) {
-        warn("Aucune connexion réseau active : l'interface surveillée reste celle de la configuration d'origine.");
+        warn(T("Aucune connexion réseau active : l'interface surveillée reste celle de la configuration d'origine."));
     }
     if (has("suricata-update") || g_dry) {
-        say("Téléchargement des règles libres (Emerging Threats Open)");
-        if (run({"suricata-update"}) != 0) warn("Règles non mises à jour (connexion Internet ?) : nouvel essai au prochain lancement.");
+        say(T("Téléchargement des règles libres (Emerging Threats Open)"));
+        if (run({"suricata-update"}) != 0) warn(T("Règles non mises à jour (connexion Internet ?) : nouvel essai au prochain lancement."));
     }
     run({"systemctl", "enable", "--now", "suricata.service"});
     run({"systemctl", "restart", "suricata.service"});
-    print("Alertes : /var/log/suricata/fast.log (« sudo tail -f /var/log/suricata/fast.log »). "
-          "Suricata utilise un peu de processeur et de mémoire : « Retirer » l'enlève complètement.");
+    print(T("Alertes : /var/log/suricata/fast.log (« sudo tail -f /var/log/suricata/fast.log »). "
+          "Suricata utilise un peu de processeur et de mémoire : « Retirer » l'enlève complètement."));
 }
 
 // Mullvad VPN : dépôt officiel, signé par la clé de Mullvad embarquée dans Nébula OS
 // (empreinte A119 8702 FC3E 0A09 A9AE 5B75 D5A1 D4F2 66DE 8DDF, vérifiée à l'ajout dans le projet).
 void doMullvad() {
     const QString key = "/usr/share/nebula/mullvad-keyring.asc";
-    if (!g_dry && !QFileInfo::exists(key)) die("Clé du dépôt Mullvad absente : réinstallez le paquet nebula-os-core.");
-    say("Ajout du dépôt officiel de Mullvad VPN (signé)");
+    if (!g_dry && !QFileInfo::exists(key)) die(T("Clé du dépôt Mullvad absente : réinstallez le paquet nebula-os-core."));
+    say(T("Ajout du dépôt officiel de Mullvad VPN (signé)"));
     writeFile("/etc/apt/sources.list.d/mullvad.sources",
               "Types: deb\nURIs: https://repository.mullvad.net/deb/stable\nSuites: stable\nComponents: main\n"
               "Architectures: amd64\nSigned-By: /usr/share/nebula/mullvad-keyring.asc\n");
     g_refreshed = false;
     aptRefresh();
-    say("Installation de Mullvad VPN");
+    say(T("Installation de Mullvad VPN"));
     recordNew({"mullvad-vpn"});
-    if (apt({"install", "mullvad-vpn"}) != 0) die("L'installation de Mullvad VPN a échoué");
-    print("Ouvrez « Mullvad VPN » dans le menu et entrez votre numéro de compte Mullvad.");
+    if (apt({"install", "mullvad-vpn"}) != 0) die(T("L'installation de Mullvad VPN a échoué"));
+    print(T("Ouvrez « Mullvad VPN » dans le menu et entrez votre numéro de compte Mullvad."));
 }
 
 void setLineValue(const QString& path, const QString& key, const QString& line);
@@ -608,12 +612,12 @@ void setLineValue(const QString& path, const QString& key, const QString& line);
 // Paquet officiel du projet, publié dans le dépôt Nébula (packaging/third-party.sh, SHA-256 épinglé).
 void doLact() {
     aptRefresh();
-    say("LACT : réglages de la carte graphique (fréquences, ventilateurs, limite de puissance)");
+    say(T("LACT : réglages de la carte graphique (fréquences, ventilateurs, limite de puissance)"));
     if (!g_dry && !available("lact"))
-        die("LACT vient du dépôt Nébula : activez « Mises à jour de Nébula OS » dans Automatismes, puis réessayez.");
+        die(T("LACT vient du dépôt Nébula : activez « Mises à jour de Nébula OS » dans Automatismes, puis réessayez."));
     installOpt({"lact"});
     run({"systemctl", "enable", "--now", "lactd.service"});
-    print("Ouvrez « LACT » dans le menu : vos réglages seront réappliqués à chaque démarrage.");
+    print(T("Ouvrez « LACT » dans le menu : vos réglages seront réappliqués à chaque démarrage."));
 }
 
 // Mode console : session « Nébula Console » (gamescope + Steam en mode Big Picture) à l'écran de connexion.
@@ -622,25 +626,25 @@ const QString kSessionConf = "/etc/sddm.conf.d/zz-nebula-session.conf";
 void doConsole() {
     enableBackports();
     aptRefresh();
-    say("Mode console : Steam en plein écran, comme une console de salon");
+    say(T("Mode console : Steam en plein écran, comme une console de salon"));
     // gamescope n'existe que dans trixie-backports
     if (!installed("gamescope") && aptInstallFrom("trixie-backports", {"gamescope"}) != 0) installOpt({"gamescope"});
-    if (!g_dry && !has("gamescope")) die("gamescope n'a pas pu être installé.");
+    if (!g_dry && !has("gamescope")) die(T("gamescope n'a pas pu être installé."));
     writeFile(kConsoleSession,
               "[Desktop Entry]\nType=Application\nName=Nébula Console\n"
               "Comment=Steam en plein écran (manette), comme une console de salon\n"
               "Exec=/usr/lib/nebula/nebula-system console-session\nDesktopNames=gamescope\n");
-    print("À l'écran de connexion, choisissez « Nébula Console » (en bas à gauche).");
-    print("Retour au bureau : quittez Steam (Menu › Éteindre › Quitter Steam), puis choisissez « Plasma ».");
+    print(T("À l'écran de connexion, choisissez « Nébula Console » (en bas à gauche)."));
+    print(T("Retour au bureau : quittez Steam (Menu › Éteindre › Quitter Steam), puis choisissez « Plasma »."));
 }
 
 // Session proposée à l'écran de connexion : desktop | console
 int doDefaultSession(const QString& v) {
     const bool console = v == "console";
     if (console && !g_dry && !QFileInfo::exists(kConsoleSession))
-        die("Installez d'abord le mode console (Boîte à outils › Mode console).");
+        die(T("Installez d'abord le mode console (Boîte à outils › Mode console)."));
     const QString session = console ? kConsoleSession : "/usr/share/wayland-sessions/plasma.desktop";
-    say(console ? "Au démarrage : Nébula Console" : "Au démarrage : bureau Plasma");
+    say(console ? T("Au démarrage : Nébula Console") : T("Au démarrage : bureau Plasma"));
     // connexion automatique éventuelle (réglée par l'installateur) : même session
     if (console)
         writeFile(kSessionConf, "# Nébula OS : session au démarrage (Nébula Store › Mode console)\n"
@@ -680,18 +684,18 @@ QStringList parentalRules() {
 int doParentalHours(const QString& user, const QString& hours) {
     static const QRegularExpression userRe("^[a-z_][a-z0-9_-]{0,31}$");
     static const QRegularExpression hoursRe("^([01][0-9]|2[0-4])-([01][0-9]|2[0-4])$");
-    if (!userRe.match(user).hasMatch()) die("Nom de compte invalide.");
+    if (!userRe.match(user).hasMatch()) die(T("Nom de compte invalide."));
     const QStringList pw = capture({"getent", "passwd", user}).trimmed().split(':');
     const uint uid = pw.value(2).toUInt();
-    if (pw.size() < 7 || uid < 1000 || uid >= 60000) die("Ce compte n'est pas un compte utilisateur ordinaire.");
+    if (pw.size() < 7 || uid < 1000 || uid >= 60000) die(T("Ce compte n'est pas un compte utilisateur ordinaire."));
     const QStringList groups = capture({"id", "-nG", user}).split(' ', Qt::SkipEmptyParts);
     for (const QString& g : {"sudo", "adm", "wheel", "root"})
-        if (groups.contains(g)) die("Ce compte est administrateur : les horaires ne s'appliquent qu'aux comptes enfants.");
+        if (groups.contains(g)) die(T("Ce compte est administrateur : les horaires ne s'appliquent qu'aux comptes enfants."));
     QString rule;
     if (hours != "off") {
         const auto m = hoursRe.match(hours);
         const int from = m.captured(1).toInt(), to = m.captured(2).toInt();
-        if (!m.hasMatch() || from >= to) die("Horaires invalides (exemple : 08-21).");
+        if (!m.hasMatch() || from >= to) die(T("Horaires invalides (exemple : 08-21)."));
         rule = QStringLiteral("*;*;%1;Al%2-%3").arg(user).arg(from * 100, 4, 10, QChar('0')).arg(to == 24 ? 2359 : to * 100, 4, 10, QChar('0'));
     }
     QStringList rules = parentalRules();
@@ -713,8 +717,8 @@ int doParentalHours(const QString& user, const QString& hours) {
     if (!rules.isEmpty()) out += kTimeBegin + '\n' + rules.join('\n').toUtf8() + '\n' + kTimeEnd + '\n';
     writeFile(kTimeConf, out, false);
     run({"pam-auth-update", "--package", rules.isEmpty() ? "--disable" : "--enable", "nebula-time"});
-    say(rule.isEmpty() ? QStringLiteral("%1 : plus de limite d'horaires").arg(user)
-                       : QStringLiteral("%1 : connexion autorisée de %2 h à %3 h (vérifiée à chaque connexion)")
+    say(rule.isEmpty() ? TQ("%1 : plus de limite d'horaires").arg(user)
+                       : TQ("%1 : connexion autorisée de %2 h à %3 h (vérifiée à chaque connexion)")
                              .arg(user, hours.section('-', 0, 0), hours.section('-', 1, 1)));
     return 0;
 }
@@ -726,9 +730,9 @@ const QString kGuestMount = "/etc/systemd/system/home-invite.mount";
 void guestSession(bool on) {
     const QStringList pw = capture({"getent", "passwd", "invite"}).trimmed().split(':');
     const bool exists = pw.size() >= 7;
-    if (exists && !pw.at(4).contains("Nébula")) die("Un compte « invite » existe déjà sur ce PC : il n'a pas été créé par Nébula OS.");
+    if (exists && !pw.at(4).contains("Nébula")) die(T("Un compte « invite » existe déjà sur ce PC : il n'a pas été créé par Nébula OS."));
     if (!on) {
-        say("Session invité désactivée");
+        say(T("Session invité désactivée"));
         run({"systemctl", "disable", "--now", "home-invite.mount"});
         if (exists) {
             run({"userdel", "invite"});
@@ -745,12 +749,12 @@ void guestSession(bool on) {
         run({"systemctl", "daemon-reload"});
         return;
     }
-    say("Session invité : un compte « Invité » sans mot de passe, effacé à chaque déconnexion");
+    say(T("Session invité : un compte « Invité » sans mot de passe, effacé à chaque déconnexion"));
     if (!exists) run({"useradd", "--create-home", "--comment", "Invité (Nébula)", "--shell", "/bin/bash", "invite"});
     run({"passwd", "--delete", "invite"});
     const QStringList now = capture({"getent", "passwd", "invite"}).trimmed().split(':');
     const QString uid = now.value(2, g_dry ? "1999" : QString()), gid = now.value(3, g_dry ? "1999" : QString());
-    if (uid.toUInt() < 1000) die("Création du compte invité impossible.");
+    if (uid.toUInt() < 1000) die(T("Création du compte invité impossible."));
     writeFile(kGuestMount, QStringLiteral("[Unit]\nDescription=Nébula OS — dossier de la session invité (effacé à chaque déconnexion)\n\n"
                                           "[Mount]\nWhat=tmpfs\nWhere=/home/invite\nType=tmpfs\n"
                                           "Options=mode=0700,uid=%1,gid=%2,size=25%%,nosuid,nodev\n\n"
@@ -765,38 +769,38 @@ void guestSession(bool on) {
               "ExecStopPost=+/usr/bin/systemctl --no-block restart home-invite.mount\n", false);
     run({"systemctl", "daemon-reload"});
     run({"systemctl", "enable", "--now", "home-invite.mount"});
-    print("« Invité » apparaît sur l'écran de connexion (sans mot de passe). Tout est effacé à la déconnexion.");
+    print(T("« Invité » apparaît sur l'écran de connexion (sans mot de passe). Tout est effacé à la déconnexion."));
 }
 
 void doCoreCtrl() {
     aptRefresh();
-    say("Installation de CoreCtrl (profils carte graphique et processeur par jeu)");
+    say(T("Installation de CoreCtrl (profils carte graphique et processeur par jeu)"));
     installOpt({"corectrl"});
 }
 
 void doAndroidMirror() {
     aptRefresh();
-    say("Installation de scrcpy et adb (écran du téléphone Android sur le PC)");
+    say(T("Installation de scrcpy et adb (écran du téléphone Android sur le PC)"));
     installOpt({"scrcpy", "adb"});
-    print("Sur le téléphone : Paramètres → À propos → touchez 7 fois « Numéro de build »,");
-    print("puis Options pour les développeurs → activez « Débogage USB ».");
-    print("Branchez le câble, acceptez la demande sur le téléphone, puis tapez « scrcpy » dans un terminal.");
+    print(T("Sur le téléphone : Paramètres → À propos → touchez 7 fois « Numéro de build »,"));
+    print(T("puis Options pour les développeurs → activez « Débogage USB »."));
+    print(T("Branchez le câble, acceptez la demande sur le téléphone, puis tapez « scrcpy » dans un terminal."));
 }
 
 void doPhotorec() {
     aptRefresh();
-    say("Installation de PhotoRec et TestDisk (récupération de fichiers effacés)");
+    say(T("Installation de PhotoRec et TestDisk (récupération de fichiers effacés)"));
     installOpt({"testdisk"});
-    print("Lancez « sudo photorec » dans un terminal. Enregistrez toujours les fichiers retrouvés");
-    print("sur un AUTRE disque que celui que vous récupérez.");
+    print(T("Lancez « sudo photorec » dans un terminal. Enregistrez toujours les fichiers retrouvés"));
+    print(T("sur un AUTRE disque que celui que vous récupérez."));
 }
 
 void doIphone() {
     aptRefresh();
-    say("Installation de la prise en charge des iPhone et iPad");
+    say(T("Installation de la prise en charge des iPhone et iPad"));
     installOpt({"libimobiledevice-utils", "ifuse", "usbmuxd"});
-    print("Branchez l'appareil, déverrouillez-le et touchez « Se fier à cet ordinateur » :");
-    print("ses photos apparaissent dans l'explorateur de fichiers.");
+    print(T("Branchez l'appareil, déverrouillez-le et touchez « Se fier à cet ordinateur » :"));
+    print(T("ses photos apparaissent dans l'explorateur de fichiers."));
 }
 
 // « Nébula Docteur » : diagnostic en lecture seule ; chaque réparation est proposée, jamais forcée.
@@ -807,43 +811,43 @@ void doDoctor() {
         print(QStringLiteral("    → %1").arg(fix));
         ++issues;
     };
-    say("Espace disque");
+    say(T("Espace disque"));
     for (const QString& path : {QStringLiteral("/"), QStringLiteral("/home")}) {
         const QStorageInfo si(path);
         if (!si.isValid() || si.bytesTotal() <= 0 || (path == "/home" && si.rootPath() == "/")) continue;
         const double freeGb = si.bytesAvailable() / 1e9, pct = 100.0 * si.bytesAvailable() / si.bytesTotal();
-        print(QStringLiteral("  %1 : %2 Go libres (%3 %)").arg(path).arg(freeGb, 0, 'f', 1).arg(pct, 0, 'f', 0));
+        print(TQ("  %1 : %2 Go libres (%3 %)").arg(path).arg(freeGb, 0, 'f', 1).arg(pct, 0, 'f', 0));
         if (pct < 10 || freeGb < 5)
-            problem(QStringLiteral("Peu d'espace libre sur %1").arg(path), "Boîte à outils → « Nettoyer le système »");
+            problem(TQ("Peu d'espace libre sur %1").arg(path), T("Boîte à outils → « Nettoyer le système »"));
     }
-    say("Paquets du système");
+    say(T("Paquets du système"));
     const int beforePkgs = issues;
     if (!capture({"dpkg", "--audit"}).trimmed().isEmpty())
-        problem("Des paquets sont à moitié installés", "Dans un terminal : sudo dpkg --configure -a");
+        problem(T("Des paquets sont à moitié installés"), T("Dans un terminal : sudo dpkg --configure -a"));
     int code = 0;
     capture({"apt-get", "check"}, &code);
-    if (code != 0) problem("Des dépendances sont cassées", "Dans un terminal : sudo apt --fix-broken install");
-    if (issues == beforePkgs) print("  ✓ Paquets en bon état");
-    say("Applications Flatpak");
+    if (code != 0) problem(T("Des dépendances sont cassées"), T("Dans un terminal : sudo apt --fix-broken install"));
+    if (issues == beforePkgs) print(T("  ✓ Paquets en bon état"));
+    say(T("Applications Flatpak"));
     if (!has("flatpak")) {
-        print("  Flatpak n'est pas installé.");
+        print(T("  Flatpak n'est pas installé."));
     } else if (!capture({"flatpak", "remotes", "--system", "--columns=name"}).split('\n').contains("flathub")) {
-        problem("La source Flathub est absente", "Boîte à outils → « Réparer Flatpak »");
+        problem(T("La source Flathub est absente"), T("Boîte à outils → « Réparer Flatpak »"));
     } else {
-        print("  ✓ Flathub configuré");
+        print(T("  ✓ Flathub configuré"));
     }
     say("Services");
     const QStringList failed = capture({"systemctl", "--failed", "--no-legend", "--plain"}).split('\n', Qt::SkipEmptyParts);
-    for (const QString& l : failed) problem(QStringLiteral("Service en échec : %1").arg(l.section(' ', 0, 0)),
-                                            "Boîte à outils → « Signaler un problème » pour obtenir de l'aide");
-    if (failed.isEmpty()) print("  ✓ Aucun service en échec");
-    say(issues ? QStringLiteral("%1 point(s) à vérifier — rien n'a été modifié : les réparations sont proposées, jamais forcées").arg(issues)
-               : QStringLiteral("Aucun problème trouvé ✓"));
+    for (const QString& l : failed) problem(TQ("Service en échec : %1").arg(l.section(' ', 0, 0)),
+                                            T("Boîte à outils → « Signaler un problème » pour obtenir de l'aide"));
+    if (failed.isEmpty()) print(T("  ✓ Aucun service en échec"));
+    say(issues ? TQ("%1 point(s) à vérifier — rien n'a été modifié : les réparations sont proposées, jamais forcées").arg(issues)
+               : TQ("Aucun problème trouvé ✓"));
 }
 
 // Santé de la batterie (capacité actuelle / d'origine) et des disques (SMART)
 void doHealth() {
-    say("Batterie");
+    say(T("Batterie"));
     bool battery = false;
     const QString ps = "/sys/class/power_supply";
     for (const QString& b : QDir(ps).entryList({"BAT*"}, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System)) {
@@ -856,16 +860,16 @@ void doHealth() {
         const int cycles = int(num("cycle_count"));
         battery = true;
         if (design > 0)
-            print(QStringLiteral("  %1 : santé %2 % (capacité actuelle par rapport à l'origine)%3")
+            print(TQ("  %1 : santé %2 % (capacité actuelle par rapport à l'origine)%3")
                       .arg(b).arg(qRound(100 * full / design))
-                      .arg(cycles > 0 ? QStringLiteral(", %1 cycles de charge").arg(cycles) : QString()));
+                      .arg(cycles > 0 ? TQ(", %1 cycles de charge").arg(cycles) : QString()));
         else
-            print(QStringLiteral("  %1 : la batterie n'indique pas sa capacité d'origine").arg(b));
+            print(TQ("  %1 : la batterie n'indique pas sa capacité d'origine").arg(b));
     }
-    if (!battery) print("  Pas de batterie (PC fixe).");
-    say("Disques");
+    if (!battery) print(T("  Pas de batterie (PC fixe)."));
+    say(T("Disques"));
     if (!has("smartctl")) {
-        print("  smartmontools n'est pas installé : impossible de lire l'état SMART des disques.");
+        print(T("  smartmontools n'est pas installé : impossible de lire l'état SMART des disques."));
         return;
     }
     static const QRegularExpression dev("^[a-z0-9]+$");
@@ -873,9 +877,9 @@ void doHealth() {
         const QStringList f = l.simplified().split(' ');
         if (f.size() != 2 || f[1] != "disk" || !dev.match(f[0]).hasMatch() || f[0].startsWith("zram")) continue;
         const QString out = capture({"smartctl", "-H", "/dev/" + f[0]});
-        if (out.contains("PASSED") || out.contains(": OK")) print(QStringLiteral("  ✓ /dev/%1 : en bonne santé").arg(f[0]));
-        else if (out.contains("FAILED")) warn(QStringLiteral("/dev/%1 : le disque signale une panne prochaine — sauvegardez vos fichiers").arg(f[0]));
-        else print(QStringLiteral("  /dev/%1 : état SMART non disponible").arg(f[0]));
+        if (out.contains("PASSED") || out.contains(": OK")) print(TQ("  ✓ /dev/%1 : en bonne santé").arg(f[0]));
+        else if (out.contains("FAILED")) warn(TQ("/dev/%1 : le disque signale une panne prochaine — sauvegardez vos fichiers").arg(f[0]));
+        else print(TQ("  /dev/%1 : état SMART non disponible").arg(f[0]));
     }
 }
 
@@ -896,7 +900,7 @@ QStringList installedDebs() {
 
 void saveDebs(const QStringList& pkgs) {
     if (g_dry) {
-        print(QStringLiteral("  [simulation] liste des paquets .deb : %1").arg(pkgs.join(' ')));
+        print(TQ("  [simulation] liste des paquets .deb : %1").arg(pkgs.join(' ')));
         return;
     }
     QDir().mkpath(QFileInfo(kDebList).absolutePath());
@@ -906,13 +910,13 @@ void saveDebs(const QStringList& pkgs) {
 }
 
 int doInstallDeb(const QString& path) {
-    say(QStringLiteral("Installation d'un paquet .deb (source inconnue : vérifiée, puis installée)"));
+    say(TQ("Installation d'un paquet .deb (source inconnue : vérifiée, puis installée)"));
     const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) die("Fichier introuvable ou lien symbolique refusé.");
+    if (fd < 0) die(T("Fichier introuvable ou lien symbolique refusé."));
     struct stat st {};
     if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 64 || st.st_size > (2LL << 30)) {
         ::close(fd);
-        die("Ce n'est pas un paquet .deb valide (fichier ordinaire de 2 Go au plus).");
+        die(T("Ce n'est pas un paquet .deb valide (fichier ordinaire de 2 Go au plus)."));
     }
     const QString dir = g_dry ? QDir::tempPath() + "/nebula-deb-" + QString::number(::getpid()) : "/var/cache/nebula/deb";
     QDir().mkpath(dir);
@@ -920,17 +924,17 @@ int doInstallDeb(const QString& path) {
     const QString copy = dir + "/paquet.deb";
     QFile::remove(copy);
     QFile in, out(copy);
-    if (!in.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) || !out.open(QIODevice::WriteOnly)) die("Copie impossible.");
+    if (!in.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) || !out.open(QIODevice::WriteOnly)) die(T("Copie impossible."));
     while (!in.atEnd()) {
         const QByteArray chunk = in.read(1 << 20);
-        if (chunk.isEmpty() || out.write(chunk) != chunk.size()) die("Copie interrompue.");
+        if (chunk.isEmpty() || out.write(chunk) != chunk.size()) die(T("Copie interrompue."));
     }
     out.close();
     in.close();
     QFile head(copy);
     if (!head.open(QIODevice::ReadOnly) || !head.read(21).startsWith("!<arch>\ndebian-binary")) {
         QFile::remove(copy);
-        die("Ce fichier n'est pas un paquet Debian.");
+        die(T("Ce fichier n'est pas un paquet Debian."));
     }
     head.close();
     int code = 0;
@@ -938,34 +942,34 @@ int doInstallDeb(const QString& path) {
     const QString arch = capture({"dpkg-deb", "-f", copy, "Architecture"}).trimmed();
     if (code != 0 || !kPkgName.match(pkg).hasMatch()) {
         QFile::remove(copy);
-        die("Paquet illisible.");
+        die(T("Paquet illisible."));
     }
     if (arch != "amd64" && arch != "all") {
         QFile::remove(copy);
-        die(QStringLiteral("Ce paquet est prévu pour un autre type de processeur (%1).").arg(arch.left(20)));
+        die(TQ("Ce paquet est prévu pour un autre type de processeur (%1).").arg(arch.left(20)));
     }
     if (pkg.startsWith("nebula-os")) {
         QFile::remove(copy);
-        die("Les paquets de Nébula OS arrivent par les mises à jour, pas par un fichier.");
+        die(T("Les paquets de Nébula OS arrivent par les mises à jour, pas par un fichier."));
     }
     print(QStringLiteral("  Paquet : %1 (%2)").arg(pkg, arch));
     aptRefresh();
     const int rc = apt({"install", copy});
     QFile::remove(copy);
     if (g_dry) QDir(dir).removeRecursively();
-    if (rc != 0) die("L'installation a échoué (dépendances manquantes ?).");
+    if (rc != 0) die(T("L'installation a échoué (dépendances manquantes ?)."));
     QStringList debs = installedDebs();
     if (!debs.contains(pkg)) debs << pkg;
     saveDebs(debs);
-    print(QStringLiteral("  ✓ %1 installé — retirable depuis Nébula Store (Installées)").arg(pkg));
+    print(TQ("  ✓ %1 installé — retirable depuis Nébula Store (Installées)").arg(pkg));
     return 0;
 }
 
 int doRemoveDeb(const QString& pkg) {
     QStringList debs = installedDebs();
-    if (!debs.contains(pkg)) die("Ce paquet n'a pas été installé par Nébula Store.");
-    say(QStringLiteral("Retrait de %1").arg(pkg));
-    if (apt({"remove", pkg}) != 0) die("Le retrait a échoué.");
+    if (!debs.contains(pkg)) die(T("Ce paquet n'a pas été installé par Nébula Store."));
+    say(TQ("Retrait de %1").arg(pkg));
+    if (apt({"remove", pkg}) != 0) die(T("Le retrait a échoué."));
     debs.removeAll(pkg);
     saveDebs(debs);
     return 0;
@@ -989,7 +993,7 @@ void writeThresholds(int pct) {
         }
         QFile file(f);
         if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::number(pct)) < 0)
-            warn(QStringLiteral("La batterie a refusé la limite de %1 %").arg(pct));
+            warn(TQ("La batterie a refusé la limite de %1 %").arg(pct));
     }
 }
 int doBatteryLimit(const QString& v) {
@@ -999,16 +1003,16 @@ int doBatteryLimit(const QString& v) {
         if (pct >= 60 && pct <= 100) writeThresholds(pct);
         return 0;
     }
-    if (batteryThresholds().isEmpty()) die("Cette batterie ne permet pas de limiter la charge.");
+    if (batteryThresholds().isEmpty()) die(T("Cette batterie ne permet pas de limiter la charge."));
     if (v == "off") {
-        say("Limite de charge désactivée : la batterie se charge à 100 %");
+        say(T("Limite de charge désactivée : la batterie se charge à 100 %"));
         if (!g_dry) QFile::remove(kBatteryConf);
         writeThresholds(100);
         run({"systemctl", "disable", "nebula-battery-limit.service"});
         return 0;
     }
     const int pct = v.toInt();
-    say(QStringLiteral("La batterie s'arrêtera de charger à %1 % (elle s'use moins vite)").arg(pct));
+    say(TQ("La batterie s'arrêtera de charger à %1 % (elle s'use moins vite)").arg(pct));
     writeFile(kBatteryConf, QByteArray::number(pct) + '\n', false);
     writeThresholds(pct);
     run({"systemctl", "enable", "nebula-battery-limit.service"});
@@ -1017,8 +1021,8 @@ int doBatteryLimit(const QString& v) {
 
 // Fréquence du nettoyage automatique (nebula-clean.timer, interrupteur « auto-clean »)
 int doCleanFrequency(const QString& v) {
-    say(v == "daily" ? "Nettoyage automatique : chaque jour"
-                     : v == "weekly" ? "Nettoyage automatique : chaque semaine" : "Nettoyage automatique : chaque mois");
+    say(v == "daily" ? T("Nettoyage automatique : chaque jour")
+                     : v == "weekly" ? T("Nettoyage automatique : chaque semaine") : T("Nettoyage automatique : chaque mois"));
     writeFile("/etc/systemd/system/nebula-clean.timer.d/nebula.conf",
               "# Nébula Store : fréquence du nettoyage automatique\n[Timer]\nOnCalendar=\nOnCalendar=" + v.toUtf8() + '\n', false);
     run({"systemctl", "daemon-reload"});
@@ -1028,7 +1032,7 @@ int doCleanFrequency(const QString& v) {
 void doCodecs() {
     enableNonfree();
     aptRefresh();
-    say("Installation des codecs audio / vidéo");
+    say(T("Installation des codecs audio / vidéo"));
     installOpt({"ffmpeg", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly",
                 "gstreamer1.0-libav", "gstreamer1.0-vaapi", "libavcodec-extra", "unrar", "7zip"});
 }
@@ -1040,20 +1044,20 @@ void reloadUdev() {
 void doControllers() {
     enableNonfree();
     aptRefresh();
-    say("Manettes : Xbox, PlayStation, Switch, Steam Controller");
+    say(T("Manettes : Xbox, PlayStation, Switch, Steam Controller"));
     installOpt({"steam-devices", "game-devices-udev", "joystick", "jstest-gtk"});
     reloadUdev();
-    say("Les manettes Bluetooth s'associent depuis l'icône Bluetooth de la barre des tâches.");
+    say(T("Les manettes Bluetooth s'associent depuis l'icône Bluetooth de la barre des tâches."));
 }
 
 void doGaming() {
     enableNonfree();
     enableI386();
     aptRefresh();
-    say("GameMode, MangoHud, Vulkan 32 bits et manettes");
+    say(T("GameMode, MangoHud, Vulkan 32 bits et manettes"));
     installOpt({"gamemode", "mangohud", "steam-devices", "game-devices-udev", "libvulkan1", "libvulkan1:i386",
                 "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "libgl1-mesa-dri:i386", "vulkan-tools"});
-    say("Réglage du noyau pour les jeux récents (vm.max_map_count)");
+    say(T("Réglage du noyau pour les jeux récents (vm.max_map_count)"));
     writeFile("/etc/sysctl.d/80-nebula-gaming.conf", "vm.max_map_count = 2147483642\n");
     runQuiet({"sysctl", "--system"});
 }
@@ -1062,27 +1066,27 @@ void doWine() {
     enableNonfree();
     enableI386();
     aptRefresh();
-    say("Installation de Wine (programmes Windows)");
+    say(T("Installation de Wine (programmes Windows)"));
     installOpt({"wine", "wine32:i386", "wine64", "winetricks", "fonts-wine"});
 }
 
 void doMsFonts() {
     enableNonfree();
     aptRefresh();
-    say("Installation des polices Microsoft (Arial, Times New Roman…)");
+    say(T("Installation des polices Microsoft (Arial, Times New Roman…)"));
     run({"debconf-set-selections"}, "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true\n");
     installOpt({"ttf-mscorefonts-installer", "fonts-crosextra-carlito", "fonts-crosextra-caladea"});
 }
 
 void doJava() {
     aptRefresh();
-    say("Installation de Java");
+    say(T("Installation de Java"));
     installOpt({"default-jre"});
 }
 
 void doDev() {
     aptRefresh();
-    say("Installation des outils de développement");
+    say(T("Installation des outils de développement"));
     installOpt({"git", "build-essential", "cmake", "pkg-config", "python3-pip", "python3-venv", "pipx", "nodejs", "npm",
                 "default-jdk", "curl", "wget", "jq"});
 }
@@ -1090,26 +1094,26 @@ void doDev() {
 void doDocker() {
     aptRefresh();
     // Podman : conteneurs SANS démon root ni groupe « docker » (qui donnerait un accès root).
-    say("Installation de Podman (conteneurs sans privilèges, compatibles Docker)");
+    say(T("Installation de Podman (conteneurs sans privilèges, compatibles Docker)"));
     installOpt({"podman", "podman-docker", "podman-compose", "uidmap", "slirp4netns", "passt"});
-    say("Utilisez « docker » ou « podman » sans sudo : les conteneurs tournent avec vos propres droits.");
+    say(T("Utilisez « docker » ou « podman » sans sudo : les conteneurs tournent avec vos propres droits."));
 }
 
 void doOsint() {
     aptRefresh();
-    if (run({"/usr/lib/nebula/install-osint"}) != 0) die("L'installation des outils OSINT a échoué");
+    if (run({"/usr/lib/nebula/install-osint"}) != 0) die(T("L'installation des outils OSINT a échoué"));
 }
 
 void doVirtualization() {
     aptRefresh();
-    say("Installation de la virtualisation (KVM / virt-manager)");
+    say(T("Installation de la virtualisation (KVM / virt-manager)"));
     installOpt({"qemu-system-x86", "libvirt-daemon-system", "virt-manager", "ovmf", "swtpm"});
-    say("virt-manager demandera votre mot de passe pour gérer les machines (aucun groupe spécial ajouté).");
+    say(T("virt-manager demandera votre mot de passe pour gérer les machines (aucun groupe spécial ajouté)."));
 }
 
 void doFirewall() {
     aptRefresh();
-    say("Installation et activation du pare-feu");
+    say(T("Installation et activation du pare-feu"));
     installOpt({"ufw"});
     run({"ufw", "default", "deny", "incoming"});
     run({"ufw", "default", "allow", "outgoing"});
@@ -1123,35 +1127,35 @@ void doFirewall() {
 void doPrinters() {
     enableNonfree();
     aptRefresh();
-    say("Installation de la prise en charge des imprimantes");
+    say(T("Installation de la prise en charge des imprimantes"));
     installOpt({"cups", "cups-browsed", "ipp-usb", "printer-driver-all", "printer-driver-escpr", "hplip",
                 "system-config-printer", "print-manager"});
     run({"systemctl", "enable", "--now", "cups"});
-    say("La gestion des imprimantes demandera votre mot de passe (aucun groupe spécial ajouté).");
+    say(T("La gestion des imprimantes demandera votre mot de passe (aucun groupe spécial ajouté)."));
 }
 
 void doScanner() {
     aptRefresh();
-    say("Installation de la prise en charge des scanners");
+    say(T("Installation de la prise en charge des scanners"));
     installOpt({"sane-utils", "sane-airscan", "ipp-usb", "skanlite", "libsane-hpaio"});
 }
 
 void doFingerprint() {
     aptRefresh();
-    say("Installation du lecteur d'empreintes");
+    say(T("Installation du lecteur d'empreintes"));
     installOpt({"fprintd", "libpam-fprintd"});
     run({"pam-auth-update", "--enable", "fprintd"});
-    say("Enregistrez votre doigt dans Configuration du système → Utilisateurs.");
+    say(T("Enregistrez votre doigt dans Configuration du système → Utilisateurs."));
 }
 
 void doBackup() {
     aptRefresh();
-    say("Installation de Timeshift (sauvegardes du système)");
+    say(T("Installation de Timeshift (sauvegardes du système)"));
     installOpt({"timeshift"});
 }
 
 void doZram() {
-    say("Activation de la mémoire compressée (zram)");
+    say(T("Activation de la mémoire compressée (zram)"));
     installOpt({"systemd-zram-generator"});
     writeFile("/etc/systemd/zram-generator.conf",
               "[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n");
@@ -1163,18 +1167,18 @@ void doZram() {
 void doKernelBackports() {
     enableBackports();
     aptRefresh();
-    say("Installation du noyau Linux le plus récent");
+    say(T("Installation du noyau Linux le plus récent"));
     if (aptInstallFrom("trixie-backports", {"linux-image-amd64", "linux-headers-amd64", "firmware-linux-nonfree"}) != 0)
-        die("Échec de l'installation du noyau");
-    say("Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage).");
+        die(T("Échec de l'installation du noyau"));
+    say(T("Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage)."));
 }
 
 void doDistrobox() {
     aptRefresh();
-    say("Installation de Distrobox (logiciels d'autres distributions, dans des conteneurs)");
+    say(T("Installation de Distrobox (logiciels d'autres distributions, dans des conteneurs)"));
     installOpt({"distrobox", "podman"});
-    say("Exemple : « distrobox create -n arch -i archlinux » puis « distrobox enter arch ».");
-    say("Interface graphique : BoxBuddy, dans Nébula Store.");
+    say(T("Exemple : « distrobox create -n arch -i archlinux » puis « distrobox enter arch »."));
+    say(T("Interface graphique : BoxBuddy, dans Nébula Store."));
 }
 
 QString osCodename() {
@@ -1191,23 +1195,23 @@ QString osCodename() {
 
 void doWaydroid() {
     // Waydroid n'est pas dans Debian : dépôt officiel du projet (repo.waydro.id), clé vérifiée par apt.
-    say("Ajout du dépôt officiel de Waydroid");
+    say(T("Ajout du dépôt officiel de Waydroid"));
     installOpt({"curl", "ca-certificates"});
     const QString key = "/usr/share/keyrings/waydroid.gpg";
     if (!g_recFiles.contains(key)) g_recFiles << key;
     if (run({"curl", "-fsSL", "--proto", "=https", "--tlsv1.2", "https://repo.waydro.id/waydroid.gpg", "-o", key}) != 0)
-        die("Impossible de télécharger la clé du dépôt Waydroid (connexion Internet ?)");
+        die(T("Impossible de télécharger la clé du dépôt Waydroid (connexion Internet ?)"));
     writeFile("/etc/apt/sources.list.d/waydroid.sources",
               QStringLiteral("Types: deb\nURIs: https://repo.waydro.id/\nSuites: %1\nComponents: main\n"
                              "Signed-By: /usr/share/keyrings/waydroid.gpg\n").arg(osCodename()).toUtf8());
     g_refreshed = false;
     aptRefresh();
-    say("Installation de Waydroid");
+    say(T("Installation de Waydroid"));
     recordNew({"waydroid"});
-    if (apt({"install", "waydroid"}) != 0) die("L'installation de Waydroid a échoué");
+    if (apt({"install", "waydroid"}) != 0) die(T("L'installation de Waydroid a échoué"));
     run({"systemctl", "enable", "--now", "waydroid-container.service"});
-    say("Ouvrez « Waydroid » dans le menu : au premier lancement, il télécharge Android (environ 1 Go).");
-    say("Waydroid fonctionne avec la session Wayland (celle par défaut de Nébula OS).");
+    say(T("Ouvrez « Waydroid » dans le menu : au premier lancement, il télécharge Android (environ 1 Go)."));
+    say(T("Waydroid fonctionne avec la session Wayland (celle par défaut de Nébula OS)."));
 }
 
 void script(const QStringList& argv) {
@@ -1271,7 +1275,7 @@ const QMap<QString, Action>& actions() {
         {"health", {doHealth, false}},
         {"report", {[] { script({"/usr/lib/nebula/report"}); }, false}},
         // Instantanés Btrfs (voir /usr/lib/nebula/snapshots)
-        {"snapshot-create", {[] { script({"/usr/lib/nebula/snapshots", "create", "Point de restauration manuel"}); }, false}},
+        {"snapshot-create", {[] { script({"/usr/lib/nebula/snapshots", "create", T("Point de restauration manuel")}); }, false}},
         {"snapshot-undo", {[] { script({"/usr/lib/nebula/snapshots", "undo"}); }, false}},
         {"snapshot-list", {[] { script({"/usr/lib/nebula/snapshots", "status"}); }, false}},
     };
@@ -1300,63 +1304,63 @@ void setLineValue(const QString& path, const QString& key, const QString& line) 
 
 int doAuto(const QString& name, bool on) {
     if (name == "security-updates") {
-        say(on ? "Correctifs de sécurité installés automatiquement" : "Correctifs de sécurité : installation manuelle");
+        say(on ? T("Correctifs de sécurité installés automatiquement") : T("Correctifs de sécurité : installation manuelle"));
         setLineValue("/etc/apt/apt.conf.d/20auto-upgrades", "APT::Periodic::Unattended-Upgrade",
                      QStringLiteral("APT::Periodic::Unattended-Upgrade \"%1\";").arg(on ? 1 : 0));
     } else if (name == "flatpak-updates") {
-        say(on ? "Applications mises à jour chaque jour" : "Applications : mises à jour à la main");
+        say(on ? T("Applications mises à jour chaque jour") : T("Applications : mises à jour à la main"));
         run({"systemctl", "--global", on ? "enable" : "disable", "nebula-flatpak-update.timer"});
     } else if (name == "nebula-repo") {
         const QString src = "/etc/apt/sources.list.d/nebula.sources", flag = "/var/lib/nebula/repo-disabled";
         if (on) {
             if (!QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg"))
-                die("La clé du dépôt Nébula est absente : réinstallez le paquet nebula-os-core.");
-            say("Dépôt des mises à jour de Nébula OS activé");
+                die(T("La clé du dépôt Nébula est absente : réinstallez le paquet nebula-os-core."));
+            say(T("Dépôt des mises à jour de Nébula OS activé"));
             QFile tpl("/usr/share/nebula/nebula.sources");
-            if (!tpl.open(QIODevice::ReadOnly)) die("Modèle du dépôt introuvable (/usr/share/nebula/nebula.sources)");
+            if (!tpl.open(QIODevice::ReadOnly)) die(T("Modèle du dépôt introuvable (/usr/share/nebula/nebula.sources)"));
             writeFile(src, tpl.readAll(), false);
             if (!g_dry) QFile::remove(flag);
         } else {
-            say("Dépôt des mises à jour de Nébula OS désactivé (vous ne recevrez plus les nouvelles versions)");
+            say(T("Dépôt des mises à jour de Nébula OS désactivé (vous ne recevrez plus les nouvelles versions)"));
             if (!g_dry) QFile::remove(src);
             writeFile(flag, "désactivé depuis Nébula Store\n", false);
         }
     } else if (name == "snapshots") {
         if (!QFileInfo::exists("/etc/snapper/configs/root"))
-            die("Les instantanés demandent un système installé sur Btrfs.");
-        say(on ? "Point de restauration automatique avant chaque mise à jour"
-               : "Plus de point de restauration automatique avant les mises à jour");
+            die(T("Les instantanés demandent un système installé sur Btrfs."));
+        say(on ? T("Point de restauration automatique avant chaque mise à jour")
+               : T("Plus de point de restauration automatique avant les mises à jour"));
         setLineValue("/etc/default/snapper", "DISABLE_APT_SNAPSHOT",
                      QStringLiteral("DISABLE_APT_SNAPSHOT=\"%1\"").arg(on ? "no" : "yes"));
     } else if (name == "autotune") {
-        say(on ? "Optimisation automatique au démarrage activée" : "Optimisation automatique au démarrage désactivée");
+        say(on ? T("Optimisation automatique au démarrage activée") : T("Optimisation automatique au démarrage désactivée"));
         run({"systemctl", on ? "enable" : "disable", "nebula-autotune.service"});
     } else if (name == "parental-dns") {
         // DNS familial de Cloudflare (bloque les sites adultes et malveillants) pour tout le PC
         const QString conf = "/etc/NetworkManager/conf.d/90-nebula-parental.conf";
         if (on) {
-            say("Filtre familial activé (DNS Cloudflare for Families : sites adultes et malveillants bloqués)");
+            say(T("Filtre familial activé (DNS Cloudflare for Families : sites adultes et malveillants bloqués)"));
             writeFile(conf, "# Nébula OS : filtre familial (Nébula Store › Boîte à outils)\n[global-dns-domain-*]\n"
                             "servers=1.1.1.3,1.0.0.3,2606:4700:4700::1113,2606:4700:4700::1003\n", false);
         } else {
-            say("Filtre familial désactivé");
+            say(T("Filtre familial désactivé"));
             if (!g_dry) QFile::remove(conf);
         }
         run({"systemctl", "reload", "NetworkManager"});
     } else if (name == "grub-snapshots") {
         // grub-btrfs (dépôt Nébula) : sous-menu « Instantanés Nébula OS » dans le menu de démarrage
         if (!QFileInfo::exists("/etc/snapper/configs/root"))
-            die("La restauration au démarrage demande un système installé sur Btrfs.");
+            die(T("La restauration au démarrage demande un système installé sur Btrfs."));
         const QString conf = "/etc/default/grub-btrfs/config";
         if (on) {
-            say("Instantanés dans le menu de démarrage : revenir en arrière même si le système ne démarre plus");
+            say(T("Instantanés dans le menu de démarrage : revenir en arrière même si le système ne démarre plus"));
             installOpt({"grub-btrfs", "inotify-tools"});
             if (!g_dry && !QFileInfo::exists(conf))
-                die("grub-btrfs vient du dépôt Nébula : activez « Mises à jour de Nébula OS », puis réessayez.");
+                die(T("grub-btrfs vient du dépôt Nébula : activez « Mises à jour de Nébula OS », puis réessayez."));
             setLineValue(conf, "GRUB_BTRFS_DISABLE=", "GRUB_BTRFS_DISABLE=\"false\"");
             run({"systemctl", "enable", "--now", "grub-btrfsd.service"});
         } else {
-            say("Menu de démarrage : plus d'instantanés");
+            say(T("Menu de démarrage : plus d'instantanés"));
             if (QFileInfo::exists(conf) || g_dry) setLineValue(conf, "GRUB_BTRFS_DISABLE=", "GRUB_BTRFS_DISABLE=\"true\"");
             runQuiet({"systemctl", "disable", "--now", "grub-btrfsd.service"});
         }
@@ -1364,23 +1368,23 @@ int doAuto(const QString& name, bool on) {
     } else if (name == "guest-session") {
         guestSession(on);
     } else if (name == "rtc-local") {
-        say(on ? "Horloge à l'heure locale (comme Windows) : plus de décalage d'heure en double démarrage"
-               : "Horloge en temps universel (réglage normal de Linux)");
+        say(on ? T("Horloge à l'heure locale (comme Windows) : plus de décalage d'heure en double démarrage")
+               : T("Horloge en temps universel (réglage normal de Linux)"));
         run({"timedatectl", "set-local-rtc", on ? "1" : "0", "--adjust-system-clock"});
     } else if (name == "os-prober") {
         const QString conf = "/etc/default/grub.d/90-nebula-os-prober.cfg";
         if (on) {
-            say("Recherche des autres systèmes (Windows…) dans le menu de démarrage");
+            say(T("Recherche des autres systèmes (Windows…) dans le menu de démarrage"));
             installOpt({"os-prober"});
             writeFile(conf, "# Nébula OS : Windows et les autres systèmes apparaissent dans le menu de démarrage\n"
                             "GRUB_DISABLE_OS_PROBER=false\n", false);
         } else {
-            say("Menu de démarrage : seulement Nébula OS");
+            say(T("Menu de démarrage : seulement Nébula OS"));
             if (!g_dry) QFile::remove(conf);
         }
         run({"update-grub"});
     } else if (name == "auto-clean") {
-        say(on ? "Nettoyage automatique activé (paquets inutiles, caches, journaux)" : "Nettoyage automatique désactivé");
+        say(on ? T("Nettoyage automatique activé (paquets inutiles, caches, journaux)") : T("Nettoyage automatique désactivé"));
         run({"systemctl", on ? "enable" : "disable", "--now", "nebula-clean.timer"});
     } else if (name == "firewall") {
         if (on) {
@@ -1388,10 +1392,10 @@ int doAuto(const QString& name, bool on) {
                 doFirewall();
                 return 0;
             }
-            say("Pare-feu activé");
+            say(T("Pare-feu activé"));
             run({"ufw", "--force", "enable"});
         } else {
-            say("Pare-feu désactivé : votre PC accepte de nouveau les connexions entrantes");
+            say(T("Pare-feu désactivé : votre PC accepte de nouveau les connexions entrantes"));
             run({"ufw", "disable"});
         }
     } else {
@@ -1427,7 +1431,7 @@ void saveRecord() {
     for (const QString& p : std::as_const(pkgs)) data += "pkg:" + p.toUtf8() + '\n';
     for (const QString& f : std::as_const(files)) data += "file:" + f.toUtf8() + '\n';
     if (g_dry) {
-        print(QStringLiteral("  [simulation] journal %1 : %2 paquet(s), %3 fichier(s)")
+        print(TQ("  [simulation] journal %1 : %2 paquet(s), %3 fichier(s)")
                   .arg(recordPath(g_action)).arg(pkgs.size()).arg(files.size()));
         return;
     }
@@ -1438,7 +1442,7 @@ void saveRecord() {
 int doRemove(const QString& action) {
     const QString rec = recordPath(action);
     if (!QFileInfo::exists(rec)) {
-        say("Rien à retirer : cet outil n'a pas été installé par Nébula Store.");
+        say(T("Rien à retirer : cet outil n'a pas été installé par Nébula Store."));
         return 0;
     }
     static const QRegularExpression pkgOk("^[a-z0-9][a-z0-9.+-]+(:i386)?$");
@@ -1455,19 +1459,19 @@ int doRemove(const QString& action) {
     if (action == "netdefense" && pkgs.contains("fail2ban")) runQuiet({"systemctl", "disable", "--now", "fail2ban.service"});
     if (action == "ids" && pkgs.contains("suricata")) runQuiet({"systemctl", "disable", "--now", "suricata.service"});
     if (!pkgs.isEmpty()) {
-        say(QStringLiteral("Retrait de %1 paquet(s) ajouté(s) par cet outil").arg(pkgs.size()));
+        say(TQ("Retrait de %1 paquet(s) ajouté(s) par cet outil").arg(pkgs.size()));
         print(pkgs.join(' '));
         // « automatique » + autoremove : un paquet dont autre chose a besoin reste installé
-        if (run(QStringList{"apt-mark", "auto"} + pkgs) != 0) die("Impossible de modifier l'état des paquets");
-        if (apt({"autoremove", "--purge"}) != 0) die("Le retrait a échoué");
+        if (run(QStringList{"apt-mark", "auto"} + pkgs) != 0) die(T("Impossible de modifier l'état des paquets"));
+        if (apt({"autoremove", "--purge"}) != 0) die(T("Le retrait a échoué"));
     } else {
-        say("Aucun paquet à retirer : ils faisaient déjà partie du système.");
+        say(T("Aucun paquet à retirer : ils faisaient déjà partie du système."));
     }
     bool initramfs = false, grub = false, sysctl = false, systemd = false, sources = false;
     for (const QString& f : files) {
         if (!removableFiles().contains(f)) continue;  // jamais un autre fichier, même si le journal le dit
         if (!QFileInfo::exists(f) && !g_dry) continue;
-        say(QStringLiteral("Suppression de %1").arg(f));
+        say(TQ("Suppression de %1").arg(f));
         if (!g_dry) QFile::remove(f);
         initramfs |= f.startsWith("/etc/modprobe.d/");
         grub |= f.startsWith("/etc/default/grub.d/");
@@ -1480,7 +1484,7 @@ int doRemove(const QString& action) {
     if (sysctl) runQuiet({"sysctl", "--system"});
     if (systemd) run({"systemctl", "daemon-reload"});
     if (sources) apt({"update"});
-    if (g_dry) print(QStringLiteral("  [simulation] suppression de %1").arg(rec));
+    if (g_dry) print(TQ("  [simulation] suppression de %1").arg(rec));
     else QFile::remove(rec);
     return 0;
 }
@@ -1506,16 +1510,16 @@ int main(int argc, char** argv) {
     // Interrupteurs : auto <nom> on|off
     if (!args.isEmpty() && args.first() == "auto") {
         if (args.size() != 3 || !kAutomations.contains(args.at(1)) || (args.at(2) != "on" && args.at(2) != "off")) {
-            std::fprintf(stderr, "Usage : nebula-helper auto <%s> on|off\n", qPrintable(kAutomations.join('|')));
+            std::fprintf(stderr, T("Usage : nebula-helper auto <%s> on|off\n"), qPrintable(kAutomations.join('|')));
             return 2;
         }
         if (!g_dry && ::geteuid() != 0) {
-            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
             return 3;
         }
         ::umask(022);
         doAuto(args.at(1), args.at(2) == "on");
-        say("Terminé ✓");
+        say(T("Terminé ✓"));
         return 0;
     }
     // Réglages à un argument, chacun validé : battery-limit 60..100|off|apply, clean-frequency daily|weekly|monthly
@@ -1530,31 +1534,31 @@ int main(int argc, char** argv) {
             valid = valid && (v == "daily" || v == "weekly" || v == "monthly");
         }
         if (!valid) {
-            std::fprintf(stderr, "Usage : nebula-helper battery-limit <60-100|off|apply> | clean-frequency <daily|weekly|monthly>\n");
+            std::fprintf(stderr, T("Usage : nebula-helper battery-limit <60-100|off|apply> | clean-frequency <daily|weekly|monthly>\n"));
             return 2;
         }
         if (!g_dry && ::geteuid() != 0) {
-            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
             return 3;
         }
         ::umask(022);
         const int code = args.first() == "battery-limit" ? doBatteryLimit(v) : doCleanFrequency(v);
-        if (v != "apply") say("Terminé ✓");
+        if (v != "apply") say(T("Terminé ✓"));
         return code;
     }
     // Session au démarrage : default-session desktop|console
     if (!args.isEmpty() && args.first() == "default-session") {
         if (args.size() != 2 || (args.at(1) != "desktop" && args.at(1) != "console")) {
-            std::fprintf(stderr, "Usage : nebula-helper default-session desktop|console\n");
+            std::fprintf(stderr, T("Usage : nebula-helper default-session desktop|console\n"));
             return 2;
         }
         if (!g_dry && ::geteuid() != 0) {
-            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
             return 3;
         }
         ::umask(022);
         const int code = doDefaultSession(args.at(1));
-        say("Terminé ✓");
+        say(T("Terminé ✓"));
         return code;
     }
     // Contrôle parental : parental-hours <compte> <HH-HH|off> | --list-parental
@@ -1565,16 +1569,16 @@ int main(int argc, char** argv) {
     if (!args.isEmpty() && args.first() == "parental-hours") {
         static const QRegularExpression hoursArg("^(off|([01][0-9]|2[0-4])-([01][0-9]|2[0-4]))$");
         if (args.size() != 3 || !hoursArg.match(args.at(2)).hasMatch()) {
-            std::fprintf(stderr, "Usage : nebula-helper parental-hours <compte> <HH-HH|off>\n");
+            std::fprintf(stderr, T("Usage : nebula-helper parental-hours <compte> <HH-HH|off>\n"));
             return 2;
         }
         if (!g_dry && ::geteuid() != 0) {
-            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
             return 3;
         }
         ::umask(022);
         const int code = doParentalHours(args.at(1), args.at(2));
-        say("Terminé ✓");
+        say(T("Terminé ✓"));
         return code;
     }
     // Paquets .deb : install-deb <chemin absolu .deb> | remove-deb <paquet installé par le store> | --list-debs
@@ -1590,31 +1594,31 @@ int main(int argc, char** argv) {
                                        !v.contains("/../") && !v.contains("/./")
                                  : kPkgName.match(v).hasMatch());
         if (!valid) {
-            std::fprintf(stderr, "Usage : nebula-helper install-deb </chemin/absolu/paquet.deb> | remove-deb <paquet>\n");
+            std::fprintf(stderr, T("Usage : nebula-helper install-deb </chemin/absolu/paquet.deb> | remove-deb <paquet>\n"));
             return 2;
         }
         if (!g_dry && ::geteuid() != 0) {
-            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
             return 3;
         }
         ::umask(022);
         const int code = inst ? doInstallDeb(v) : doRemoveDeb(v);
-        say("Terminé ✓");
+        say(T("Terminé ✓"));
         return code;
     }
     // Sécurité : l'action doit être dans la table, sans autre argument.
     const bool remove = args.size() == 2 && args.first() == "remove";
     const QString name = remove ? args.at(1) : args.value(0);
     if (!(args.size() == 1 || remove) || !actions().contains(name)) {
-        std::fprintf(stderr, "Action inconnue : %s\n", qPrintable(args.join(' ').left(80)));
+        std::fprintf(stderr, T("Action inconnue : %s\n"), qPrintable(args.join(' ').left(80)));
         return 2;
     }
     if (remove && !actions().value(name).removable) {
-        std::fprintf(stderr, "Cette action ne peut pas être retirée : %s\n", qPrintable(name));
+        std::fprintf(stderr, T("Cette action ne peut pas être retirée : %s\n"), qPrintable(name));
         return 2;
     }
     if (!g_dry && ::geteuid() != 0) {
-        std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+        std::fprintf(stderr, T("nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n"));
         return 3;
     }
     ::umask(022);
@@ -1627,6 +1631,6 @@ int main(int argc, char** argv) {
         actions().value(name).fn();
         saveRecord();
     }
-    say("Terminé ✓");
+    say(T("Terminé ✓"));
     return 0;
 }

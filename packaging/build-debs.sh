@@ -41,6 +41,8 @@ install -Dm755 "$BUILD/nebula-cli" "$D/usr/lib/nebula/nebula-cli"
 for c in img gif vid qrc fond palette titre terminal-aide osint nebula-live-setup; do
 	ln -s ../lib/nebula/nebula-cli "$D/usr/bin/$c"
 done
+# messages en anglais des outils ci-dessus (lus par clitr.h ; vérifiés en CI par nebula-i18n --cli --check)
+install -Dm644 "$ROOT/store/i18n/cli-en.json" "$D/usr/share/nebula/i18n/cli-en.json"
 # widgets Nébula : plugin QML en C++ (org.nebula.widgets) ; les widgets QML sont copiés plus bas
 QMLSRC=$BUILD/qml/org/nebula/widgets
 QMLDST=$D/usr/lib/x86_64-linux-gnu/qt6/qml/org/nebula/widgets

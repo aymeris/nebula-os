@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "deploy.h"
+#include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
 
 namespace {
 
@@ -193,16 +194,16 @@ struct Snap {
 
 int needReady(const Snap& s) {
     if (isDir("/run/live") && !s.test)
-        return fail("Session live (clé USB) : les points de restauration seront disponibles après l'installation de Nébula OS.");
+        return fail(T("Session live (clé USB) : les points de restauration seront disponibles après l'installation de Nébula OS."));
     if (!s.onBtrfs())
-        return fail("Le système n'est pas installé sur Btrfs : les instantanés ne sont pas disponibles.\n"
-                    "  (Choisissez « btrfs » dans l'installateur pour en profiter : c'est le choix par défaut.)");
-    if (!s.ready()) return fail("Les instantanés ne sont pas encore prêts (redémarrez l'ordinateur).");
+        return fail(T("Le système n'est pas installé sur Btrfs : les instantanés ne sont pas disponibles.\n"
+                    "  (Choisissez « btrfs » dans l'installateur pour en profiter : c'est le choix par défaut.)"));
+    if (!s.ready()) return fail(T("Les instantanés ne sont pas encore prêts (redémarrez l'ordinateur)."));
     return 0;
 }
 
 void listSnapshots(const Snap& s) {
-    say("Points de restauration");
+    say(T("Points de restauration"));
     if (!exec(s.snapper({"list", "--columns", "number,type,date,description"}), Ch::Show, Ch::Quiet).ok())
         run(s.snapper({"list"}));
 }
@@ -211,7 +212,7 @@ int snapshots(const QStringList& args) {
     const Snap s;
     static const QRegularExpression cfgRe(QStringLiteral("^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$"));
     if (!cfgRe.match(s.cfg).hasMatch() || !s.mnt.startsWith('/')) {
-        std::fputs("snapshots : NEBULA_SNAP_ROOT / NEBULA_SNAP_CONFIG invalides\n", stderr);
+        std::fputs(T("snapshots : NEBULA_SNAP_ROOT / NEBULA_SNAP_CONFIG invalides\n"), stderr);
         return 2;
     }
     const QString cmd = args.value(0, "status");
@@ -224,25 +225,25 @@ int snapshots(const QStringList& args) {
         const QString dir = base + "/.snapshots";
         if (isDir(dir) && QDir(dir).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
             if (!quiet({"btrfs", "subvolume", "delete", dir})) QDir().rmdir(dir);
-        if (run(s.snapper({"create-config", s.mnt})) != 0) return fail("snapper create-config a échoué");
+        if (run(s.snapper({"create-config", s.mnt})) != 0) return fail(T("snapper create-config a échoué"));
         // Pas d'instantané toutes les heures (le disque se remplirait) : seulement avant/après
         // chaque mise à jour, et les plus anciens sont supprimés automatiquement.
         run(s.snapper({"set-config", "TIMELINE_CREATE=no", "NUMBER_CLEANUP=yes", "NUMBER_LIMIT=12",
                        "NUMBER_LIMIT_IMPORTANT=4", "SPACE_LIMIT=0.3", "FREE_LIMIT=0.2"}));
-        run(s.snapper({"create", "-c", "number", "-u", "important=yes", "-d", "Installation de Nébula OS"}));
+        run(s.snapper({"create", "-c", "number", "-u", "important=yes", "-d", T("Installation de Nébula OS")}));
         quiet({"systemctl", "enable", "--now", "snapper-cleanup.timer"});
         quiet({"systemctl", "disable", "--now", "snapper-timeline.timer"});
-        print("Instantanés Btrfs prêts\n");
+        print(T("Instantanés Btrfs prêts\n"));
         return 0;
     }
     if (cmd == "status") {
         const QString fs = s.fstype();
         if (fs != QLatin1String("btrfs")) {
-            print("Système de fichiers : " + fs + " — instantanés indisponibles (Btrfs requis).\n");
+            print(T("Système de fichiers : ") + fs + T(" — instantanés indisponibles (Btrfs requis).\n"));
             return 0;
         }
         if (!s.ready()) {
-            print("Instantanés : en préparation (au prochain démarrage).\n");
+            print(T("Instantanés : en préparation (au prochain démarrage).\n"));
             return 0;
         }
         listSnapshots(s);
@@ -251,11 +252,11 @@ int snapshots(const QStringList& args) {
     if (cmd == "create") {
         if (const int e = needReady(s)) return e;
         QString desc = args.value(1).simplified().left(200);
-        if (desc.isEmpty()) desc = "Point de restauration manuel";
-        say("Création d'un point de restauration");
+        if (desc.isEmpty()) desc = T("Point de restauration manuel");
+        say(T("Création d'un point de restauration"));
         const Result r = exec(s.snapper({"create", "-c", "number", "-u", "important=yes", "-p", "-d", desc}), Ch::Capture, Ch::Show);
-        if (!r.ok()) return fail("Échec de la création");
-        print("✓ Instantané n° " + QString::fromUtf8(r.out).trimmed() + " : « " + desc + " »\n");
+        if (!r.ok()) return fail(T("Échec de la création"));
+        print(T("✓ Instantané n° ") + QString::fromUtf8(r.out).trimmed() + " : « " + desc + " »\n");
         listSnapshots(s);
         return 0;
     }
@@ -273,7 +274,7 @@ int snapshots(const QStringList& args) {
                 post = f[0];
             }
         }
-        if (post.isEmpty()) return fail("Aucune mise à jour à annuler : pas encore d'instantané « avant / après ».");
+        if (post.isEmpty()) return fail(T("Aucune mise à jour à annuler : pas encore d'instantané « avant / après »."));
         QString what;
         const QString desc = QString::fromUtf8(
             exec(s.snapper({"--csvout", "list", "--columns", "number,date,description"}), Ch::Capture, Ch::Quiet).out);
@@ -282,20 +283,20 @@ int snapshots(const QStringList& args) {
                 what = line.section(',', 1);
                 break;
             }
-        say("Annulation de la mise à jour : instantanés " + pre + " → " + post + " (" + what + ")");
+        say(T("Annulation de la mise à jour : instantanés ") + pre + " → " + post + " (" + what + ")");
         // filet de sécurité : l'état actuel est gardé, l'annulation elle-même peut être annulée
         const QString safe = QString::fromUtf8(
-            exec(s.snapper({"create", "-c", "number", "-p", "-d", "Avant l'annulation de la mise à jour " + pre + ".." + post}),
+            exec(s.snapper({"create", "-c", "number", "-p", "-d", T("Avant l'annulation de la mise à jour ") + pre + ".." + post}),
                  Ch::Capture, Ch::Show).out).trimmed();
-        if (!safe.isEmpty()) print("État actuel sauvegardé (instantané n° " + safe + ").\n");
+        if (!safe.isEmpty()) print(T("État actuel sauvegardé (instantané n° ") + safe + ").\n");
         if (run(s.snapper({"undochange", pre + ".." + post})) != 0)
-            return fail("L'annulation a échoué (voir le journal ci-dessus)");
-        say("Mise à jour annulée");
-        print("Redémarrez l'ordinateur pour terminer (le noyau et les services reprennent leur version d'avant).\n"
-              "Vos fichiers personnels (dossier /home) n'ont pas été touchés.\n");
+            return fail(T("L'annulation a échoué (voir le journal ci-dessus)"));
+        say(T("Mise à jour annulée"));
+        print(T("Redémarrez l'ordinateur pour terminer (le noyau et les services reprennent leur version d'avant).\n"
+              "Vos fichiers personnels (dossier /home) n'ont pas été touchés.\n"));
         return 0;
     }
-    std::fputs("usage : snapshots setup | status | create [texte] | undo\n", stderr);
+    std::fputs(T("usage : snapshots setup | status | create [texte] | undo\n"), stderr);
     return 2;
 }
 
@@ -309,7 +310,7 @@ int systemSetup(const QStringList&) {
                   src = "/etc/apt/sources.list.d/nebula.sources", off = "/var/lib/nebula/repo-disabled";
     if (QFileInfo(key).size() > 0 && QFileInfo::exists(tpl) && !present(src) && !present(off)) {
         const QByteArray data = readFile(tpl);
-        if (!data.isEmpty() && saveFile(src, data)) print("Dépôt Nébula OS activé\n");
+        if (!data.isEmpty() && saveFile(src, data)) print(T("Dépôt Nébula OS activé\n"));
     }
     snapshots({"setup"});
     return 0;
@@ -328,14 +329,14 @@ QString anonymize(QString t) {
     };
     // [^…\n] : une règle ne déborde jamais sur la ligne suivante (comme sed, ligne par ligne)
     static const Rule rules[] = {
-        {R"(([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2})", "<adresse-MAC>"},
-        {R"(\b([0-9]{1,3}\.){3}[0-9]{1,3}\b)", "<adresse-IP>"},
-        {R"(\b([0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b)", "<adresse-IPv6>"},
-        {R"(\b[0-9a-fA-F]{1,4}::[0-9a-fA-F:]*)", "<adresse-IPv6>"},
-        {R"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})", "<e-mail>"},
-        {R"(\b[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b)", "<identifiant>"},
-        {R"((([Ss]erial|SerialNumber|serial_number|iSerial)[^:=\n]*[:=] *)[^ \n]+)", "\\1<numéro-de-série>"},
-        {R"(([Ss][Ss][Ii][Dd][^:=\n]*[:=] *)('[^'\n]*'|"[^"\n]*"|[^ ,\n]+))", "\\1<réseau-wifi>"},
+        {R"(([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2})", T("<adresse-MAC>")},
+        {R"(\b([0-9]{1,3}\.){3}[0-9]{1,3}\b)", T("<adresse-IP>")},
+        {R"(\b([0-9a-fA-F]{1,4}:){4,7}[0-9a-fA-F]{1,4}\b)", T("<adresse-IPv6>")},
+        {R"(\b[0-9a-fA-F]{1,4}::[0-9a-fA-F:]*)", T("<adresse-IPv6>")},
+        {R"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})", T("<e-mail>")},
+        {R"(\b[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\b)", T("<identifiant>")},
+        {R"((([Ss]erial|SerialNumber|serial_number|iSerial)[^:=\n]*[:=] *)[^ \n]+)", T("\\1<numéro-de-série>")},
+        {R"(([Ss][Ss][Ii][Dd][^:=\n]*[:=] *)('[^'\n]*'|"[^"\n]*"|[^ ,\n]+))", T("\\1<réseau-wifi>")},
     };
     for (const Rule& r : rules) t.replace(QRegularExpression(QString::fromUtf8(r.re)), QString::fromUtf8(r.to));
     // « nebula » est le nom générique de la session live : on le garde (sinon « nebula-perf » serait abîmé)
@@ -367,7 +368,7 @@ struct ReportText {
     // n'échoue jamais ; 20 s maximum par commande
     QString cmd(const QStringList& argv, Ch err = Ch::Capture) {
         const Result r = exec(argv, Ch::Capture, err, 20000);
-        if (r.code == 127 && r.out.isEmpty()) return "(" + argv.first() + " : commande indisponible)\n";
+        if (r.code == 127 && r.out.isEmpty()) return "(" + argv.first() + T(" : commande indisponible)\n");
         return QString::fromUtf8(r.out);
     }
     void run(const QString& title, const QStringList& argv) { block(title, cmd(argv)); }
@@ -381,7 +382,7 @@ int report(const QStringList&) {
     if (!ok) uid = ::getuid();
     const passwd* pw = ::getpwuid(uid);
     if (!pw || !pw->pw_dir || !isDir(QFile::decodeName(pw->pw_dir))) {
-        std::fputs("✗ Dossier personnel introuvable\n", stderr);
+        std::fputs(T("✗ Dossier personnel introuvable\n"), stderr);
         return 1;
     }
     const QString userName = QFile::decodeName(pw->pw_name);
@@ -393,31 +394,31 @@ int report(const QStringList&) {
         dest = desktop;
 
     ReportText r;
-    r.text = "Rapport Nébula OS — " + QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm") +
-             "\nDonnées personnelles retirées automatiquement. Relisez-le avant de le partager.\n";
-    r.section("Système");
+    r.text = T("Rapport Nébula OS — ") + QDateTime::currentDateTime().toString("dd/MM/yyyy HH:mm") +
+             T("\nDonnées personnelles retirées automatiquement. Relisez-le avant de le partager.\n");
+    r.section(T("Système"));
     r.block("Version", QString::fromUtf8(readFile("/etc/os-release")));
     if (QFileInfo::exists("/usr/share/nebula/package-version"))
         r.block("Nébula OS", QString::fromUtf8(readFile("/usr/share/nebula/package-version")));
-    r.run("Noyau", {"uname", "-srvm"});
+    r.run(T("Noyau"), {"uname", "-srvm"});
     r.run("Sessions", {"loginctl", "list-sessions", "--no-legend"});
-    r.block("Démarrage depuis", QString(isDir("/run/live") ? "clé USB (session live)" : "système installé") + '\n' +
+    r.block(T("Démarrage depuis"), QString(isDir("/run/live") ? T("clé USB (session live)") : T("système installé")) + '\n' +
                                     (isDir("/sys/firmware/efi") ? "UEFI" : "BIOS") + '\n');
-    r.run("Système de fichiers", {"findmnt", "-no", "SOURCE,FSTYPE,OPTIONS", "/"});
-    r.run("Mode de performance", {"nebula-perf", "status"});
-    r.run("Instantanés", {QCoreApplication::applicationFilePath(), "snapshots", "status"});
+    r.run(T("Système de fichiers"), {"findmnt", "-no", "SOURCE,FSTYPE,OPTIONS", "/"});
+    r.run(T("Mode de performance"), {"nebula-perf", "status"});
+    r.run(T("Instantanés"), {QCoreApplication::applicationFilePath(), "snapshots", "status"});
 
-    r.section("Matériel");
+    r.section(T("Matériel"));
     static const QRegularExpression cpuRe(R"(Model name|^CPU\(s\)|Thread|MHz)");
-    r.block("Processeur", grep(r.cmd({"lscpu"}), cpuRe));
-    r.run("Mémoire", {"free", "-h"});
+    r.block(T("Processeur"), grep(r.cmd({"lscpu"}), cpuRe));
+    r.run(T("Mémoire"), {"free", "-h"});
     const QString pci = r.cmd({"lspci", "-nnk"});
     static const QRegularExpression gpuRe("VGA|3D|Display"), netRe("Network|Ethernet|Wireless");
-    r.block("Carte(s) graphique(s) et pilotes", grep(pci, gpuRe, 3));
-    r.block("Réseau (cartes)", grep(pci, netRe, 3));
+    r.block(T("Carte(s) graphique(s) et pilotes"), grep(pci, gpuRe, 3));
+    r.block(T("Réseau (cartes)"), grep(pci, netRe, 3));
     r.run("USB", {"lsusb"});
-    r.run("Disques", {"lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL"});
-    r.run("Espace disque", {"df", "-h", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"});
+    r.run(T("Disques"), {"lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS,MODEL"});
+    r.run(T("Espace disque"), {"df", "-h", "-x", "tmpfs", "-x", "devtmpfs", "-x", "squashfs", "-x", "overlay"});
     QString bat;
     for (const QString& b : entries("/sys/class/power_supply", {"BAT*"})) {
         const QString dir = "/sys/class/power_supply/" + b;
@@ -426,24 +427,24 @@ int report(const QStringList&) {
                 for (const QString& l : splitLines(QString::fromUtf8(readFile(dir + '/' + f))))
                     if (!l.isEmpty()) bat += dir + '/' + f + ':' + l + '\n';
     }
-    r.block("Batterie", bat);
-    r.block("Températures", has("sensors") ? r.cmd({"sensors"}) : "(sensors non installé)\n");
+    r.block(T("Batterie"), bat);
+    r.block(T("Températures"), has("sensors") ? r.cmd({"sensors"}) : T("(sensors non installé)\n"));
 
-    r.section("Pilotes et firmwares");
+    r.section(T("Pilotes et firmwares"));
     static const QRegularExpression modRe("^(amdgpu|radeon|nvidia|nouveau|i915|xe) ");
-    r.block("Modules graphiques chargés", grep(r.cmd({"lsmod"}), modRe));
+    r.block(T("Modules graphiques chargés"), grep(r.cmd({"lsmod"}), modRe));
     static const QRegularExpression fwRe("firmware.*(fail|missing|not found)", QRegularExpression::CaseInsensitiveOption);
-    r.block("Firmwares manquants", tail(grep(r.cmd({"journalctl", "-k", "-b", "--no-pager"}), fwRe), 30));
+    r.block(T("Firmwares manquants"), tail(grep(r.cmd({"journalctl", "-k", "-b", "--no-pager"}), fwRe), 30));
 
-    r.section("Erreurs récentes");
-    r.run("Erreurs de ce démarrage (système)", {"journalctl", "-b", "-p", "err", "--no-pager", "-n", "120"});
-    r.run("Erreurs du démarrage précédent", {"journalctl", "-b", "-1", "-p", "err", "--no-pager", "-n", "60"});
-    r.run("Services en échec", {"systemctl", "--failed", "--no-legend"});
-    r.block("Noyau (avertissements)", tail(r.cmd({"journalctl", "-k", "-b", "-p", "warning", "--no-pager"}), 60));
+    r.section(T("Erreurs récentes"));
+    r.run(T("Erreurs de ce démarrage (système)"), {"journalctl", "-b", "-p", "err", "--no-pager", "-n", "120"});
+    r.run(T("Erreurs du démarrage précédent"), {"journalctl", "-b", "-1", "-p", "err", "--no-pager", "-n", "60"});
+    r.run(T("Services en échec"), {"systemctl", "--failed", "--no-legend"});
+    r.block(T("Noyau (avertissements)"), tail(r.cmd({"journalctl", "-k", "-b", "-p", "warning", "--no-pager"}), 60));
     const QString crashes = tail(r.cmd({"coredumpctl", "list", "--no-pager"}, Ch::Quiet), 15);
-    r.block("Plantages d'applications", crashes.trimmed().isEmpty() ? "(aucun)\n" : crashes);
+    r.block(T("Plantages d'applications"), crashes.trimmed().isEmpty() ? T("(aucun)\n") : crashes);
 
-    r.section("Mises à jour et paquets");
+    r.section(T("Mises à jour et paquets"));
     QStringList sources{"/etc/apt/sources.list"};
     QDirIterator it("/etc/apt/sources.list.d", QDir::Files, QDirIterator::Subdirectories);
     QStringList more;
@@ -453,10 +454,10 @@ int report(const QStringList&) {
     QString repos;
     static const QRegularExpression repoRe("^(URIs|Suites|deb )");
     for (const QString& f : sources) repos += grep(QString::fromUtf8(readFile(f)), repoRe);
-    r.block("Dépôts", repos);
-    r.block("Paquets cassés", r.cmd({"dpkg", "--audit"}) + tail(r.cmd({"apt-get", "check"}), 5));
+    r.block(T("Dépôts"), repos);
+    r.block(T("Paquets cassés"), r.cmd({"dpkg", "--audit"}) + tail(r.cmd({"apt-get", "check"}), 5));
     static const QRegularExpression dpkgRe(" install | upgrade ");
-    r.block("Dernières installations", tail(grep(QString::fromUtf8(readFile("/var/log/dpkg.log")), dpkgRe), 25));
+    r.block(T("Dernières installations"), tail(grep(QString::fromUtf8(readFile("/var/log/dpkg.log")), dpkgRe), 25));
     r.block("Flatpak", head(r.cmd({"flatpak", "list", "--app", "--columns=application,version"}, Ch::Quiet), 80));
 
     const QByteArray data = anonymize(r.text).toUtf8();
@@ -483,15 +484,15 @@ int report(const QStringList&) {
     }
     if (!written) {
         if (fd >= 0) QFile::remove(out);
-        std::fputs("✗ Impossible d'écrire le rapport\n", stderr);
+        std::fputs(T("✗ Impossible d'écrire le rapport\n"), stderr);
         return 1;
     }
     QString shown = out;
     if (shown.startsWith(home + '/')) shown = "~" + shown.mid(home.size());
-    print("\n▸ Rapport enregistré : " + shown + "\n");
+    print(T("\n▸ Rapport enregistré : ") + shown + "\n");
     print("  " + QString::number(data.count('\n')) +
-          " lignes. Relisez-le, puis joignez-le à votre message (forum, GitHub, ami qui vous aide).\n"
-          "  Rien n'a été envoyé : vous décidez avec qui le partager.\n");
+          T(" lignes. Relisez-le, puis joignez-le à votre message (forum, GitHub, ami qui vous aide).\n"
+          "  Rien n'a été envoyé : vous décidez avec qui le partager.\n"));
     return 0;
 }
 
@@ -594,27 +595,27 @@ int autotune(const QStringList&) {
     const QString fpInput = cpuModel + '|' + QString::number(ramMb) + '|' + (laptop ? "1" : "0") + '|' + virt + '|' + gpus.join(' ');
     const QString fp = QString::fromLatin1(QCryptographicHash::hash(fpInput.toUtf8(), QCryptographicHash::Md5).toHex().left(16));
     const bool newHw = fp != readText(state + "/autotune.hw");
-    log("matériel : " + (cpuModel.isEmpty() ? "?" : cpuModel) + " · " + QString::number(threads) + " threads · " +
+    log(T("matériel : ") + (cpuModel.isEmpty() ? "?" : cpuModel) + " · " + QString::number(threads) + " threads · " +
         QString::number(ramMb) + " Mo · portable=" + (laptop ? "1" : "0") + " · virtuel=" + virt +
-        " · GPU=" + (gpus.isEmpty() ? "aucune" : gpus.join(' ')));
+        " · GPU=" + (gpus.isEmpty() ? T("aucune") : gpus.join(' ')));
 
     // ── énergie : profil appliqué seulement quand le matériel change (choix de l'utilisateur respecté)
     if (virt == QLatin1String("none") && has("powerprofilesctl")) {
         if (newHw) act({"powerprofilesctl", "set", laptop ? "balanced" : "performance"});
         const QString cur = capture({"powerprofilesctl", "get"});
-        if (cur == QLatin1String("performance")) did("Profil d'énergie : performances maximales");
-        else if (cur == QLatin1String("balanced")) did("Profil d'énergie : équilibré");
-        else if (cur == QLatin1String("power-saver")) did("Profil d'énergie : économie");
+        if (cur == QLatin1String("performance")) did(T("Profil d'énergie : performances maximales"));
+        else if (cur == QLatin1String("balanced")) did(T("Profil d'énergie : équilibré"));
+        else if (cur == QLatin1String("power-saver")) did(T("Profil d'énergie : économie"));
     }
     const QString nmWifi = R + "/etc/NetworkManager/conf.d/90-nebula-wifi.conf";
     if (laptop) {
         if (!dry) QFile::remove(nmWifi);
-        did("Portable : économies d'énergie du Wi-Fi conservées (autonomie)");
+        did(T("Portable : économies d'énergie du Wi-Fi conservées (autonomie)"));
     } else {
         writeIfChanged(nmWifi, "# Nébula autotune : PC fixe → Wi-Fi sans mise en veille (latence plus basse en jeu)\n"
                                "[connection]\n"
                                "wifi.powersave = 2");
-        did("PC fixe : Wi-Fi sans mise en veille (moins de latence)");
+        did(T("PC fixe : Wi-Fi sans mise en veille (moins de latence)"));
     }
 
     // ── mémoire : petite RAM → zram plus grand ; grosse RAM → zram plus petit, cache disque généreux
@@ -625,15 +626,15 @@ int autotune(const QStringList&) {
         if (ramMb <= 6144) {
             zr = "ram";
             swappiness = 180;
-            msg = "Peu de mémoire (" + ram + " Mo) : mémoire compressée égale à la RAM";
+            msg = T("Peu de mémoire (") + ram + T(" Mo) : mémoire compressée égale à la RAM");
         } else if (ramMb <= 16384) {
             zr = "min(ram / 2, 8192)";
             swappiness = 150;
-            msg = "Mémoire compressée : moitié de la RAM";
+            msg = T("Mémoire compressée : moitié de la RAM");
         } else {
             zr = "min(ram / 4, 8192)";
             swappiness = 100;
-            msg = "Beaucoup de mémoire (" + ram + " Mo) : mémoire compressée réduite";
+            msg = T("Beaucoup de mémoire (") + ram + T(" Mo) : mémoire compressée réduite");
         }
         writeIfChanged(R + "/etc/systemd/zram-generator.conf", "# Nébula autotune : adapté à " + ram + " Mo de RAM\n"
                                                                 "[zram0]\n"
@@ -645,7 +646,7 @@ int autotune(const QStringList&) {
                            "# Nébula autotune : adapté à " + ram + " Mo de RAM\nvm.swappiness = " + QString::number(swappiness)) &&
             R.isEmpty())
             act({"sysctl", "-q", "-p", "/etc/sysctl.d/85-nebula-autotune.conf"});
-        did("Échange mémoire réglé pour " + ram + " Mo (swappiness " + QString::number(swappiness) + ")");
+        did(T("Échange mémoire réglé pour ") + ram + T(" Mo (swappiness ") + QString::number(swappiness) + ")");
     }
 
     // ── GameMode : la section [gpu] ne vaut que pour une Radeon (la carte qui a le plus de VRAM) ;
@@ -659,12 +660,12 @@ int autotune(const QStringList&) {
                          "apply_gpu_optimisations=accept-responsibility\n"
                          "gpu_device=" + amdCard + "\n"
                          "amd_performance_level=high";
-            gmsg = "GameMode : Radeon (carte " + amdCard + ") en performances maximales pendant les jeux";
+            gmsg = T("GameMode : Radeon (carte ") + amdCard + T(") en performances maximales pendant les jeux");
         } else {
             gpuSection = "[gpu]\n"
                          "; Pas de Radeon : la gestion GPU de GameMode reste désactivée (le pilote s'en charge)\n"
                          "apply_gpu_optimisations=0";
-            gmsg = "GameMode : réglage processeur uniquement (pas de Radeon)";
+            gmsg = T("GameMode : réglage processeur uniquement (pas de Radeon)");
         }
         writeIfChanged(gm, "; GameMode — profil Nébula OS, généré pour CE PC (nebula-autotune)\n"
                            "; Activé automatiquement par Steam/Lutris/Heroic, ou avec « gamemoderun %command% ».\n"
@@ -689,21 +690,21 @@ int autotune(const QStringList&) {
     }
 
     // ── processeur et pilotes
-    if (cpuVendor == QLatin1String("AuthenticAMD")) did("Processeur AMD : pilote de fréquence amd-pstate actif");
-    else if (cpuVendor == QLatin1String("GenuineIntel")) did("Processeur Intel : pilote de fréquence intel_pstate actif");
+    if (cpuVendor == QLatin1String("AuthenticAMD")) did(T("Processeur AMD : pilote de fréquence amd-pstate actif"));
+    else if (cpuVendor == QLatin1String("GenuineIntel")) did(T("Processeur Intel : pilote de fréquence intel_pstate actif"));
     const bool nvidiaDriver = QFileInfo::exists(R + "/proc/driver/nvidia/version");
     if (hasNvidia) {
-        if (nvidiaDriver) did("Carte NVIDIA : pilote NVIDIA actif");
-        else note("Carte NVIDIA sans pilote NVIDIA : ouvrez Pilotes & matériel → NVIDIA pour de vraies performances");
+        if (nvidiaDriver) did(T("Carte NVIDIA : pilote NVIDIA actif"));
+        else note(T("Carte NVIDIA sans pilote NVIDIA : ouvrez Pilotes & matériel → NVIDIA pour de vraies performances"));
     }
-    if (hasAmd) did("Carte Radeon : pilote libre amdgpu, Vulkan RADV");
-    if (hasIntel) did("Graphique Intel : accélération vidéo VA-API");
+    if (hasAmd) did(T("Carte Radeon : pilote libre amdgpu, Vulkan RADV"));
+    if (hasIntel) did(T("Graphique Intel : accélération vidéo VA-API"));
     static const QMap<QString, QString> virtNames{
         {"oracle", "VirtualBox"}, {"vmware", "VMware"}, {"microsoft", "Hyper-V"}, {"kvm", "QEMU/KVM"}, {"qemu", "QEMU/KVM"}};
     if (virt != QLatin1String("none"))
-        note("Machine virtuelle (" + virtNames.value(virt, virt) + ") : rendu graphique logiciel, les effets du bureau sont allégés");
+        note(T("Machine virtuelle (") + virtNames.value(virt, virt) + T(") : rendu graphique logiciel, les effets du bureau sont allégés"));
     else if (!hwGpu)
-        note("Aucune carte graphique reconnue : les effets du bureau sont allégés");
+        note(T("Aucune carte graphique reconnue : les effets du bureau sont allégés"));
 
     // ── rapport
     const QJsonObject o{
@@ -780,13 +781,13 @@ int autotuneSession(const QStringList&) {
             if (QFileInfo::exists(m)) continue;
             if (quiet({"kscreen-doctor", "output." + name + ".mode." + mode})) {
                 touch(m);
-                notify("Écran " + name + " à " + QString::number(qRound(bestHz)) + " Hz",
-                       "Nébula a choisi la fréquence maximale de votre écran (au lieu de " + QString::number(qRound(curHz)) + " Hz).");
+                notify(T("Écran ") + name + T(" à ") + QString::number(qRound(bestHz)) + " Hz",
+                       T("Nébula a choisi la fréquence maximale de votre écran (au lieu de ") + QString::number(qRound(curHz)) + " Hz).");
             }
         }
         const QString suffix = "-" + fp;
         for (const QString& m : entries(state, {"refresh-*" + suffix}))
-            done << "Écran " + m.mid(8).chopped(suffix.size()) + " réglé sur sa fréquence maximale";
+            done << T("Écran ") + m.mid(8).chopped(suffix.size()) + T(" réglé sur sa fréquence maximale");
     }
 
     // ── 2. effets selon le GPU
@@ -801,18 +802,18 @@ int autotuneSession(const QStringList&) {
                        "org.kde.kwin.Effects.unloadEffect", QStringLiteral("string:%1").arg(QLatin1String(fx))});
             quiet({"dbus-send", "--session", "--type=method_call", "--dest=org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"});
             touch(marker("light-" + fp));
-            notify("Effets du bureau allégés",
-                   "Pas d'accélération graphique détectée : flou et animations réduits pour rester fluide. Réactivables dans Personnaliser.");
+            notify(T("Effets du bureau allégés"),
+                   T("Pas d'accélération graphique détectée : flou et animations réduits pour rester fluide. Réactivables dans Personnaliser."));
         }
-        if (QFileInfo::exists(marker("light-" + fp))) done << "Pas d'accélération graphique : flou coupé et animations plus rapides";
+        if (QFileInfo::exists(marker("light-" + fp))) done << T("Pas d'accélération graphique : flou coupé et animations plus rapides");
     } else {
-        done << "Accélération graphique disponible : tous les effets restent actifs";
+        done << T("Accélération graphique disponible : tous les effets restent actifs");
     }
 
     // ── 4. dossiers personnels (dans la langue du système), comme sous Windows
     if (has("xdg-user-dirs-update")) {
         quiet({"xdg-user-dirs-update"});
-        done << "Dossiers personnels prêts : Bureau, Documents, Images, Musique, Vidéos, Téléchargements";
+        done << T("Dossiers personnels prêts : Bureau, Documents, Images, Musique, Vidéos, Téléchargements");
     }
 
     // ── 5. raccourcis Nébula (une seule fois ; modifiables ensuite dans Personnaliser › Raccourcis clavier)
@@ -836,7 +837,7 @@ int autotuneSession(const QStringList&) {
         touch(marker("shortcuts-v1"));
     }
     if (QFileInfo::exists(marker("shortcuts-v1")))
-        done << "Raccourcis : Ctrl+Maj+Échap ouvre le gestionnaire des tâches, Meta+Maj+S fait une capture";
+        done << T("Raccourcis : Ctrl+Maj+Échap ouvre le gestionnaire des tâches, Meta+Maj+S fait une capture");
 
     saveFile(state + "/autotune-session.txt", joinLines(done).toUtf8());
 
@@ -844,8 +845,8 @@ int autotuneSession(const QStringList&) {
     if (report.value("nvidia_driver_missing").toBool() && !QFileInfo::exists(marker("nvidia-" + fp)) && has("notify-send")) {
         touch(marker("nvidia-" + fp));
         const QString action = QString::fromUtf8(
-            exec({"notify-send", "-a", "Nébula OS", "-i", "nebula-logo", "-w", "-A", "open=Installer le pilote",
-                  "Carte NVIDIA détectée", "Installez le pilote NVIDIA pour de vraies performances en jeu."},
+            exec({"notify-send", "-a", "Nébula OS", "-i", "nebula-logo", "-w", "-A", T("open=Installer le pilote"),
+                  T("Carte NVIDIA détectée"), T("Installez le pilote NVIDIA pour de vraies performances en jeu.")},
                  Ch::Capture, Ch::Quiet).out).trimmed();
         if (action == QLatin1String("open")) QProcess::startDetached("nebula-store", {"--drivers"});
     }
@@ -903,7 +904,7 @@ bool findDeployStick(DeployFiles* out) {
             out->apps = small(dir + "/apps.nebula-apps");
             out->theme = small(dir + "/theme.nebula-theme");
         } else if (QFileInfo::exists(dir + "/deploy.conf")) {
-            warn("Clé de déploiement ignorée : " + err);
+            warn(T("Clé de déploiement ignorée : ") + err);
         }
         if (mounted) exec({"umount", root}, Ch::Quiet, Ch::Quiet, 15000);
         if (ok) return true;
@@ -914,13 +915,13 @@ bool findDeployStick(DeployFiles* out) {
 // deploy-live : session live seulement — préremplit l'installateur (compte proposé, fuseau horaire)
 int deployLive(const QStringList& args) {
     if (!args.isEmpty()) return 2;
-    if (!readText("/proc/cmdline").contains("boot=live")) return fail("deploy-live : seulement dans la session live");
+    if (!readText("/proc/cmdline").contains("boot=live")) return fail(T("deploy-live : seulement dans la session live"));
     DeployFiles d;
     if (!findDeployStick(&d)) {
-        print("Pas de clé de déploiement.\n");
+        print(T("Pas de clé de déploiement.\n"));
         return 0;
     }
-    say("Clé de déploiement : compte « " + d.config.login + " », fuseau " + d.config.zone);
+    say(T("Clé de déploiement : compte « ") + d.config.login + T(" », fuseau ") + d.config.zone);
     const QString mod = "/etc/calamares/modules";
     QDir().mkpath(mod);
     const auto source = [&](const QString& name) {
@@ -942,7 +943,7 @@ void deployFirstboot(const QString& st) {
         QDir().mkpath(st + "/deploy");
         if (!d.apps.isEmpty()) saveFile(st + "/deploy/apps.nebula-apps", d.apps);
         if (!d.theme.isEmpty()) saveFile(st + "/deploy/theme.nebula-theme", d.theme);
-        print("Clé de déploiement : applications et thème prêts pour Nébula Store.\n");
+        print(T("Clé de déploiement : applications et thème prêts pour Nébula Store.\n"));
     }
     touch(st + "/deploy-done");
 }
@@ -1046,8 +1047,8 @@ bool fetchBin(const GithubBin& b) {
              ::rename(QFile::encodeName(part).constData(), QFile::encodeName(dest).constData()) == 0;
         if (!ok) QFile::remove(part);
     }
-    if (ok) print("  ✓ " + QFileInfo(dest).fileName() + " (somme SHA-256 vérifiée)\n");
-    else warn("échec ou somme SHA-256 invalide : " + QString::fromLatin1(b.name) + " (non installé)");
+    if (ok) print("  ✓ " + QFileInfo(dest).fileName() + T(" (somme SHA-256 vérifiée)\n"));
+    else warn(T("échec ou somme SHA-256 invalide : ") + QString::fromLatin1(b.name) + T(" (non installé)"));
     return ok;
 }
 
@@ -1069,7 +1070,7 @@ int installOsint(const QStringList&) {
     const QStringList aptAudit = QStringLiteral(
         "nikto sqlmap gobuster ffuf wfuzz dirb masscan hashcat john hydra medusa aircrack-ng").split(' ', Qt::SkipEmptyParts);
 
-    say("Outils OSINT et sécurité depuis les dépôts Debian");
+    say(T("Outils OSINT et sécurité depuis les dépôts Debian"));
     const QStringList wanted = aptOsint + aptAudit;
     // un seul appel à apt-cache (au lieu d'un par paquet)
     QSet<QString> known;
@@ -1079,7 +1080,7 @@ int installOsint(const QStringList&) {
     QStringList avail;
     for (const QString& p : wanted) {
         if (known.contains(p)) avail << p;
-        else warn("absent de Debian : " + p);
+        else warn(T("absent de Debian : ") + p);
     }
     if (!avail.isEmpty() && run(QStringList{"apt-get", "install", "-y"} + avail) != 0)
         for (const QString& p : avail)
@@ -1097,12 +1098,12 @@ int installOsint(const QStringList&) {
         "name-that-hash==1.11.0 search-that-hash==0.2.8 volatility3==2.28.2 yt-dlp==2026.11.23 gallery-dl==1.32.22")
                                     .split(' ', Qt::SkipEmptyParts);
     if (has("pipx")) {
-        say("Outils OSINT Python (versions figées)");
+        say(T("Outils OSINT Python (versions figées)"));
         for (const QString& t : pyTools) {
             const QString name = t.section("==", 0, 0);
             if (quiet({"pipx", "install", "--force", t})) print("  ✓ " + name + "\n");
             else {
-                warn("échec : " + t);
+                warn(T("échec : ") + t);
                 failed << name;
             }
         }
@@ -1110,11 +1111,11 @@ int installOsint(const QStringList&) {
         if (quiet({"pipx", "install", "--force", "git+https://github.com/laramies/theHarvester.git@4.11.1"}))
             print("  ✓ theHarvester\n");
         else {
-            warn("échec : theHarvester");
+            warn(T("échec : theHarvester"));
             failed << "theHarvester";
         }
     } else {
-        warn("pipx indisponible : outils Python ignorés");
+        warn(T("pipx indisponible : outils Python ignorés"));
     }
 
     // ── 3. Binaires publiés sur GitHub (versions figées + SHA-256)
@@ -1151,16 +1152,16 @@ int installOsint(const QStringList&) {
          GH "lc/gau/releases/download/v2.2.4/gau_2.2.4_checksums.txt", "gau", nullptr},
     };
 #undef GH
-    say("Outils de reconnaissance (binaires officiels vérifiés)");
+    say(T("Outils de reconnaissance (binaires officiels vérifiés)"));
     for (const GithubBin& b : recon)
         if (!fetchBin(b)) failed << QString::fromLatin1(b.name);
-    say("Reconnaissance web, secrets exposés et audit (binaires officiels vérifiés)");
+    say(T("Reconnaissance web, secrets exposés et audit (binaires officiels vérifiés)"));
     for (const GithubBin& b : web)
         if (!fetchBin(b)) failed << QString::fromLatin1(b.name);
 
     quiet({"chmod", "-R", "a+rX", "/opt/nebula-osint"});
-    if (!failed.isEmpty()) warn("Non installés : " + failed.join(' '));
-    say("Boîte à outils OSINT prête. Tapez « osint » dans un terminal pour la liste et des exemples.");
+    if (!failed.isEmpty()) warn(T("Non installés : ") + failed.join(' '));
+    say(T("Boîte à outils OSINT prête. Tapez « osint » dans un terminal pour la liste et des exemples."));
     return 0;
 }
 
@@ -1191,7 +1192,7 @@ int consoleSession(const QStringList& args) {
     for (QByteArray& a : raw) cargv.push_back(a.data());
     cargv.push_back(nullptr);
     ::execvp(cargv[0], cargv.data());
-    std::fprintf(stderr, "console-session : impossible de lancer %s\n", cargv[0]);
+    std::fprintf(stderr, T("console-session : impossible de lancer %s\n"), cargv[0]);
     return 1;
 }
 
@@ -1220,7 +1221,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) args << QString::fromLocal8Bit(argv[i]);
     if (!commands().contains(name)) {  // appel direct : nebula-system <commande> [arguments]
         if (args.isEmpty() || !commands().contains(args.first())) {
-            std::fputs("usage : nebula-system <commande> [arguments]\ncommandes :", stderr);
+            std::fputs(T("usage : nebula-system <commande> [arguments]\ncommandes :"), stderr);
             for (const QString& c : commands().keys()) std::fprintf(stderr, " %s", qPrintable(c));
             std::fputs("\n", stderr);
             return 2;

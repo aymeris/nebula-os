@@ -14,12 +14,20 @@
 #include <QThread>
 #include <cstdio>
 
+#include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
 #include "perfcore.h"
 
 using namespace perf;
 
+static QString TQ(const char* fr) { return QString::fromUtf8(T(fr)); }
+// Texte venu de perfcore (partagé avec le store, donc en français) : traduit à l'affichage s'il est connu.
+static QString TD(const QString& fr) {
+    const QByteArray u = fr.toUtf8();
+    return QString::fromUtf8(T(u.constData()));
+}
+
 static const char* const USAGE =
-    "nebula-perf                         état actuel, en clair\n"
+    T("nebula-perf                         état actuel, en clair\n"
     "nebula-perf set <mode>              ultra-eco | eco | balanced | performance | quality | custom\n"
     "nebula-perf custom clé=valeur…      règle et applique le profil Personnalisé\n"
     "nebula-perf auto on|off [battery=eco ac=balanced low=20 lowmode=ultra-eco game=performance games=on]\n"
@@ -27,7 +35,7 @@ static const char* const USAGE =
     "nebula-perf status --json           état, capacités du PC et mesures\n"
     "nebula-perf list --json             les modes\n"
     "nebula-perf daemon                  bascules automatiques (lancé à la connexion)\n"
-    "nebula-perf game-start | game-end   appelés par GameMode au lancement / à la fin d'un jeu\n";
+    "nebula-perf game-start | game-end   appelés par GameMode au lancement / à la fin d'un jeu\n");
 
 // Erreur expliquée à l'utilisateur, avec la marche à suivre.
 struct Problem {
@@ -49,7 +57,7 @@ public:
     const Database& db() {
         if (!m_loaded) {
             QString err;
-            if (!m_db.load(m_env.modesFile, &err)) throw Problem{err};
+            if (!m_db.load(m_env.modesFile, &err)) throw Problem{TD(err)};
             m_loaded = true;
         }
         return m_db;
@@ -63,7 +71,7 @@ public:
     QJsonObject profileOf(const UserConfig& cfg, const QString& id) {
         const QJsonObject p = db().profile(id, cfg.custom);
         if (p.isEmpty())
-            throw Problem{QStringLiteral("Mode inconnu : « %1 ». Modes possibles : %2.").arg(id.left(40), db().ids().join(", "))};
+            throw Problem{TQ("Mode inconnu : « %1 ». Modes possibles : %2.").arg(id.left(40), db().ids().join(", "))};
         return p;
     }
 
@@ -82,7 +90,7 @@ public:
         if (!override.isEmpty()) {
             program = override;
         } else if (!QFileInfo::exists(HELPER)) {
-            return {{"ok", true}, {"notes", QJsonArray{"Partie système absente : seuls les effets changent"}}};
+            return {{"ok", true}, {"notes", QJsonArray{T("Partie système absente : seuls les effets changent")}}};
         } else {
             program = "pkexec";
             args.prepend(HELPER);
@@ -95,17 +103,17 @@ public:
         p.start(program, args);
         if (!p.waitForStarted(5000) || !p.waitForFinished(60000)) {
             p.kill();
-            throw Problem{"Impossible de joindre l'outil système des modes de performance. Redémarrez la session, "
-                          "puis réessayez."};
+            throw Problem{T("Impossible de joindre l'outil système des modes de performance. Redémarrez la session, "
+                          "puis réessayez.")};
         }
         const QByteArray out = p.readAllStandardOutput().trimmed();
         if ((p.exitCode() == 126 || p.exitCode() == 127) && out.isEmpty())
-            throw Problem{"Autorisation refusée par le système. Ouvrez une session locale (pas à distance) "
-                          "puis réessayez."};
+            throw Problem{T("Autorisation refusée par le système. Ouvrez une session locale (pas à distance) "
+                          "puis réessayez.")};
         const QJsonObject res = QJsonDocument::fromJson(out.split('\n').last()).object();
-        if (res.isEmpty()) throw Problem{"L'outil système a répondu de façon inattendue ; rien n'a été modifié."};
+        if (res.isEmpty()) throw Problem{T("L'outil système a répondu de façon inattendue ; rien n'a été modifié.")};
         if (!res.value("ok").toBool())
-            throw Problem{res.value("error").toString("Le système a refusé ce mode ; rien n'a été modifié.")};
+            throw Problem{TD(res.value("error").toString(TQ("Le système a refusé ce mode ; rien n'a été modifié.")))};
         return res;
     }
 
@@ -128,7 +136,7 @@ public:
         }
         if (notify && !m_env.dry)
             m_runner.run({"notify-send", "-a", "Nébula OS", "-i", "nebula-logo", "-t", "4000",
-                          "Mode " + prof.value("name").toString(), QStringLiteral("Activé automatiquement (%1).").arg(reason)});
+                          T("Mode ") + TD(prof.value("name").toString()), TQ("Activé automatiquement (%1).").arg(TD(reason))});
         QJsonArray applied = sysres.value("applied").toArray(), allNotes = sysres.value("notes").toArray();
         for (const QString& d : done) applied << d;
         for (const QString& n : notes) allNotes << n;
@@ -161,22 +169,22 @@ public:
         static const QStringList ranges = {"writeback", "animation", "dim", "screen_off"};
         for (const QString& pair : pairs) {
             const int eq = pair.indexOf('=');
-            if (eq <= 0) throw Problem{"Attendu clé=valeur, par exemple « effects=light »."};
+            if (eq <= 0) throw Problem{T("Attendu clé=valeur, par exemple « effects=light ».")};
             const QString k = pair.left(eq), v = pair.mid(eq + 1);
             if (!SYSTEM_KEYS.contains(k) && !SESSION_KEYS.contains(k))
-                throw Problem{QStringLiteral("Réglage inconnu : « %1 ».").arg(k.left(40))};
+                throw Problem{TQ("Réglage inconnu : « %1 ».").arg(k.left(40))};
             QJsonValue val;
             if (v == "on" || v == "true" || v == "off" || v == "false") {
                 val = v == "on" || v == "true";
             } else if (ranges.contains(k) && v != "user") {
                 bool ok = false;
                 const double d = k == "animation" ? v.toDouble(&ok) : double(v.toInt(&ok));
-                if (!ok) throw Problem{QStringLiteral("« %1 » attend un nombre.").arg(k)};
+                if (!ok) throw Problem{TQ("« %1 » attend un nombre.").arg(k)};
                 val = d;
             } else {
                 val = v;
             }
-            if (!db().valid(k, val)) throw Problem{QStringLiteral("Valeur refusée pour « %1 » : %2.").arg(k, v.left(40))};
+            if (!db().valid(k, val)) throw Problem{TQ("Valeur refusée pour « %1 » : %2.").arg(k, v.left(40))};
             cfg.custom.insert(k, val);
         }
         cfg.mode = "custom";
@@ -198,14 +206,14 @@ public:
             bool num = false;
             const int n = v.toInt(&num);
             if (keys.contains(k)) {
-                if (!ids.contains(v)) throw Problem{QStringLiteral("Mode inconnu : « %1 ».").arg(v.left(40))};
+                if (!ids.contains(v)) throw Problem{TQ("Mode inconnu : « %1 ».").arg(v.left(40))};
                 cfg.autoRules.insert(keys.value(k), v);
             } else if (k == "low" && num && n >= 5 && n <= 50) {
                 cfg.autoRules.insert("low_threshold", n);
             } else if (k == "games" && (v == "on" || v == "off")) {
                 cfg.autoRules.insert("games", v == "on");
             } else {
-                throw Problem{QStringLiteral("Réglage automatique invalide : « %1 ».").arg(a.left(40))};
+                throw Problem{TQ("Réglage automatique invalide : « %1 ».").arg(a.left(40))};
             }
         }
         saveConfig(cfg, m_env.config);
@@ -235,8 +243,8 @@ public:
         QJsonObject res = applyMode(mode, reason, cfg);
         if (!m_env.dry)
             m_runner.run({"notify-send", "-a", "GameMode", "-i", "applications-games", "-t", "3000",
-                          start ? "Mode jeu activé" : "Mode jeu terminé",
-                          "Mode de performance : " + profileOf(cfg, mode).value("name").toString()});
+                          start ? T("Mode jeu activé") : T("Mode jeu terminé"),
+                          T("Mode de performance : ") + TD(profileOf(cfg, mode).value("name").toString())});
         return res;
     }
 
@@ -273,23 +281,23 @@ public:
 
     QString human(const QJsonObject& st) {
         const QJsonObject m = st.value("metrics").toObject(), a = st.value("auto").toObject();
-        QStringList lines = {QStringLiteral("Mode actif : %1 (%2)").arg(st.value("name").toString(), st.value("reason").toString())};
+        QStringList lines = {TQ("Mode actif : %1 (%2)").arg(TD(st.value("name").toString()), TD(st.value("reason").toString()))};
         if (a.value("enabled").toBool() && st.value("capabilities").toObject().value("battery").toBool())
-            lines << QStringLiteral("Bascule automatique : batterie → %1, secteur → %2, sous %3 % → %4")
+            lines << TQ("Bascule automatique : batterie → %1, secteur → %2, sous %3 % → %4")
                          .arg(a.value("battery_mode").toString(), a.value("ac_mode").toString())
                          .arg(a.value("low_threshold").toInt())
                          .arg(a.value("low_mode").toString());
         QStringList vals;
         auto num = [&](const char* key) { return m.value(key).toVariant().toString(); };
-        if (!m.value("cpu").isNull()) vals << "processeur " + num("cpu") + " %";
-        if (!m.value("ram").isNull()) vals << "mémoire " + num("ram") + " %";
-        if (!m.value("gpu").isNull()) vals << "carte graphique " + num("gpu") + " %";
+        if (!m.value("cpu").isNull()) vals << T("processeur ") + num("cpu") + " %";
+        if (!m.value("ram").isNull()) vals << T("mémoire ") + num("ram") + " %";
+        if (!m.value("gpu").isNull()) vals << T("carte graphique ") + num("gpu") + " %";
         if (!m.value("power_w").isNull()) vals << num("power_w") + " W";
-        if (!m.value("percent").isNull()) vals << "batterie " + num("percent") + " %";
+        if (!m.value("percent").isNull()) vals << T("batterie ") + num("percent") + " %";
         const int rem = m.value("remaining_min").toInt();
-        if (rem > 0) vals << QStringLiteral("autonomie %1 h %2").arg(rem / 60).arg(rem % 60, 2, 10, QChar('0'));
-        lines << "Mesures : " + (vals.isEmpty() ? QStringLiteral("indisponibles") : vals.join(", "));
-        for (const QJsonValue& n : st.value("capabilities").toObject().value("notes").toArray()) lines << "Note : " + n.toString();
+        if (rem > 0) vals << TQ("autonomie %1 h %2").arg(rem / 60).arg(rem % 60, 2, 10, QChar('0'));
+        lines << T("Mesures : ") + (vals.isEmpty() ? TQ("indisponibles") : vals.join(", "));
+        for (const QJsonValue& n : st.value("capabilities").toObject().value("notes").toArray()) lines << T("Note : ") + TD(n.toString());
         return lines.join('\n');
     }
 
@@ -336,9 +344,9 @@ public:
             if (asJson) {
                 print(compact(res));
             } else {
-                QStringList lines = {"✓ Mode " + res.value("mode").toString() + " activé"};
+                QStringList lines = {T("✓ Mode ") + res.value("mode").toString() + T(" activé")};
                 for (const char* key : {"applied", "notes"})
-                    for (const QJsonValue& v : res.value(key).toArray()) lines << "  · " + v.toString();
+                    for (const QJsonValue& v : res.value(key).toArray()) lines << "  · " + TD(v.toString());
                 print(lines.join('\n'));
             }
             return 0;

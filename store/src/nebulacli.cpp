@@ -38,6 +38,8 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
+
 namespace fs = std::filesystem;
 using Args = std::vector<std::string>;
 
@@ -252,7 +254,7 @@ struct TmpDir {
             std::string base = env("TMPDIR");
             if (base.empty()) base = "/tmp";
             std::string t = base + "/nebula-XXXXXX";
-            if (!::mkdtemp(t.data())) die("dossier temporaire impossible");
+            if (!::mkdtemp(t.data())) die(T("dossier temporaire impossible"));
             path = t;
         }
         return path;
@@ -303,7 +305,7 @@ bool getopts(Args& args, std::string_view spec, std::vector<Opt>& out) {
 }
 
 int parseWidth(const std::string& v) {  // 1 à 4 chiffres, > 0
-    if (!allOf(v, isDigit, 1, 4) || std::stoi(v) <= 0) die("largeur invalide : " + v, 2);
+    if (!allOf(v, isDigit, 1, 4) || std::stoi(v) <= 0) die(T("largeur invalide : ") + v, 2);
     return std::stoi(v);
 }
 
@@ -333,7 +335,7 @@ int img(Args args, bool gif) {
     const std::string& n = g_name;
     auto usage = [&](FILE* f) {
         std::fprintf(f,
-                     "%1$s — afficher des images dans le terminal\n\n"
+                     T("%1$s — afficher des images dans le terminal\n\n"
                      "  %1$s photo.jpg                   une image\n"
                      "  %1$s *.png                       plusieurs images, avec leur nom\n"
                      "  %1$s ~/Images                    tout un dossier (galerie)\n"
@@ -341,10 +343,10 @@ int img(Args args, bool gif) {
                      "  %1$s -l 40 photo.jpg             largeur maximale : 40 colonnes\n"
                      "  %1$s -t photo.jpg                mode texte (caractères colorés, marche partout)\n\n"
                      "  gif anim.gif                      GIF animé (Ctrl+C pour arrêter)\n\n"
-                     "Voir aussi : vid, qrc, fond, palette, titre, terminal-aide\n",
+                     "Voir aussi : vid, qrc, fond, palette, titre, terminal-aide\n"),
                      n.c_str());
     };
-    if (!has("chafa")) die("chafa est absent (sudo apt install chafa)");
+    if (!has("chafa")) die(T("chafa est absent (sudo apt install chafa)"));
     std::vector<Opt> opts;
     if (!getopts(args, "l:th", opts)) {
         usage(stderr);
@@ -384,10 +386,10 @@ int img(Args args, bool gif) {
         } else if (fs::is_regular_file(a, ec)) {
             files.push_back(a);
         } else {
-            std::fprintf(stderr, "%s : introuvable : %s\n", n.c_str(), a.c_str());
+            std::fprintf(stderr, T("%s : introuvable : %s\n"), n.c_str(), a.c_str());
         }
     }
-    if (files.empty()) die("aucune image à afficher");
+    if (files.empty()) die(T("aucune image à afficher"));
     // Galerie : plusieurs images → plus petites, pour en voir plusieurs à la fois
     if (files.size() > 1 && fullWidth) {
         width = cols / 2;
@@ -406,7 +408,7 @@ int img(Args args, bool gif) {
         if (isUrl(f)) {
             local = tmp.get() + "/image-" + std::to_string(++count);
             if (!download(f, local, 52428800, 60)) {
-                std::fprintf(stderr, "%s : téléchargement impossible : %s\n", n.c_str(), f.c_str());
+                std::fprintf(stderr, T("%s : téléchargement impossible : %s\n"), n.c_str(), f.c_str());
                 status = 1;
                 continue;
             }
@@ -427,16 +429,16 @@ int img(Args args, bool gif) {
 int vid(Args args) {
     g_name = "vid";
     auto usage = [](FILE* f) {
-        std::fputs("vid — lire une vidéo dans le terminal (sans le son)\n\n"
+        std::fputs(T("vid — lire une vidéo dans le terminal (sans le son)\n\n"
                    "  vid film.mp4                       lecture\n"
                    "  vid -b anim.webm                   en boucle (Ctrl+C pour arrêter)\n"
                    "  vid -l 60 film.mkv                 largeur maximale : 60 colonnes\n"
                    "  vid -t film.mp4                    mode texte (marche dans tous les terminaux)\n"
                    "  vid https://exemple.fr/clip.mp4    une vidéo du web (200 Mo max, rien n'est gardé)\n\n"
-                   "Voir aussi : img, gif, qrc, fond, palette, titre, terminal-aide\n",
+                   "Voir aussi : img, gif, qrc, fond, palette, titre, terminal-aide\n"),
                    f);
     };
-    if (!has("timg")) die("timg est absent (sudo apt install timg)");
+    if (!has("timg")) die(T("timg est absent (sudo apt install timg)"));
     std::vector<Opt> opts;
     if (!getopts(args, "bl:th", opts)) {
         usage(stderr);
@@ -460,14 +462,14 @@ int vid(Args args) {
     std::string src = args[0];
     TmpDir tmp;
     if (isUrl(src)) {
-        std::printf("Téléchargement…\r");
+        std::printf(T("Téléchargement…\r"));
         std::fflush(stdout);
         const std::string dest = tmp.get() + "/video";
-        if (!download(src, dest, 209715200, 300)) die("téléchargement impossible : " + src);
+        if (!download(src, dest, 209715200, 300)) die(T("téléchargement impossible : ") + src);
         src = dest;
     }
     std::error_code ec;
-    if (!fs::is_regular_file(src, ec)) die("introuvable : " + src);
+    if (!fs::is_regular_file(src, ec)) die(T("introuvable : ") + src);
     const auto [cols, lines] = termSize();
     Args argv{"timg", "-V", "--title", "-g", std::to_string(width ? width : cols) + "x" + std::to_string(lines > 4 ? lines - 2 : lines)};
     if (loop) argv.push_back("--loops=-1");
@@ -488,7 +490,7 @@ void restoreTty(int) {
 // mot de passe lu sur le terminal, sans l'afficher
 std::string readSecret(const std::string& prompt) {
     const int fd = ::open("/dev/tty", O_RDWR | O_CLOEXEC);
-    if (fd < 0) die("pas de terminal pour demander le mot de passe (donnez-le en 3e argument)");
+    if (fd < 0) die(T("pas de terminal pour demander le mot de passe (donnez-le en 3e argument)"));
     std::fputs(prompt.c_str(), stderr);
     std::fflush(stderr);
     const bool isTty = ::tcgetattr(fd, &g_tty) == 0;
@@ -527,30 +529,30 @@ std::string wifiEscape(const std::string& s) {
 int qrc(Args args) {
     g_name = "qrc";
     auto usage = [] {
-        std::fputs("qrc — QR code dans le terminal (à scanner avec un téléphone)\n\n"
+        std::fputs(T("qrc — QR code dans le terminal (à scanner avec un téléphone)\n\n"
                    "  qrc https://exemple.fr              un lien\n"
                    "  qrc \"Bonjour !\"                     un texte\n"
                    "  echo \"texte\" | qrc                  depuis une autre commande\n"
                    "  qrc --wifi \"MaBox\"                  partager le Wi-Fi (le mot de passe est demandé, jamais affiché)\n"
                    "  qrc -o code.png \"texte\"             enregistrer en image PNG\n\n"
-                   "Voir aussi : img, gif, vid, fond, palette, titre, terminal-aide\n",
+                   "Voir aussi : img, gif, vid, fond, palette, titre, terminal-aide\n"),
                    stdout);
     };
-    if (!has("qrencode")) die("qrencode est absent (sudo apt install qrencode)");
+    if (!has("qrencode")) die(T("qrencode est absent (sudo apt install qrencode)"));
     std::string out, text;
     if (!args.empty() && (args[0] == "-h" || args[0] == "--help")) {
         usage();
         return 0;
     }
     if (!args.empty() && args[0] == "-o") {
-        if (args.size() < 2) die("indiquez le fichier PNG", 2);
+        if (args.size() < 2) die(T("indiquez le fichier PNG"), 2);
         out = args[1];
         args.erase(args.begin(), args.begin() + 2);
     }
     if (!args.empty() && args[0] == "--wifi") {
-        if (args.size() < 2) die("indiquez le nom du réseau : qrc --wifi \"MaBox\"", 2);
+        if (args.size() < 2) die(T("indiquez le nom du réseau : qrc --wifi \"MaBox\""), 2);
         const std::string& ssid = args[1];
-        const std::string pass = args.size() >= 3 ? args[2] : readSecret("Mot de passe du Wi-Fi « " + ssid + " » (vide = réseau ouvert) : ");
+        const std::string pass = args.size() >= 3 ? args[2] : readSecret(T("Mot de passe du Wi-Fi « ") + ssid + T(" » (vide = réseau ouvert) : "));
         text = pass.empty() ? "WIFI:T:nopass;S:" + wifiEscape(ssid) + ";;"
                             : "WIFI:T:WPA;S:" + wifiEscape(ssid) + ";P:" + wifiEscape(pass) + ";;";
     } else if (!args.empty()) {
@@ -570,14 +572,14 @@ int qrc(Args args) {
         usage();
         return 0;
     }
-    if (text.empty()) die("rien à encoder");
-    if (utf8Chars(text).size() > 2900) die("texte trop long pour un QR code (2900 caractères maximum)");
+    if (text.empty()) die(T("rien à encoder"));
+    if (utf8Chars(text).size() > 2900) die(T("texte trop long pour un QR code (2900 caractères maximum)"));
     RunOpt o;
     o.input = &text;
     if (!out.empty()) {
         if (!endsWith(lower(out), ".png")) out += ".png";
         if (runOrStop({"qrencode", "-s", "10", "-m", "2", "-o", out}, o) != 0) return 1;
-        std::printf("QR code enregistré : %s\n", out.c_str());
+        std::printf(T("QR code enregistré : %s\n"), out.c_str());
         return 0;
     }
     return runOrStop({"qrencode", "-t", "ANSIUTF8", "-m", "2"}, o);
@@ -626,18 +628,18 @@ bool isImageFile(const std::string& path) {
 
 void applyWallpaper(const std::string& arg) {
     char* real = ::realpath(arg.c_str(), nullptr);
-    if (!real) die("introuvable : " + arg);
+    if (!real) die(T("introuvable : ") + arg);
     const std::string f = real;
     std::free(real);
-    if (!isImageFile(f)) die("ce n'est pas une image PNG, JPEG, WebP ou BMP : " + arg);
-    if (!has("plasma-apply-wallpaperimage")) die("Plasma est introuvable");
+    if (!isImageFile(f)) die(T("ce n'est pas une image PNG, JPEG, WebP ou BMP : ") + arg);
+    if (!has("plasma-apply-wallpaperimage")) die(T("Plasma est introuvable"));
     RunOpt q;
     q.quietOut = true;
-    if (runOrStop({"plasma-apply-wallpaperimage", f}, q) != 0) die("Plasma n'a pas accepté cette image");
+    if (runOrStop({"plasma-apply-wallpaperimage", f}, q) != 0) die(T("Plasma n'a pas accepté cette image"));
     if (has("kwriteconfig6"))
         runOrStop({"kwriteconfig6", "--file", "kscreenlockerrc", "--group", "Greeter", "--group", "Wallpaper", "--group",
                    "org.kde.image", "--group", "General", "--key", "Image", "file://" + f});
-    std::printf("%s✓%s Fond d'écran : %s\n", kOk, kReset, basename(f).c_str());
+    std::printf(T("%s✓%s Fond d'écran : %s\n"), kOk, kReset, basename(f).c_str());
 }
 
 int selfAs(const std::string& name, const Args& args, bool quietErr);
@@ -646,13 +648,13 @@ int fond(Args args) {
     g_name = "fond";
     const std::string a = args.empty() ? "" : args[0];
     if (a.empty() || a == "-h" || a == "--help") {
-        std::fputs("fond — changer le fond d'écran depuis le terminal\n\n"
+        std::fputs(T("fond — changer le fond d'écran depuis le terminal\n\n"
                    "  fond photo.jpg                       une image de votre PC\n"
                    "  fond https://exemple.fr/paysage.jpg  une image du web (gardée dans Images/Fonds d'écran)\n"
                    "  fond Lagon                           un fond de Nébula OS\n"
                    "  fond --liste                         les fonds de Nébula OS (avec aperçu : fond --liste -a)\n"
                    "  fond --hasard                        un fond de Nébula OS au hasard\n\n"
-                   "Voir aussi : img, gif, vid, qrc, palette, titre, terminal-aide\n",
+                   "Voir aussi : img, gif, vid, qrc, palette, titre, terminal-aide\n"),
                    stdout);
         return 0;
     }
@@ -666,10 +668,10 @@ int fond(Args args) {
     }
     if (a == "--hasard") {
         const Args all = wallNames();
-        if (all.empty()) die("aucun fond Nébula");
+        if (all.empty()) die(T("aucun fond Nébula"));
         std::random_device rd;
         const auto wall = nebulaWall(all[rd() % all.size()]);
-        if (!wall) die("aucun fond Nébula");
+        if (!wall) die(T("aucun fond Nébula"));
         applyWallpaper(*wall);
         return 0;
     }
@@ -690,11 +692,11 @@ int fond(Args args) {
         const std::string dest = dir + "/" + stamp + "-" + base.substr(0, 60);
         if (!download(a, dest, 52428800, 120)) {
             fs::remove(dest, ec);
-            die("téléchargement impossible : " + a);
+            die(T("téléchargement impossible : ") + a);
         }
         if (!isImageFile(dest)) {
             fs::remove(dest, ec);
-            die("ce lien ne donne pas une image");
+            die(T("ce lien ne donne pas une image"));
         }
         applyWallpaper(dest);
         return 0;
@@ -702,7 +704,7 @@ int fond(Args args) {
     std::error_code ec;
     if (fs::is_regular_file(a, ec)) applyWallpaper(a);
     else if (const auto w = nebulaWall(a)) applyWallpaper(*w);
-    else die("introuvable : " + a + " (fond --liste pour voir les fonds de Nébula)");
+    else die(T("introuvable : ") + a + T(" (fond --liste pour voir les fonds de Nébula)"));
     return 0;
 }
 
@@ -718,10 +720,10 @@ std::optional<std::array<int, 3>> parseHex(std::string h) {
 int palette(const Args& args) {
     g_name = "palette";
     if (!args.empty() && (args[0] == "-h" || args[0] == "--help")) {
-        std::fputs("palette — tester les couleurs du terminal\n\n"
+        std::fputs(T("palette — tester les couleurs du terminal\n\n"
                    "  palette                       16 couleurs, 256 couleurs et dégradé 24 bits\n"
                    "  palette '#8b5cf6' '#22d3ee'   aperçu de couleurs précises (code hexadécimal)\n\n"
-                   "Voir aussi : img, gif, vid, qrc, fond, titre, terminal-aide\n",
+                   "Voir aussi : img, gif, vid, qrc, fond, titre, terminal-aide\n"),
                    stdout);
         return 0;
     }
@@ -730,7 +732,7 @@ int palette(const Args& args) {
         for (const std::string& c : args) {
             const auto rgb = parseHex(c);
             if (!rgb) {
-                std::fprintf(stderr, "palette : couleur invalide : %s\n", c.c_str());
+                std::fprintf(stderr, T("palette : couleur invalide : %s\n"), c.c_str());
                 status = 1;
                 continue;
             }
@@ -760,7 +762,7 @@ int palette(const Args& args) {
         std::snprintf(buf, sizeof buf, "\033[48;5;%dm   \033[0m", i);
         o += buf;
     }
-    o += "\n\n\033[1mDégradé 24 bits (vraies couleurs)\033[0m\n";
+    o += T("\n\n\033[1mDégradé 24 bits (vraies couleurs)\033[0m\n");
     const int w = cols > 100 ? 100 : cols;
     for (int line = 0; line <= 1; ++line) {
         for (int i = 0; i < w; ++i) {
@@ -783,8 +785,8 @@ int palette(const Args& args) {
         }
         o += '\n';
     }
-    o += "\n\033[1mStyles\033[0m  \033[1mgras\033[0m  \033[3mitalique\033[0m  \033[4msouligné\033[0m  \033[9mbarré\033[0m  "
-         "\033[2mestompé\033[0m  \033[7minversé\033[0m\n\n";
+    o += T("\n\033[1mStyles\033[0m  \033[1mgras\033[0m  \033[3mitalique\033[0m  \033[4msouligné\033[0m  \033[9mbarré\033[0m  "
+         "\033[2mestompé\033[0m  \033[7minversé\033[0m\n\n");
     std::fputs(o.c_str(), stdout);
     return 0;
 }
@@ -794,11 +796,11 @@ int palette(const Args& args) {
 int titre(Args args) {
     g_name = "titre";
     auto usage = [] {
-        std::fputs("titre — écrire en grand et en couleurs dans le terminal\n\n"
+        std::fputs(T("titre — écrire en grand et en couleurs dans le terminal\n\n"
                    "  titre Bonjour                     dégradé Nébula (violet → cyan)\n"
                    "  titre -c '#f97316' '#ec4899' Salut   vos deux couleurs\n"
                    "  titre -p mini Coucou              autre police (standard, big, mini, slant, small…)\n\n"
-                   "Voir aussi : img, gif, vid, qrc, fond, palette, terminal-aide\n",
+                   "Voir aussi : img, gif, vid, qrc, fond, palette, terminal-aide\n"),
                    stdout);
     };
     std::array<int, 3> c1{0xa7, 0x8b, 0xfa}, c2{0x22, 0xd3, 0xee};
@@ -813,14 +815,14 @@ int titre(Args args) {
         if (a == "-c") {
             if (args.size() - i < 3) die("-c attend deux couleurs", 2);
             const auto x = parseHex(args[i + 1]), y = parseHex(args[i + 2]);
-            if (!x) die("couleur invalide : " + args[i + 1], 2);
-            if (!y) die("couleur invalide : " + args[i + 2], 2);
+            if (!x) die(T("couleur invalide : ") + args[i + 1], 2);
+            if (!y) die(T("couleur invalide : ") + args[i + 2], 2);
             c1 = *x;
             c2 = *y;
             i += 3;
         } else if (a == "-p") {
-            if (args.size() - i < 2) die("-p attend une police", 2);
-            if (!allOf(args[i + 1], [](char c) { return isSafeName(c) && c != '.'; })) die("police invalide : " + args[i + 1], 2);
+            if (args.size() - i < 2) die(T("-p attend une police"), 2);
+            if (!allOf(args[i + 1], [](char c) { return isSafeName(c) && c != '.'; })) die(T("police invalide : ") + args[i + 1], 2);
             font = args[i + 1];
             i += 2;
         } else {
@@ -874,7 +876,7 @@ int terminalAide(const Args&) {
     g_name = "terminal-aide";
     if (has("figlet")) titre({"-p", "small", "Nebula OS"});
     else std::printf("\n%s%s✦ Nébula OS%s\n", kViolet, kBold, kReset);
-    std::printf("%sImages, vidéos et couleurs dans le terminal%s\n\n", kBold, kReset);
+    std::printf(T("%sImages, vidéos et couleurs dans le terminal%s\n\n"), kBold, kReset);
     struct Cmd {
         const char* name;
         const char* needs;
@@ -882,24 +884,24 @@ int terminalAide(const Args&) {
         std::vector<const char*> examples;
     };
     const Cmd cmds[] = {
-        {"img", "chafa", "Afficher une image, un dossier entier ou une image du web",
-         {"img photo.jpg", "img ~/Images", "img https://exemple.fr/image.png", "img -l 40 photo.jpg   (plus petit)"}},
-        {"gif", "chafa", "GIF animé (Ctrl+C pour arrêter)", {"gif chat.gif"}},
-        {"vid", "timg", "Vidéo dans le terminal, sans le son", {"vid film.mp4", "vid -b boucle.webm   (en boucle)"}},
-        {"qrc", "qrencode", "QR code à scanner avec un téléphone", {"qrc https://exemple.fr", "qrc --wifi \"MaBox\"   (partager le Wi-Fi)"}},
-        {"fond", "plasma-apply-wallpaperimage", "Changer le fond d'écran", {"fond photo.jpg", "fond Lagon", "fond --hasard", "fond --liste -a"}},
-        {"palette", "palette", "Tester les couleurs du terminal", {"palette", "palette '#8b5cf6'"}},
-        {"titre", "figlet", "Écrire en grand, en dégradé", {"titre Bonjour", "titre -c '#f97316' '#ec4899' Salut"}},
-        {"fastfetch", "fastfetch", "Fiche de votre PC avec le logo", {"fastfetch"}},
-        {"osint", "osint", "Boîte à outils OSINT (usage légal)", {"osint"}},
+        {"img", "chafa", T("Afficher une image, un dossier entier ou une image du web"),
+         {"img photo.jpg", "img ~/Images", T("img https://exemple.fr/image.png"), T("img -l 40 photo.jpg   (plus petit)")}},
+        {"gif", "chafa", T("GIF animé (Ctrl+C pour arrêter)"), {"gif chat.gif"}},
+        {"vid", "timg", T("Vidéo dans le terminal, sans le son"), {"vid film.mp4", "vid -b boucle.webm   (en boucle)"}},
+        {"qrc", "qrencode", T("QR code à scanner avec un téléphone"), {T("qrc https://exemple.fr"), T("qrc --wifi \"MaBox\"   (partager le Wi-Fi)")}},
+        {"fond", "plasma-apply-wallpaperimage", T("Changer le fond d'écran"), {"fond photo.jpg", "fond Lagon", "fond --hasard", "fond --liste -a"}},
+        {"palette", "palette", T("Tester les couleurs du terminal"), {"palette", "palette '#8b5cf6'"}},
+        {"titre", "figlet", T("Écrire en grand, en dégradé"), {T("titre Bonjour"), "titre -c '#f97316' '#ec4899' Salut"}},
+        {"fastfetch", "fastfetch", T("Fiche de votre PC avec le logo"), {"fastfetch"}},
+        {"osint", "osint", T("Boîte à outils OSINT (usage légal)"), {"osint"}},
     };
     for (const Cmd& c : cmds) {
         std::printf("  %s %s%-9s%s %s\n", dot(c.needs).c_str(), kCyan, c.name, kReset, c.desc);
         for (const char* ex : c.examples) std::printf("      %s%s%s\n", kGray, ex, kReset);
     }
-    std::printf("\n%sChaque commande a son aide : img -h, vid -h, qrc -h…%s\n", kGray, kReset);
+    std::printf(T("\n%sChaque commande a son aide : img -h, vid -h, qrc -h…%s\n"), kGray, kReset);
     if (!env("KONSOLE_VERSION").empty()) {
-        std::printf("%sKonsole affiche les images en pleine qualité (sixels).%s\n", kGray, kReset);
+        std::printf(T("%sKonsole affiche les images en pleine qualité (sixels).%s\n"), kGray, kReset);
         const std::string logo = "/usr/share/icons/hicolor/128x128/apps/nebula-logo.png";
         if (::access(logo.c_str(), R_OK) == 0 && has("chafa")) {
             std::puts("");
@@ -922,99 +924,99 @@ int osint(const Args&) {
         o += buf;
         if (*example) o += std::string("      ") + kGray + example + kReset + "\n";
     };
-    o += std::string("\n") + kViolet + "✦ Boîte à outils OSINT de Nébula OS" + kReset + "\n";
-    o += std::string(kYellow) + "Usage légal uniquement : informations publiques, ou systèmes que vous avez le droit d'analyser." + kReset + "\n";
+    o += std::string("\n") + kViolet + T("✦ Boîte à outils OSINT de Nébula OS") + kReset + "\n";
+    o += std::string(kYellow) + T("Usage légal uniquement : informations publiques, ou systèmes que vous avez le droit d'analyser.") + kReset + "\n";
 
-    section("Personnes, pseudos et comptes");
-    t("sherlock", "Cherche un pseudo sur des centaines de sites", "sherlock pseudo");
-    t("maigret", "Comme sherlock, plus complet, avec rapport", "maigret pseudo --html");
-    t("holehe", "Sur quels sites une adresse e-mail est inscrite", "holehe adresse@exemple.fr");
-    t("h8mail", "Recherche d'e-mails dans des fuites de données", "h8mail -t adresse@exemple.fr");
-    t("socialscan", "Disponibilité d'un pseudo / e-mail", "socialscan pseudo");
-    t("ghunt", "Informations publiques d'un compte Google", "ghunt email adresse@gmail.com");
-    t("toutatis", "Informations publiques d'un compte Instagram", "toutatis -u pseudo -s SESSIONID");
-    t("ignorant", "Sites liés à un numéro de téléphone", "ignorant 33 612345678");
-    t("phoneinfoga", "Analyse d'un numéro de téléphone", "phoneinfoga scan -n +33612345678");
-    t("instaloader", "Télécharge un profil Instagram public", "instaloader profil");
-    t("social-analyzer", "Profils d'une personne sur 1000+ sites, avec score", "social-analyzer --username pseudo --metadata");
-    t("gitfive", "Informations publiques d'un compte GitHub", "gitfive user pseudo");
-    t("crosslinked", "Noms et e-mails des employés via les moteurs de recherche",
-      "crosslinked -f '{first}.{last}@exemple.fr' 'Entreprise'");
-    t("masto", "Comptes et instances Mastodon", "masto -u pseudo");
-    t("telepathy", "Analyse de groupes et canaux Telegram publics", "telepathy -t canal");
-    t("xeuledoc", "Propriétaire d'un document Google public", "xeuledoc https://docs.google.com/…");
+    section(T("Personnes, pseudos et comptes"));
+    t("sherlock", T("Cherche un pseudo sur des centaines de sites"), T("sherlock pseudo"));
+    t("maigret", T("Comme sherlock, plus complet, avec rapport"), T("maigret pseudo --html"));
+    t("holehe", T("Sur quels sites une adresse e-mail est inscrite"), T("holehe adresse@exemple.fr"));
+    t("h8mail", T("Recherche d'e-mails dans des fuites de données"), T("h8mail -t adresse@exemple.fr"));
+    t("socialscan", T("Disponibilité d'un pseudo / e-mail"), T("socialscan pseudo"));
+    t("ghunt", T("Informations publiques d'un compte Google"), T("ghunt email adresse@gmail.com"));
+    t("toutatis", T("Informations publiques d'un compte Instagram"), T("toutatis -u pseudo -s SESSIONID"));
+    t("ignorant", T("Sites liés à un numéro de téléphone"), "ignorant 33 612345678");
+    t("phoneinfoga", T("Analyse d'un numéro de téléphone"), "phoneinfoga scan -n +33612345678");
+    t("instaloader", T("Télécharge un profil Instagram public"), T("instaloader profil"));
+    t("social-analyzer", T("Profils d'une personne sur 1000+ sites, avec score"), T("social-analyzer --username pseudo --metadata"));
+    t("gitfive", T("Informations publiques d'un compte GitHub"), T("gitfive user pseudo"));
+    t("crosslinked", T("Noms et e-mails des employés via les moteurs de recherche"),
+      T("crosslinked -f '{first}.{last}@exemple.fr' 'Entreprise'"));
+    t("masto", T("Comptes et instances Mastodon"), T("masto -u pseudo"));
+    t("telepathy", T("Analyse de groupes et canaux Telegram publics"), T("telepathy -t canal"));
+    t("xeuledoc", T("Propriétaire d'un document Google public"), T("xeuledoc https://docs.google.com/…"));
 
-    section("Domaines, sites et infrastructure");
-    t("theHarvester", "E-mails, sous-domaines et hôtes d'un domaine", "theHarvester -d exemple.fr -b all");
-    t("recon-ng", "Plateforme de reconnaissance modulaire", "recon-ng");
-    t("amass", "Cartographie des sous-domaines", "amass enum -d exemple.fr");
-    t("subfinder", "Découverte rapide de sous-domaines", "subfinder -d exemple.fr");
-    t("sublist3r", "Sous-domaines via moteurs de recherche", "sublist3r -d exemple.fr");
-    t("dnsrecon", "Analyse DNS", "dnsrecon -d exemple.fr");
-    t("dnstwist", "Domaines d'hameçonnage ressemblants", "dnstwist exemple.fr");
-    t("whois", "Propriétaire d'un domaine ou d'une IP", "whois exemple.fr");
-    t("whatweb", "Technologies utilisées par un site", "whatweb https://exemple.fr");
-    t("waybackpy", "Anciennes versions d'un site (Wayback Machine)", "waybackpy --url exemple.fr --oldest");
-    t("shodan", "Moteur de recherche d'appareils connectés (clé API)", "shodan host 1.1.1.1");
-    t("censys", "Recherche de certificats et d'hôtes (clé API)", "censys search 'exemple.fr'");
-    t("nmap", "Scan de ports et services", "nmap -sV cible");
-    t("bbot", "Reconnaissance OSINT automatisée (successeur de SpiderFoot)", "bbot -t exemple.fr -p subdomain-enum");
-    t("httpx-pd", "Sondes HTTP : titres, technologies, codes", "subfinder -d exemple.fr | httpx-pd -title -tech-detect");
-    t("dnsx", "Résolution DNS en masse", "subfinder -d exemple.fr | dnsx -a -resp");
-    t("katana", "Explore un site et liste ses pages", "katana -u https://exemple.fr");
-    t("naabu", "Scan de ports rapide", "naabu -host exemple.fr");
-    t("uncover", "Interroge Shodan, Censys, FOFA… en une fois (clés API)", "uncover -q exemple.fr");
-    t("alterx", "Génère des variantes de sous-domaines", "echo exemple.fr | alterx");
-    t("knockpy", "Sous-domaines (Knock)", "knockpy -d exemple.fr --recon");
-    t("gau", "Toutes les URL connues d'un domaine (archives)", "gau exemple.fr");
-    t("waymore", "URL et réponses archivées (Wayback, Common Crawl, OTX)", "waymore -i exemple.fr -mode U");
-    t("wafw00f", "Détecte le pare-feu applicatif d'un site", "wafw00f https://exemple.fr");
-    t("checkdmarc", "SPF, DMARC et MX d'un domaine", "checkdmarc exemple.fr");
-    t("testssl.sh", "Configuration TLS d'un serveur", "testssl.sh exemple.fr");
+    section(T("Domaines, sites et infrastructure"));
+    t("theHarvester", T("E-mails, sous-domaines et hôtes d'un domaine"), T("theHarvester -d exemple.fr -b all"));
+    t("recon-ng", T("Plateforme de reconnaissance modulaire"), "recon-ng");
+    t("amass", T("Cartographie des sous-domaines"), T("amass enum -d exemple.fr"));
+    t("subfinder", T("Découverte rapide de sous-domaines"), T("subfinder -d exemple.fr"));
+    t("sublist3r", T("Sous-domaines via moteurs de recherche"), T("sublist3r -d exemple.fr"));
+    t("dnsrecon", T("Analyse DNS"), T("dnsrecon -d exemple.fr"));
+    t("dnstwist", T("Domaines d'hameçonnage ressemblants"), T("dnstwist exemple.fr"));
+    t("whois", T("Propriétaire d'un domaine ou d'une IP"), T("whois exemple.fr"));
+    t("whatweb", T("Technologies utilisées par un site"), T("whatweb https://exemple.fr"));
+    t("waybackpy", T("Anciennes versions d'un site (Wayback Machine)"), T("waybackpy --url exemple.fr --oldest"));
+    t("shodan", T("Moteur de recherche d'appareils connectés (clé API)"), "shodan host 1.1.1.1");
+    t("censys", T("Recherche de certificats et d'hôtes (clé API)"), T("censys search 'exemple.fr'"));
+    t("nmap", T("Scan de ports et services"), T("nmap -sV cible"));
+    t("bbot", T("Reconnaissance OSINT automatisée (successeur de SpiderFoot)"), T("bbot -t exemple.fr -p subdomain-enum"));
+    t("httpx-pd", T("Sondes HTTP : titres, technologies, codes"), T("subfinder -d exemple.fr | httpx-pd -title -tech-detect"));
+    t("dnsx", T("Résolution DNS en masse"), T("subfinder -d exemple.fr | dnsx -a -resp"));
+    t("katana", T("Explore un site et liste ses pages"), T("katana -u https://exemple.fr"));
+    t("naabu", T("Scan de ports rapide"), T("naabu -host exemple.fr"));
+    t("uncover", T("Interroge Shodan, Censys, FOFA… en une fois (clés API)"), T("uncover -q exemple.fr"));
+    t("alterx", T("Génère des variantes de sous-domaines"), T("echo exemple.fr | alterx"));
+    t("knockpy", T("Sous-domaines (Knock)"), T("knockpy -d exemple.fr --recon"));
+    t("gau", T("Toutes les URL connues d'un domaine (archives)"), T("gau exemple.fr"));
+    t("waymore", T("URL et réponses archivées (Wayback, Common Crawl, OTX)"), T("waymore -i exemple.fr -mode U"));
+    t("wafw00f", T("Détecte le pare-feu applicatif d'un site"), T("wafw00f https://exemple.fr"));
+    t("checkdmarc", T("SPF, DMARC et MX d'un domaine"), T("checkdmarc exemple.fr"));
+    t("testssl.sh", T("Configuration TLS d'un serveur"), T("testssl.sh exemple.fr"));
 
-    section("Fichiers, images et métadonnées");
-    t("exiftool", "Lit les métadonnées (GPS, appareil, auteur…)", "exiftool photo.jpg");
-    t("mat2", "Supprime les métadonnées avant de partager", "mat2 document.pdf");
-    t("binwalk", "Fichiers cachés dans un fichier", "binwalk -e fichier");
-    t("steghide", "Stéganographie (messages cachés dans une image)", "steghide info image.jpg");
-    t("foremost", "Récupération de fichiers supprimés", "foremost -i disque.img");
-    t("tesseract", "Lit le texte d'une image (OCR, français)", "tesseract capture.png - -l fra");
-    t("zbarimg", "Décode les QR codes et codes-barres d'une image", "zbarimg image.png");
-    t("mediainfo", "Métadonnées des vidéos et fichiers audio", "mediainfo video.mp4");
-    t("pdfinfo", "Métadonnées d'un PDF", "pdfinfo document.pdf");
-    t("vol", "Analyse de mémoire vive (Volatility 3)", "vol -f memoire.raw windows.pslist");
-    t("bulk_extractor", "E-mails, URL, numéros… extraits d'un disque", "bulk_extractor -o sortie disque.img");
-    t("yt-dlp", "Archive une vidéo publique (preuve)", "yt-dlp URL");
-    t("gallery-dl", "Archive les images d'une galerie publique", "gallery-dl URL");
+    section(T("Fichiers, images et métadonnées"));
+    t("exiftool", T("Lit les métadonnées (GPS, appareil, auteur…)"), "exiftool photo.jpg");
+    t("mat2", T("Supprime les métadonnées avant de partager"), "mat2 document.pdf");
+    t("binwalk", T("Fichiers cachés dans un fichier"), T("binwalk -e fichier"));
+    t("steghide", T("Stéganographie (messages cachés dans une image)"), "steghide info image.jpg");
+    t("foremost", T("Récupération de fichiers supprimés"), T("foremost -i disque.img"));
+    t("tesseract", T("Lit le texte d'une image (OCR, français)"), "tesseract capture.png - -l fra");
+    t("zbarimg", T("Décode les QR codes et codes-barres d'une image"), "zbarimg image.png");
+    t("mediainfo", T("Métadonnées des vidéos et fichiers audio"), "mediainfo video.mp4");
+    t("pdfinfo", T("Métadonnées d'un PDF"), "pdfinfo document.pdf");
+    t("vol", T("Analyse de mémoire vive (Volatility 3)"), T("vol -f memoire.raw windows.pslist"));
+    t("bulk_extractor", T("E-mails, URL, numéros… extraits d'un disque"), T("bulk_extractor -o sortie disque.img"));
+    t("yt-dlp", T("Archive une vidéo publique (preuve)"), "yt-dlp URL");
+    t("gallery-dl", T("Archive les images d'une galerie publique"), "gallery-dl URL");
 
-    section("Texte, hashes et secrets");
-    t("pywhat", "Identifie un texte : IP, e-mail, carte, crypto…", "pywhat 'texte'");
-    t("nth", "Identifie le type d'un hash", "nth --text 5f4dcc3b5aa765d61d8327deb882cf99");
-    t("gitleaks", "Secrets oubliés dans un dépôt Git", "gitleaks git ./depot");
-    t("trufflehog", "Clés et mots de passe exposés (Git, fichiers)", "trufflehog git https://github.com/…");
+    section(T("Texte, hashes et secrets"));
+    t("pywhat", T("Identifie un texte : IP, e-mail, carte, crypto…"), T("pywhat 'texte'"));
+    t("nth", T("Identifie le type d'un hash"), "nth --text 5f4dcc3b5aa765d61d8327deb882cf99");
+    t("gitleaks", T("Secrets oubliés dans un dépôt Git"), T("gitleaks git ./depot"));
+    t("trufflehog", T("Clés et mots de passe exposés (Git, fichiers)"), T("trufflehog git https://github.com/…"));
 
-    section("Anonymat");
-    t("torsocks", "Fait passer une commande par Tor", "torsocks curl https://check.torproject.org");
-    t("proxychains4", "Chaîne de proxys", "proxychains4 commande");
-    t("onionshare", "Partage de fichiers anonyme via Tor", "onionshare-cli fichier");
+    section(T("Anonymat"));
+    t("torsocks", T("Fait passer une commande par Tor"), "torsocks curl https://check.torproject.org");
+    t("proxychains4", T("Chaîne de proxys"), T("proxychains4 commande"));
+    t("onionshare", T("Partage de fichiers anonyme via Tor"), T("onionshare-cli fichier"));
 
-    o += std::string("\n") + kViolet + "Audit de sécurité " + kYellow + "(uniquement sur vos systèmes ou avec autorisation écrite)" +
+    o += std::string("\n") + kViolet + T("Audit de sécurité ") + kYellow + T("(uniquement sur vos systèmes ou avec autorisation écrite)") +
          kReset + "\n";
-    t("nikto", "Scanner de serveur web");
-    t("sqlmap", "Test d'injection SQL");
-    t("gobuster", "Recherche de dossiers web");
-    t("ffuf", "Fuzzing web");
-    t("hashcat", "Audit de mots de passe (GPU)");
-    t("john", "Audit de mots de passe");
-    t("nuclei", "Recherche de vulnérabilités connues");
-    t("hydra", "Test de mots de passe réseau");
-    t("aircrack-ng", "Audit Wi-Fi");
-    t("lynis", "Audit de sécurité de CE système", "sudo lynis audit system");
-    t("rkhunter", "Détection de rootkits", "sudo rkhunter --check");
+    t("nikto", T("Scanner de serveur web"));
+    t("sqlmap", T("Test d'injection SQL"));
+    t("gobuster", T("Recherche de dossiers web"));
+    t("ffuf", T("Fuzzing web"));
+    t("hashcat", T("Audit de mots de passe (GPU)"));
+    t("john", T("Audit de mots de passe"));
+    t("nuclei", T("Recherche de vulnérabilités connues"));
+    t("hydra", T("Test de mots de passe réseau"));
+    t("aircrack-ng", T("Audit Wi-Fi"));
+    t("lynis", T("Audit de sécurité de CE système"), "sudo lynis audit system");
+    t("rkhunter", T("Détection de rootkits"), "sudo rkhunter --check");
 
     o += std::string("\n") + kGray +
-         "● installé   ○ absent — Nébula Store → Boîte à outils → « Boîte à outils OSINT » pour tout installer." + kReset + "\n";
-    o += std::string(kGray) + "Applications graphiques : Nébula Store → catégorie « OSINT & cyber » (Wireshark, Ghidra, ZAP…)." +
+         T("● installé   ○ absent — Nébula Store → Boîte à outils → « Boîte à outils OSINT » pour tout installer.") + kReset + "\n";
+    o += std::string(kGray) + T("Applications graphiques : Nébula Store → catégorie « OSINT & cyber » (Wireshark, Ghidra, ZAP…).") +
          kReset + "\n\n";
     std::fputs(o.c_str(), stdout);
     return 0;
@@ -1102,8 +1104,8 @@ int main(int argc, char** argv) {
     if (!known(name)) {
         // appel direct : nebula-cli <commande> [arguments]
         if (args.empty()) {
-            std::fputs("usage : nebula-cli <commande> [arguments]\n"
-                       "commandes : img gif vid qrc fond palette titre terminal-aide osint nebula-live-setup\n",
+            std::fputs(T("usage : nebula-cli <commande> [arguments]\n"
+                       "commandes : img gif vid qrc fond palette titre terminal-aide osint nebula-live-setup\n"),
                        stderr);
             return 2;
         }
@@ -1112,7 +1114,7 @@ int main(int argc, char** argv) {
     }
     try {
         if (!known(name)) {
-            std::fprintf(stderr, "nebula-cli : commande inconnue : %s\n", name.c_str());
+            std::fprintf(stderr, T("nebula-cli : commande inconnue : %s\n"), name.c_str());
             return 2;
         }
         return dispatch(name, args);

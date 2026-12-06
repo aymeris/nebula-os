@@ -52,6 +52,15 @@ jobs:
         run: bash .github/scripts/system-test.sh store/build/nebula-system
       - name: Commandes du terminal (nebula-cli)
         run: bash .github/scripts/cli-test.sh store/build/nebula-cli
+      - name: Traduction anglaise des outils en ligne de commande
+        # dictionnaire complet et cohérent (et relu à l'identique par clitr.h), puis un vrai message dans chaque
+        # langue ; sans root, car en root les outils ignorent NEBULA_CLI_DICT et ne lisent que le dictionnaire installé
+        run: |
+          store/build/nebula-i18n --cli --check
+          chmod -R o+rX .
+          run() { setpriv --reuid=65534 --regid=65534 --clear-groups env NEBULA_LANG="$1" NEBULA_CLI_DICT="$PWD/store/i18n/cli-en.json" store/build/nebula-cli osint; }
+          run en | grep -q "Legal use only" || { run en; echo "✗ nebula-cli osint n'est pas en anglais"; exit 1; }
+          run fr | grep -q "Usage légal uniquement" || { run fr; echo "✗ nebula-cli osint n'est pas en français"; exit 1; }
       - name: Widgets Nébula (plugin C++ sur un faux /sys)
         run: store/build/widget-tests
       - name: Performance (démarrage, mémoire, taille) comparée au budget
