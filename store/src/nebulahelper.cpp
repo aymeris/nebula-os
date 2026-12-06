@@ -569,15 +569,9 @@ void doConsole() {
     installOpt({"gamescope"});
     if (!g_dry && !has("gamescope")) die("gamescope n'a pas pu être installé.");
     writeFile(kConsoleSession,
-              "[Desktop Entry]
-Type=Application
-Name=Nébula Console
-"
-              "Comment=Steam en plein écran (manette), comme une console de salon
-"
-              "Exec=/usr/lib/nebula/nebula-system console-session
-DesktopNames=gamescope
-");
+              "[Desktop Entry]\nType=Application\nName=Nébula Console\n"
+              "Comment=Steam en plein écran (manette), comme une console de salon\n"
+              "Exec=/usr/lib/nebula/nebula-system console-session\nDesktopNames=gamescope\n");
     print("À l'écran de connexion, choisissez « Nébula Console » (en bas à gauche).");
     print("Retour au bureau : quittez Steam (Menu › Éteindre › Quitter Steam), puis choisissez « Plasma ».");
 }
@@ -591,11 +585,8 @@ int doDefaultSession(const QString& v) {
     say(console ? "Au démarrage : Nébula Console" : "Au démarrage : bureau Plasma");
     // connexion automatique éventuelle (réglée par l'installateur) : même session
     if (console)
-        writeFile(kSessionConf, "# Nébula OS : session au démarrage (Nébula Store › Mode console)
-"
-                                "[Autologin]
-Session=nebula-console.desktop
-", false);
+        writeFile(kSessionConf, "# Nébula OS : session au démarrage (Nébula Store › Mode console)\n"
+                                "[Autologin]\nSession=nebula-console.desktop\n", false);
     else if (!g_dry)
         QFile::remove(kSessionConf);
     // écran de connexion : session présélectionnée
@@ -603,9 +594,7 @@ Session=nebula-console.desktop
     if (QFileInfo::exists(state)) {
         setLineValue(state, "Session=", "Session=" + session);
     } else {
-        writeFile(state, "[Last]
-Session=" + session.toUtf8() + '
-', false);
+        writeFile(state, "[Last]\nSession=" + session.toUtf8() + '\n', false);
         if (!g_dry) runQuiet({"chown", "sddm:sddm", state});
     }
     return 0;
