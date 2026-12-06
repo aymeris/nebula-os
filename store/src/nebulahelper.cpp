@@ -694,8 +694,8 @@ int doParentalHours(const QString& user, const QString& hours) {
     const uint uid = pw.value(2).toUInt();
     if (pw.size() < 7 || uid < 1000 || uid >= 60000) die(T("Ce compte n'est pas un compte utilisateur ordinaire."));
     const QStringList groups = capture({"id", "-nG", user}).split(' ', Qt::SkipEmptyParts);
-    for (const QString& g : {"sudo", "adm", "wheel", "root"})
-        if (groups.contains(g)) die(T("Ce compte est administrateur : les horaires ne s'appliquent qu'aux comptes enfants."));
+    for (const char* g : {"sudo", "adm", "wheel", "root"})
+        if (groups.contains(QLatin1StringView(g))) die(T("Ce compte est administrateur : les horaires ne s'appliquent qu'aux comptes enfants."));
     QString rule;
     if (hours != "off") {
         const auto m = hoursRe.match(hours);

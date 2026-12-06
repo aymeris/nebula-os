@@ -429,8 +429,8 @@ int report(const QStringList&) {
     QString bat;
     for (const QString& b : entries("/sys/class/power_supply", {"BAT*"})) {
         const QString dir = "/sys/class/power_supply/" + b;
-        for (const QString& pattern : {"status", "capacity", "energy_full*", "charge_full*"})
-            for (const QString& f : entries(dir, {pattern}))
+        for (const char* pattern : {"status", "capacity", "energy_full*", "charge_full*"})
+            for (const QString& f : entries(dir, {QLatin1StringView(pattern).toString()}))
                 for (const QString& l : splitLines(QString::fromUtf8(readFile(dir + '/' + f))))
                     if (!l.isEmpty()) bat += dir + '/' + f + ':' + l + '\n';
     }

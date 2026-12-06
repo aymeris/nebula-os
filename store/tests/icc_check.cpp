@@ -6,6 +6,7 @@
 #include <lcms2.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <cstdio>
 #include <cstdlib>
 
