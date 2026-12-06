@@ -56,6 +56,7 @@ private:
     void devicesSection(MainWindow* win);
     void storeSection(MainWindow* win);
     void parentalSection(MainWindow* win);
+    void consoleSection(MainWindow* win);
 };
 
 class DriversPage : public ScrollPage {

@@ -317,6 +317,8 @@ const QVector<Backend::Automation>& Backend::automations() {
         {"autotune", "Optimisation automatique au démarrage",
          "Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)"},
         {"firewall", "Pare-feu", "Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)"},
+        {"grub-snapshots", "Restauration depuis le menu de démarrage",
+         "Les points de restauration apparaissent au démarrage du PC : on revient en arrière même si le système ne démarre plus"},
         {"parental-dns", "Filtre familial",
          "Bloque les sites pour adultes et malveillants sur tout le PC (DNS Cloudflare for Families)"},
         {"guest-session", "Session invité",
@@ -342,6 +344,7 @@ bool Backend::automationAvailable(const QString& id) const {
     if (id == "snapshots") return QFileInfo::exists("/etc/snapper/configs/root");
     if (id == "nebula-repo") return QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg");
     // double démarrage : proposé seulement si Windows est présent (ou si le réglage est déjà actif)
+    if (id == "grub-snapshots") return QFileInfo::exists("/etc/snapper/configs/root") || automationOn(id);
     if (id == "rtc-local" || id == "os-prober")
         return QFileInfo::exists("/boot/efi/EFI/Microsoft") || automationOn(id);
     return true;
@@ -361,6 +364,7 @@ bool Backend::automationOn(const QString& id) const {
                !readSmall("/etc/default/snapper").contains("DISABLE_APT_SNAPSHOT=\"yes\"");
     if (id == "autotune") return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/nebula-autotune.service");
     if (id == "auto-clean") return QFileInfo::exists("/etc/systemd/system/timers.target.wants/nebula-clean.timer");
+    if (id == "grub-snapshots") return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/grub-btrfsd.service");
     if (id == "parental-dns") return QFileInfo::exists("/etc/NetworkManager/conf.d/90-nebula-parental.conf");
     if (id == "guest-session") return QFileInfo::exists("/etc/systemd/system/home-invite.mount");
     if (id == "rtc-local") return readSmall("/etc/adjtime").contains("LOCAL");
@@ -507,6 +511,19 @@ void Backend::setChildHours(const QString& user, const QString& hours) {
                           {"pkexec", TOOLS_HELPER, "parental-hours", user, hours}, QString(), "clock"));
 }
 
+bool Backend::consoleInstalled() const {
+    return m_demo || QFileInfo::exists("/usr/share/wayland-sessions/nebula-console.desktop");
+}
+
+bool Backend::consoleDefault() const {
+    return m_demo ? m_demoConsole : QFileInfo::exists("/etc/sddm.conf.d/zz-nebula-session.conf");
+}
+
+void Backend::setConsoleDefault(bool console) {
+    enqueue(new Operation("tool-session", console ? "Démarrer sur la console" : "Démarrer sur le bureau",
+                          {"pkexec", TOOLS_HELPER, "default-session", console ? "console" : "desktop"}, QString(), "gamepad"));
+}
+
 bool Backend::hasWifi() const {
     if (m_demo) return true;
     for (const QString& n : QDir("/sys/class/net").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
@@ -595,6 +612,7 @@ void Backend::runDemo(Operation* op) {
         {"tool-battery", {"Application du réglage…"}},
         {"hotspot", {"Configuration du Wi-Fi…"}},
         {"tool-parental", {"Application des horaires…"}},
+        {"tool-session", {"Réglage de l'écran de connexion…"}},
         {"tool-deb", {"Vérification du paquet…", "Installation des dépendances…", "Configuration…"}},
         {"usb", {"Préparation de la clé…", "Copie des applications…", "Copie des runtimes…"}},
         {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
@@ -635,6 +653,7 @@ void Backend::finish(Operation* op, bool ok) {
         if (op->kind == "tool-remove") m_demoTools.remove(op->argv.last());
         else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
         else if (op->kind == "tool-clean") m_demoClean = op->argv.last();
+        else if (op->kind == "tool-session") m_demoConsole = op->argv.last() == "console";
         else if (op->kind == "tool-parental") m_demoParental.insert(op->argv.at(3), op->argv.last() == "off" ? QString() : op->argv.last());
         else if (op->kind == "tool-battery") m_demoBattery = op->argv.last() == "off" ? 0 : op->argv.last().toInt();
         else if (op->kind == "tool-deb" && op->argv.at(2) == "remove-deb") m_demoDebs.removeAll(op->argv.last());

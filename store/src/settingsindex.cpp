@@ -91,7 +91,7 @@ const QList<SettingEntry>& settingsIndex() {
         {"Notes des applications", "Afficher ou masquer les étoiles publiques (ODRS) sur les fiches", "tools", "Nébula Store",
          "star", "notes avis etoiles evaluation odrs commentaires"},
         {"Paquets .deb et AppImage", "Ouvrir les .deb et AppImage avec le store (double-clic)", "tools", "Nébula Store",
-         "store", "deb appimage paquet fichier installer double clic telecharge source inconnue association"},
+         "package", "deb appimage paquet fichier installer double clic telecharge source inconnue association"},
         {"Liste de souhaits, historique, export", "Page Installées : souhaits, historique, exporter / importer, clé USB",
          "installed", "", "heart",
          "souhaits envies plus tard historique journal exporter importer liste sauvegarder applications cle usb hors ligne "
@@ -106,6 +106,14 @@ const QList<SettingEntry>& settingsIndex() {
          "refresh", "redemarrer redemarrage reboot noyau kernel notification mise jour"},
         {"VPN et vie privée", "Mullvad VPN, OpenSnitch, coffres-forts chiffrés", "tools", "", "shield",
          "vpn mullvad opensnitch pare-feu applicatif coffre fort chiffre vault vie privee securite"},
+        {"Venir de Windows", "Copier documents, images, favoris et fond d'écran depuis Windows", "tools", "", "folder",
+         "windows migration migrer transferer copier fichiers ancien pc documents favoris marque pages importer"},
+        {"Mode console", "Steam en plein écran à la manette, choisi au démarrage", "tools", "Mode console", "gamepad",
+         "console salon big picture steam deck manette gamescope tele televiseur session jeu"},
+        {"Restauration au démarrage", "Revenir en arrière depuis le menu de démarrage si le PC ne démarre plus",
+         "tools", "Automatismes", "history", "grub btrfs instantane snapshot restaurer demarre plus panne menu demarrage"},
+        {"LACT", "Réglages de la carte graphique appliqués au démarrage", "tools", "", "cpu",
+         "lact overclock undervolt ventilateur carte graphique gpu frequence puissance amd nvidia"},
         {"Retirer un outil", "Désinstaller ce qu'un outil de la boîte à outils a ajouté (codecs, Wine, pilotes…)",
          "tools", "", "trash",
          "retirer desinstaller supprimer enlever outil outils codecs wine gaming pilote java podman docker "

@@ -57,6 +57,7 @@ add_executable(nebula-store WIN32
     src/settingsindex.cpp src/settingsindex.h
     src/library.cpp src/library.h
     src/daylight.cpp src/daylight.h
+    src/migration.cpp src/migration.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc

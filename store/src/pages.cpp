@@ -462,6 +462,7 @@ ToolsPage::ToolsPage(MainWindow* win) {
     automationsSection(win);
     devicesSection(win);
     parentalSection(win);
+    consoleSection(win);
     storeSection(win);
     lay->addStretch(1);
 }
@@ -538,6 +539,23 @@ void ToolsPage::parentalSection(MainWindow* win) {
                                                   .arg(k.hours.left(2).toInt()).arg(k.hours.mid(3, 2).toInt()),
                   sg);
     }
+    lay->addSpacing(28);
+    lay->addWidget(card);
+}
+
+// Mode console : session proposée au démarrage (visible une fois l'outil « Mode console » installé)
+void ToolsPage::consoleSection(MainWindow* win) {
+    Backend* b = win->backend();
+    if (!b->consoleInstalled() || isLiveSession()) return;
+    auto* card = new SettingsCard("Mode console", "Steam en plein écran à la manette (session « Nébula Console »)",
+                                  "gamepad", "#f43f5e", "#22d3ee");
+    auto* sg = new Segmented({{"desktop", "Bureau"}, {"console", "Console"}},
+                             b->consoleDefault() ? QStringLiteral("console") : QStringLiteral("desktop"));
+    sg->setAccessibleName("Session au démarrage");
+    connect(sg, &Segmented::changed, this, [b](const QVariant& v) { b->setConsoleDefault(v.toString() == "console"); });
+    card->row("Session au démarrage", "Présélectionnée à l'écran de connexion (et en connexion automatique)", sg);
+    card->row("Revenir au bureau", "Dans Steam : Menu › Éteindre › Quitter Steam, puis choisissez « Plasma » à l'écran de connexion",
+              nullptr);
     lay->addSpacing(28);
     lay->addWidget(card);
 }

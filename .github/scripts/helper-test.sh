@@ -67,6 +67,11 @@ for v in 08-21 07-20 09-24 off; do
 done
 "$H" --list-parental >/dev/null && ok "--list-parental" || ko "--list-parental"
 
+echo "── 1 sexies. Session au démarrage (simulation)"
+for v in desktop console; do
+	"$H" --dry-run default-session "$v" >/dev/null 2>&1 && ok "default-session $v" || ko "default-session $v"
+done
+
 echo "── 2. Arguments piégés refusés"
 for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all extra" "remove" "remove inconnue" \
 	"remove update-all" "remove firewall" "remove codecs extra" "auto" "auto firewall" "auto firewall peut-etre" \
@@ -74,7 +79,9 @@ for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all e
 	"battery-limit 080" "battery-limit 80 x" "battery-limit -1" "clean-frequency" "clean-frequency hourly" \
 	"clean-frequency weekly x" "remove doctor" "remove health" "install-deb" "install-deb paquet.deb" \
 	"install-deb /tmp/x.txt" "install-deb /tmp/../etc/x.deb" "install-deb /a.deb /b.deb" "remove-deb" \
-	"remove-deb ../x" "remove-deb Paquet" "remove-deb a;b" "parental-hours" "parental-hours enfanttest" 	"parental-hours root 08-21" "parental-hours enfanttest 21-08" "parental-hours enfanttest 8-21" 	"parental-hours enfanttest 08-25" "parental-hours enfanttest 08-21 x" "parental-hours inconnu 08-21" 	"parental-hours ../x 08-21" "parental-hours enfanttest 08:21" "auto guest-session peut-etre"; do
+	"remove-deb ../x" "remove-deb Paquet" "remove-deb a;b" "parental-hours" "parental-hours enfanttest" 	"parental-hours root 08-21" "parental-hours enfanttest 21-08" "parental-hours enfanttest 8-21" 	"parental-hours enfanttest 08-25" "parental-hours enfanttest 08-21 x" "parental-hours inconnu 08-21" 	"parental-hours ../x 08-21" "parental-hours enfanttest 08:21" "auto guest-session peut-etre" \
+	"default-session" "default-session gnome" "default-session console x" "default-session ../console" \
+	"auto grub-snapshots" "remove migrate"; do
 	# shellcheck disable=SC2086
 	if "$H" --dry-run $bad >/dev/null 2>&1; then ko "accepté à tort : « $bad »"; else ok "refusé : « $bad »"; fi
 done

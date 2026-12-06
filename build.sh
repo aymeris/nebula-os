@@ -12,7 +12,7 @@ ROOT=$PWD
 
 BUILD_DEPS="live-build apt-utils debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
 	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates dpkg-dev
-	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-declarative-dev"
+	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev qt6-declarative-dev curl ca-certificates"
 
 if [ "${1:-}" = "--docker" ]; then
 	exec docker run --rm --privileged -e NEBULA_VERSION -e NEBULA_THEME_VERSION \
@@ -56,6 +56,8 @@ rm -f "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/n
 	"$INC/usr/libexec/nebula-helper"
 rm -rf "$LB/config/packages.chroot"
 "$ROOT/packaging/build-debs.sh" "$LB/config/packages.chroot"
+# grub-btrfs préinstallé (désactivé tant que l'utilisateur ne l'active pas) ; LACT reste dans le dépôt
+"$ROOT/packaging/third-party.sh" "$LB/config/packages.chroot" grub-btrfs
 
 echo "▸ Construction de l'ISO (cela prend 30 à 90 minutes)"
 cd "$LB"

@@ -30,6 +30,7 @@
 #include "desktop.h"
 #include "fx.h"
 #include "hud.h"
+#include "migration.h"
 #include "icons.h"
 #include "pages.h"
 #include "perf.h"
@@ -845,6 +846,11 @@ void MainWindow::openPackageFile(const QString& path) {
 void MainWindow::runTool(const QString& toolId) {
     const Tool* t = findTool(toolId);
     if (!t) return;
+    if (t->shell == QLatin1String("nebula:migrate")) {
+        MigrationDialog dlg(m_backend->demo(), this);
+        dlg.exec();
+        return;
+    }
     if (t->shell.startsWith(QLatin1String("nebula:search:"))) {  // guide vers des apps du catalogue
         m_search->setText(t->shell.mid(14));
         doSearch();

@@ -115,6 +115,10 @@ public:
         QString user, name, hours;
     };
     QList<ChildAccount> childAccounts() const;
+    // Mode console : session « Nébula Console » installée, et proposée au démarrage ?
+    bool consoleInstalled() const;
+    bool consoleDefault() const;
+    void setConsoleDefault(bool console);
     void setChildHours(const QString& user, const QString& hours);
     // Paquets .deb ouverts depuis l'explorateur (installés par le helper, retirables)
     void installDeb(const QString& path);
@@ -155,6 +159,7 @@ private:
     bool m_hotspot = false;
     QStringList m_demoDebs;
     QHash<QString, QString> m_demoParental;
+    bool m_demoConsole = false;
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;

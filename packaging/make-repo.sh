@@ -47,7 +47,7 @@ if [ -f "$ROOT/packaging/nebula-archive-keyring.gpg" ] &&
 fi
 gpg --batch --verify InRelease 2>/dev/null || { echo "✗ Signature invalide" >&2; exit 1; }
 
-DEB=$(ls -1 ./*.deb | head -1)
+DEB=$(ls -1 ./nebula-os-core_*.deb 2>/dev/null | head -1 || ls -1 ./*.deb | head -1)
 cat >index.html <<EOF
 <!doctype html><meta charset="utf-8"><title>Dépôt Nébula OS</title>
 <style>body{font:16px system-ui;background:#0b0c1a;color:#eef0fb;max-width:720px;margin:60px auto;padding:0 20px}

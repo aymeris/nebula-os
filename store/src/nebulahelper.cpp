@@ -138,7 +138,8 @@ const QSet<QString>& removableFiles() {
         "/etc/modprobe.d/nebula-nvidia.conf",        "/etc/default/grub.d/91-nebula-amdgpu.cfg",
         "/etc/environment.d/90-nebula-rusticl.conf", "/etc/sysctl.d/80-nebula-gaming.conf",
         "/etc/systemd/zram-generator.conf",          "/etc/apt/sources.list.d/waydroid.sources",
-        "/usr/share/keyrings/waydroid.gpg",          "/etc/apt/sources.list.d/mullvad.sources"};
+        "/usr/share/keyrings/waydroid.gpg",          "/etc/apt/sources.list.d/mullvad.sources",
+        "/usr/share/wayland-sessions/nebula-console.desktop"};
     return s;
 }
 
@@ -543,6 +544,71 @@ void doMullvad() {
     recordNew({"mullvad-vpn"});
     if (apt({"install", "mullvad-vpn"}) != 0) die("L'installation de Mullvad VPN a échoué");
     print("Ouvrez « Mullvad VPN » dans le menu et entrez votre numéro de compte Mullvad.");
+}
+
+void setLineValue(const QString& path, const QString& key, const QString& line);
+
+// LACT : réglages de la carte graphique appliqués dès le démarrage (service lactd).
+// Paquet officiel du projet, publié dans le dépôt Nébula (packaging/third-party.sh, SHA-256 épinglé).
+void doLact() {
+    aptRefresh();
+    say("LACT : réglages de la carte graphique (fréquences, ventilateurs, limite de puissance)");
+    if (!g_dry && !available("lact"))
+        die("LACT vient du dépôt Nébula : activez « Mises à jour de Nébula OS » dans Automatismes, puis réessayez.");
+    installOpt({"lact"});
+    run({"systemctl", "enable", "--now", "lactd.service"});
+    print("Ouvrez « LACT » dans le menu : vos réglages seront réappliqués à chaque démarrage.");
+}
+
+// Mode console : session « Nébula Console » (gamescope + Steam en mode Big Picture) à l'écran de connexion.
+const QString kConsoleSession = "/usr/share/wayland-sessions/nebula-console.desktop";
+const QString kSessionConf = "/etc/sddm.conf.d/zz-nebula-session.conf";
+void doConsole() {
+    aptRefresh();
+    say("Mode console : Steam en plein écran, comme une console de salon");
+    installOpt({"gamescope"});
+    if (!g_dry && !has("gamescope")) die("gamescope n'a pas pu être installé.");
+    writeFile(kConsoleSession,
+              "[Desktop Entry]
+Type=Application
+Name=Nébula Console
+"
+              "Comment=Steam en plein écran (manette), comme une console de salon
+"
+              "Exec=/usr/lib/nebula/nebula-system console-session
+DesktopNames=gamescope
+");
+    print("À l'écran de connexion, choisissez « Nébula Console » (en bas à gauche).");
+    print("Retour au bureau : quittez Steam (Menu › Éteindre › Quitter Steam), puis choisissez « Plasma ».");
+}
+
+// Session proposée à l'écran de connexion : desktop | console
+int doDefaultSession(const QString& v) {
+    const bool console = v == "console";
+    if (console && !g_dry && !QFileInfo::exists(kConsoleSession))
+        die("Installez d'abord le mode console (Boîte à outils › Mode console).");
+    const QString session = console ? kConsoleSession : "/usr/share/wayland-sessions/plasma.desktop";
+    say(console ? "Au démarrage : Nébula Console" : "Au démarrage : bureau Plasma");
+    // connexion automatique éventuelle (réglée par l'installateur) : même session
+    if (console)
+        writeFile(kSessionConf, "# Nébula OS : session au démarrage (Nébula Store › Mode console)
+"
+                                "[Autologin]
+Session=nebula-console.desktop
+", false);
+    else if (!g_dry)
+        QFile::remove(kSessionConf);
+    // écran de connexion : session présélectionnée
+    const QString state = "/var/lib/sddm/state.conf";
+    if (QFileInfo::exists(state)) {
+        setLineValue(state, "Session=", "Session=" + session);
+    } else {
+        writeFile(state, "[Last]
+Session=" + session.toUtf8() + '
+', false);
+        if (!g_dry) runQuiet({"chown", "sddm:sddm", state});
+    }
+    return 0;
 }
 
 // Horaires autorisés (contrôle parental) : pam_time, dans un bloc géré de /etc/security/time.conf.
@@ -1146,6 +1212,8 @@ const QMap<QString, Action>& actions() {
         {"photorec", {doPhotorec, true}},
         {"iphone", {doIphone, true}},
         {"kdeconnect", {doKdeConnect, true}},
+        {"lact", {doLact, true}},
+        {"console", {doConsole, true}},
         {"vault", {doVault, true}},
         {"opensnitch", {doOpenSnitch, true}},
         {"mullvad", {doMullvad, true}},
@@ -1225,6 +1293,24 @@ int doAuto(const QString& name, bool on) {
             if (!g_dry) QFile::remove(conf);
         }
         run({"systemctl", "reload", "NetworkManager"});
+    } else if (name == "grub-snapshots") {
+        // grub-btrfs (dépôt Nébula) : sous-menu « Instantanés Nébula OS » dans le menu de démarrage
+        if (!QFileInfo::exists("/etc/snapper/configs/root"))
+            die("La restauration au démarrage demande un système installé sur Btrfs.");
+        const QString conf = "/etc/default/grub-btrfs/config";
+        if (on) {
+            say("Instantanés dans le menu de démarrage : revenir en arrière même si le système ne démarre plus");
+            installOpt({"grub-btrfs", "inotify-tools"});
+            if (!g_dry && !QFileInfo::exists(conf))
+                die("grub-btrfs vient du dépôt Nébula : activez « Mises à jour de Nébula OS », puis réessayez.");
+            setLineValue(conf, "GRUB_BTRFS_DISABLE=", "GRUB_BTRFS_DISABLE=\"false\"");
+            run({"systemctl", "enable", "--now", "grub-btrfsd.service"});
+        } else {
+            say("Menu de démarrage : plus d'instantanés");
+            if (QFileInfo::exists(conf) || g_dry) setLineValue(conf, "GRUB_BTRFS_DISABLE=", "GRUB_BTRFS_DISABLE=\"true\"");
+            runQuiet({"systemctl", "disable", "--now", "grub-btrfsd.service"});
+        }
+        updateGrub();
     } else if (name == "guest-session") {
         guestSession(on);
     } else if (name == "rtc-local") {
@@ -1265,7 +1351,8 @@ int doAuto(const QString& name, bool on) {
 }
 
 const QStringList kAutomations = {"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune",
-                                  "firewall", "auto-clean", "parental-dns", "guest-session", "rtc-local", "os-prober"};
+                                  "firewall", "auto-clean", "parental-dns", "guest-session", "rtc-local", "os-prober",
+                                  "grub-snapshots"};
 
 // ── journal de retrait ───────────────────────────────────────────────
 QString recordPath(const QString& action) { return kRecordDir + '/' + action + ".list"; }
@@ -1312,6 +1399,8 @@ int doRemove(const QString& action) {
 
     if (action == "fingerprint") run({"pam-auth-update", "--disable", "fprintd"});
     if (action == "waydroid") run({"systemctl", "disable", "--now", "waydroid-container.service"});
+    if (action == "lact") runQuiet({"systemctl", "disable", "--now", "lactd.service"});
+    if (action == "console") doDefaultSession("desktop");
     if (!pkgs.isEmpty()) {
         say(QStringLiteral("Retrait de %1 paquet(s) ajouté(s) par cet outil").arg(pkgs.size()));
         print(pkgs.join(' '));
@@ -1398,6 +1487,21 @@ int main(int argc, char** argv) {
         ::umask(022);
         const int code = args.first() == "battery-limit" ? doBatteryLimit(v) : doCleanFrequency(v);
         if (v != "apply") say("Terminé ✓");
+        return code;
+    }
+    // Session au démarrage : default-session desktop|console
+    if (!args.isEmpty() && args.first() == "default-session") {
+        if (args.size() != 2 || (args.at(1) != "desktop" && args.at(1) != "console")) {
+            std::fprintf(stderr, "Usage : nebula-helper default-session desktop|console\n");
+            return 2;
+        }
+        if (!g_dry && ::geteuid() != 0) {
+            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            return 3;
+        }
+        ::umask(022);
+        const int code = doDefaultSession(args.at(1));
+        say("Terminé ✓");
         return code;
     }
     // Contrôle parental : parental-hours <compte> <HH-HH|off> | --list-parental

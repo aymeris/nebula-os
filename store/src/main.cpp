@@ -26,6 +26,7 @@
 #include "data.h"
 #include "hud.h"
 #include "library.h"
+#include "migration.h"
 #include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
@@ -273,6 +274,64 @@ static int runSelfTest(const QString& reportPath) {
                   sanitizeSetting("potd_provider", "evil.example").toString() == "bing" &&
                   sanitizeSetting("widget_perf", "true").toBool() == false,
               "réglages du lot D : valeurs piégées remplacées");
+    }
+    {
+        // assistant « Venir de Windows » sur une fausse partition Windows
+        QTemporaryDir win, home;
+        const QString w = win.path(), h = home.path();
+        const auto put = [](const QString& path, const QByteArray& data) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly)) f.write(data);
+        };
+        put(w + "/Users/Marie/NTUSER.DAT", "x");
+        put(w + "/Users/Marie/Documents/lettre.txt", "bonjour");
+        put(w + "/Users/Marie/Documents/sous/dossier/note.txt", "note");
+        put(w + "/Users/Marie/Documents/desktop.ini", "[.ShellClassInfo]");
+        put(w + "/Users/Marie/AppData/Local/Google/Chrome/User Data/Default/Bookmarks",
+            R"J({"roots":{"bookmark_bar":{"type":"folder","name":"Barre","children":[
+               {"type":"url","name":"Wiki <b>","url":"https://fr.wikipedia.org/"},
+               {"type":"url","name":"piège","url":"javascript:alert(1)"}]}}})J");
+        put(w + "/Users/Public/Documents/x.txt", "x");
+        put(w + "/Users/Default/NTUSER.DAT", "x");
+        check(Migration::windowsUsers(w) == QStringList{"Marie"}, "migration : comptes Windows (Public, Default ignorés)");
+        const QList<Migration::Item> its = Migration::items(w + "/Users/Marie", h);
+        QStringList ids;
+        for (const Migration::Item& it : its) ids << it.id;
+        check(ids == QStringList{"documents", "chrome"}, "migration : seulement ce qui existe");
+        const QByteArray html = Migration::chromiumBookmarksToHtml(
+            [&] { QFile f(its.at(1).source); f.open(QIODevice::ReadOnly); return f.readAll(); }());
+        check(html.contains("https://fr.wikipedia.org/") && html.contains("Wiki &lt;b&gt;") && !html.contains("javascript"),
+              "migration : favoris convertis, échappés, sans javascript:");
+        check(Migration::chromiumBookmarksToHtml("pas du json").isEmpty(), "migration : favoris illisibles refusés");
+        std::atomic_bool stop{false};
+        qint64 bytes = 0;
+        QStringList errors;
+        put(h + "/Documents/lettre.txt", "autre contenu, plus long");
+        const int n = Migration::copyTree(its.at(0).source, h + "/Documents", stop, [&](qint64 b) { bytes += b; }, &errors);
+        check(n == 2 && QFileInfo::exists(h + "/Documents/lettre (Windows).txt") &&
+                  QFileInfo::exists(h + "/Documents/sous/dossier/note.txt") && !QFileInfo::exists(h + "/Documents/desktop.ini") &&
+                  errors.isEmpty(),
+              "migration : copie sans écraser (doublon renommé), desktop.ini ignoré");
+        check(Migration::copyTree(its.at(0).source, h + "/Documents", stop, [](qint64) {}, &errors) == 0,
+              "migration : relancer ne recopie pas");
+        check(Migration::treeSize(its.at(0).source, stop) == 7 + 4 + 17, "migration : taille d'un dossier");
+        const QByteArray lsblk = R"({"blockdevices":[{"path":"/dev/nvme0n1","fstype":null,"children":[
+            {"path":"/dev/nvme0n1p1","fstype":"vfat","label":"EFI","size":104857600,"mountpoints":["/boot/efi"]},
+            {"path":"/dev/nvme0n1p3","fstype":"ntfs","label":"Windows","size":500000000000,"mountpoints":[null]},
+            {"path":"/dev/nvme0n1p4","fstype":"ntfs","label":"Recovery","size":700000000,"mountpoints":[null]},
+            {"path":"/dev/sda1;reboot","fstype":"ntfs","label":"x","size":500000000000,"mountpoints":[null]}]}]})";
+        const QList<Migration::Volume> vols = Migration::parseVolumes(lsblk);
+        check(vols.size() == 1 && vols.first().device == "/dev/nvme0n1p3" && vols.first().mountPoint.isEmpty(),
+              "migration : partitions NTFS (récupération et noms piégés ignorés)");
+    }
+    {
+        QStringList missing;
+        for (const Tool& t : tools())
+            if (!iconPaths().contains(t.icon)) missing << t.id + ":" + t.icon;
+        for (const SettingEntry& e : settingsIndex())
+            if (!iconPaths().contains(e.icon)) missing << e.title + ":" + e.icon;
+        check(missing.isEmpty(), qPrintable("icônes : toutes dessinables " + missing.join(' ')));
     }
     {
         // « redémarrage nécessaire » sur un faux système

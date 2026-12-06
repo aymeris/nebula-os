@@ -94,6 +94,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Listes de paquets de l'ISO et des outils
         run: bash .github/scripts/packages-test.sh
+      - name: Paquets tiers du dépôt Nébula (grub-btrfs, LACT) — sommes SHA-256 et dépendances
+        run: |
+          apt-get install -y --no-install-recommends curl ca-certificates
+          bash packaging/third-party.sh /tmp/tiers
+          for d in /tmp/tiers/*.deb; do dpkg-deb --field "$d" Package Version; done
+          apt-get install --simulate -y /tmp/tiers/*.deb >/tmp/tiers.txt || { tail -20 /tmp/tiers.txt; exit 1; }
+          echo "✓ grub-btrfs et LACT s'installent dans Debian 13"
 
   # Version du paquet de thème : date du dernier commit qui touche le thème (elle ne change
   # que si le thème change, donc pas de gros téléchargement à chaque mise à jour).
@@ -131,7 +138,7 @@ jobs:
         run: |
           apt-get update
           apt-get install -y --no-install-recommends build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
-            dpkg-dev apt-utils gnupg
+            qt6-declarative-dev dpkg-dev apt-utils gnupg curl ca-certificates
       - name: Compilation
         run: |
           cmake -S store -B store/build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -142,6 +149,7 @@ jobs:
           NEBULA_THEME_VERSION: ${{ needs.version.outputs.theme }}
         run: |
           bash packaging/build-debs.sh out/debs
+          bash packaging/third-party.sh out/debs
           for d in out/debs/*.deb; do dpkg-deb --info "$d" | sed -n 's/^ \(Package\|Version\):/  \1:/p'; done
       - name: Dépôt signé
         id: repo

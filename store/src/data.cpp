@@ -388,8 +388,10 @@ const QVector<Tool>& tools() {
         {"doctor", "Nébula Docteur", "Vérifie disque, paquets, Flatpak et services, puis propose les réparations (rien n'est forcé)", "lifebuoy", "#22c55e", "#0ea5e9", "system", "doctor", "", false},
         {"health", "Santé batterie et disques", "Usure de la batterie et état SMART de chaque disque", "activity", "#f59e0b", "#22c55e", "system", "health", "", false},
         {"photorec", "Récupérer des fichiers effacés", "PhotoRec et TestDisk : photos, documents et partitions perdus", "history", "#0ea5e9", "#a855f7", "system", "photorec", "", false},
+        {"migrate", "Venir de Windows", "Copiez documents, images, musique, bureau, favoris et fond d'écran depuis Windows (lecture seule)", "folder", "#0ea5e9", "#8b5cf6", "system", "", "nebula:migrate", false},
         {"backup-files", "Sauvegarder vos fichiers", "Pika Backup ou Déjà Dup : copies programmées de vos documents (disque externe ou en ligne)", "history", "#22c55e", "#6366f1", "system", "", "nebula:search:Sauvegarde", false},
         {"info", "Infos système", "Matériel, pilotes, températures et version du système", "info", "#22d3ee", "#6366f1", "system", "", "fastfetch --pipe; echo; inxi -Gxx 2>/dev/null; sensors 2>/dev/null || true", false},
+        {"lact", "LACT (service système)", "Réglages de la carte graphique réappliqués à chaque démarrage : fréquences, ventilateurs, limite de puissance", "cpu", "#ef4444", "#f59e0b", "drivers", "lact", "", false},
         {"drivers-auto", "Pilotes automatiques", "Détecte la carte graphique et installe les bons pilotes", "sparkles", "#8b5cf6", "#22d3ee", "drivers", "drivers-auto", "", false},
         {"nvidia", "Pilote NVIDIA", "Pilote propriétaire recommandé pour votre carte (nvidia-detect)", "monitor", "#76b900", "#22c55e", "drivers", "nvidia", "", false},
         {"amd", "Pilotes AMD Radeon", "Vulkan, accélération vidéo, CoreCtrl et outils AMD", "monitor", "#ed1c24", "#f97316", "drivers", "amd", "", false},
@@ -406,6 +408,7 @@ const QVector<Tool>& tools() {
         {"scanner", "Scanners", "Prise en charge des scanners et application Skanlite", "scan", "#14b8a6", "#0ea5e9", "drivers", "scanner", "", false},
         {"fingerprint", "Lecteur d'empreintes", "Déverrouillez votre session avec votre doigt", "fingerprint", "#a78bfa", "#6366f1", "drivers", "fingerprint", "", false},
         {"codecs", "Codecs multimédia", "Lecture de tous les formats audio et vidéo (H.264, H.265, AAC…)", "play", "#ec4899", "#f97316", "drivers", "codecs", "", false},
+        {"console", "Mode console", "Steam en plein écran à la manette, comme une console de salon (session à l'écran de connexion)", "gamepad", "#f43f5e", "#22d3ee", "gaming", "console", "", false},
         {"gaming", "Optimisations gaming", "GameMode, MangoHud, Vulkan 32 bits et règles pour manettes", "zap", "#f43f5e", "#8b5cf6", "gaming", "gaming", "", false},
         {"input-remapper", "Input Remapper", "Réattribuez les boutons de la souris, du clavier et des manettes", "gamepad", "#a855f7", "#22d3ee", "gaming", "input-remapper", "", false},
         {"corectrl", "CoreCtrl", "Profils carte graphique et processeur, appliqués automatiquement à chaque jeu", "chip", "#ed1c24", "#f59e0b", "gaming", "corectrl", "", false},
@@ -494,6 +497,9 @@ const QHash<QString, QString>& iconPaths() {
         {"command", "<rect x=\"2\" y=\"6\" width=\"20\" height=\"12\" rx=\"2\"/><path d=\"M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10\"/>"},
         {"activity", "<path d=\"M22 12h-4l-3 9L9 3l-3 9H2\"/>"},
         {"image", "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"M21 15l-5-5L5 21\"/>"},
+        {"lock", "<rect x=\"4\" y=\"11\" width=\"16\" height=\"10\" rx=\"2\"/><path d=\"M8 11V7a4 4 0 0 1 8 0v4\"/><path d=\"M12 15v2\"/>"},
+        {"clock", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>"},
+        {"user", "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5\"/>"},
         {"box", "<path d=\"M21 8l-9-5-9 5 9 5z\"/><path d=\"M3 8v8l9 5 9-5V8\"/><path d=\"M7.5 5.5l9 5\"/>"},
     };
     return v;

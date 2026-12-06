@@ -64,6 +64,8 @@ echo "── 3. Paquets proposés par les outils du store"
 mapfile -t OPT < <(tr '\n' ' ' <"$TOOLS" | grep -oP '(installOpt\(|aptInstallFrom\("[^"]*", |kFirmwareBase = )(kFirmwareBase \+ QStringList)?\{\K[^}]*' |
 	grep -oP '"\K[^"]+(?=")' |
 	grep -E '^[a-z0-9][a-z0-9.+-]+(:i386)?$' | sort -u)
+# grub-btrfs et lact viennent du dépôt Nébula (packaging/third-party.sh), pas de Debian
+mapfile -t OPT < <(printf '%s\n' "${OPT[@]}" | grep -vxE 'grub-btrfs|lact')
 mapfile -t BAD < <(missing "${OPT[@]}")
 if [ "${#BAD[@]}" -gt 0 ] && [ -n "${BAD[0]}" ]; then
 	echo "::warning::Paquets des outils absents de Debian 13 (ignorés à l'installation) : ${BAD[*]}"

@@ -44,6 +44,7 @@
 #include <pwd.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -1068,6 +1069,35 @@ int installOsint(const QStringList&) {
 
 // ───────────────────────────────────────────────────────────── commandes
 
+// ── console-session : session « Nébula Console » (gamescope + Steam Big Picture) ──
+// Steam du système, sinon Steam Flatpak ; sans Steam, la fiche de Steam dans Nébula Store.
+// Sans gamescope (outil retiré), on retombe sur le bureau Plasma pour ne jamais bloquer l'utilisateur.
+int consoleSession(const QStringList& args) {
+    if (!args.isEmpty()) return 2;
+    const auto found = [](const char* exe) { return !QStandardPaths::findExecutable(QString::fromLatin1(exe)).isEmpty(); };
+    QStringList argv;
+    if (!found("gamescope")) {
+        argv = {"startplasma-wayland"};
+    } else {
+        const QString flatpakSteam = "/var/lib/flatpak/app/com.valvesoftware.Steam";
+        const QString userSteam = QDir::homePath() + "/.local/share/flatpak/app/com.valvesoftware.Steam";
+        QStringList steam;
+        if (found("steam")) steam = {"steam", "-gamepadui"};
+        else if (QFileInfo::exists(flatpakSteam) || QFileInfo::exists(userSteam))
+            steam = {"flatpak", "run", "com.valvesoftware.Steam", "-gamepadui"};
+        else steam = {"nebula-store", "--details", "com.valvesoftware.Steam"};
+        argv = QStringList{"gamescope", "-e", "-f", "--"} + steam;
+    }
+    std::vector<QByteArray> raw;
+    for (const QString& a : argv) raw.push_back(a.toLocal8Bit());
+    std::vector<char*> cargv;
+    for (QByteArray& a : raw) cargv.push_back(a.data());
+    cargv.push_back(nullptr);
+    ::execvp(cargv[0], cargv.data());
+    std::fprintf(stderr, "console-session : impossible de lancer %s\n", cargv[0]);
+    return 1;
+}
+
 struct Command {
     int (*fn)(const QStringList&);
     bool system;  // lancé en root par le système : PATH sûr et umask 022
@@ -1077,7 +1107,7 @@ const QMap<QString, Command>& commands() {
     static const QMap<QString, Command> c{
         {"snapshots", {snapshots, true}},         {"system-setup", {systemSetup, true}},
         {"report", {report, true}},               {"autotune", {autotune, true}},
-        {"autotune-session", {autotuneSession, false}}, {"firstboot", {firstboot, true}},
+        {"autotune-session", {autotuneSession, false}}, {"console-session", {consoleSession, false}}, {"firstboot", {firstboot, true}},
         {"flatpak-firstboot", {flatpakFirstboot, true}}, {"install-osint", {installOsint, true}},
     };
     return c;
