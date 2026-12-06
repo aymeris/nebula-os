@@ -6,5 +6,5 @@ rss_kib 73136
 size_store_bytes 2364448
 size_helper_bytes 102264
 size_nebula_helper_bytes 272608
-size_nebula_system_bytes 228616
+size_nebula_system_bytes 266520
 size_nebula_cli_bytes 158608
