@@ -40,10 +40,9 @@ LB=$ROOT/livebuild
 INC=$LB/config/includes.chroot_after_packages
 
 echo "▸ Fins de ligne Unix et droits d'exécution des scripts"
-find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" -type f ! -name nebula-store ! -name nebula-perf ! -name nebula-perfmode-helper ! -name nebula-helper \
-	-exec sed -i 's/\r$//' {} +
+find "$LB/auto" "$LB/config/hooks" -type f -exec sed -i 's/\r$//' {} +
 chmod +x "$LB"/auto/* "$LB"/config/hooks/normal/*
-chmod 755 "$INC/usr/bin/nebula-live-setup" "$ROOT"/packaging/*.sh
+chmod 755 "$ROOT"/packaging/*.sh
 sed -i 's/\r$//' "$ROOT"/packaging/*.sh
 
 echo "▸ Compilation de Nébula Store et des modes de performance (C++ / Qt 6)"

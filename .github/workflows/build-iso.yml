@@ -44,6 +44,8 @@ jobs:
         run: bash .github/scripts/helper-test.sh store/build/nebula-helper
       - name: Outils du système (nebula-system) sur un faux PC
         run: bash .github/scripts/system-test.sh store/build/nebula-system
+      - name: Commandes du terminal (nebula-cli)
+        run: bash .github/scripts/cli-test.sh store/build/nebula-cli
       - name: Performance (démarrage, mémoire, taille) comparée au budget
         run: bash .github/scripts/bench.sh store/build
       - name: Tests des modes de performance (faux /sys)
@@ -57,8 +59,9 @@ jobs:
           bash packaging/build-debs.sh out/debs
           for d in out/debs/*.deb; do dpkg-deb --info "$d"; done
           apt-get install -y --no-install-recommends ./out/debs/*.deb
-          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$"
+          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$|lib/nebula/nebula-cli$|bin/img$"
           /usr/lib/nebula/snapshots status
+          palette '#8b5cf6' && titre Nebula >/dev/null
           ! dpkg -L nebula-os-core | grep -q "libexec/nebula-tools$"
           dpkg -L nebula-os-theme | grep -E "wallpapers/Nebula/metadata.json$|color-schemes/NebulaHighContrast.colors$"
           QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest2.txt

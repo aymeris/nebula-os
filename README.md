@@ -273,6 +273,9 @@ réseau), aussi disponible dans la boîte à outils.
 | `palette` · `titre Bonjour` | Test des couleurs, grand texte en dégradé |
 | `terminal-aide` | Le mode d'emploi de toutes ces commandes |
 
+Toutes ces commandes (et `osint`) sont un seul petit programme C++ sans dépendance,
+[nebula-cli](store/src/nebulacli.cpp) : démarrage instantané, aucun shell.
+
 ### Animations du bureau (par défaut)
 Zoom à l'ouverture des fenêtres, lampe magique à la réduction, glissement entre bureaux virtuels,
 menus qui glissent, verre dépoli partout, fenêtres translucides quand on les déplace, vue

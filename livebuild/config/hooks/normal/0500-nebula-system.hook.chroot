@@ -55,7 +55,7 @@ else
 fi
 
 # ── Droits d'exécution des scripts livrés ──────────────────────────
-chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-helper /usr/lib/nebula/nebula-system
+chmod 755 /usr/bin/nebula-store /usr/libexec/nebula-helper /usr/lib/nebula/nebula-system /usr/lib/nebula/nebula-cli
 
 # ── Thème KDE par défaut (couleurs intégrées dans kdeglobals) ──────
 cat /usr/share/nebula/kdeglobals.base /usr/share/color-schemes/Nebula.colors > /etc/xdg/kdeglobals
@@ -123,8 +123,6 @@ if [ -f "$LIST" ]; then
 fi
 
 # ── Boîte à outils OSINT (préinstallée) ────────────────────────────
-chmod 755 /usr/bin/osint
-chmod 755 /usr/bin/img /usr/bin/gif /usr/bin/vid /usr/bin/qrc /usr/bin/fond /usr/bin/palette /usr/bin/titre /usr/bin/terminal-aide
 # Modes de performance : programme root (pkexec + polkit) et commande utilisateur
 chmod 755 /usr/libexec/nebula-perfmode-helper /usr/bin/nebula-perf
 chown root:root /usr/libexec/nebula-perfmode-helper /usr/bin/nebula-perf /usr/share/nebula/perf-modes.json

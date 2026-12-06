@@ -24,6 +24,7 @@ size_store=$(stat -c %s "$BUILD/nebula-store")
 size_helper=$(stat -c %s "$BUILD/nebula-perfmode-helper")
 size_tools=$(stat -c %s "$BUILD/nebula-helper")
 size_system=$(stat -c %s "$BUILD/nebula-system")
+size_cli=$(stat -c %s "$BUILD/nebula-cli")
 
 printf '%-28s %12s %12s\n' "Mesure" "Valeur" "Budget"
 fail=0
@@ -45,6 +46,7 @@ check size_store_bytes "$size_store" 10 10
 check size_helper_bytes "$size_helper" 10 10
 check size_nebula_helper_bytes "$size_tools" 10 10
 check size_nebula_system_bytes "$size_system" 10 10
+check size_nebula_cli_bytes "$size_cli" 10 10
 
 [ -f "$BUDGET" ] || echo "(pas encore de budget : copier les valeurs ci-dessus dans $BUDGET)"
 exit "$fail"
