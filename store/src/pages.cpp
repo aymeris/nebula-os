@@ -4,6 +4,10 @@
 #include <QHBoxLayout>
 #include <QDir>
 #include <QFile>
+#include <QClipboard>
+#include <QFileDialog>
+#include <QGuiApplication>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QLineEdit>
 #include <QSlider>
@@ -25,6 +29,7 @@
 #include "customize.h"
 #include "fx.h"
 #include "icons.h"
+#include "library.h"
 #include "mainwindow.h"
 #include "theme.h"
 #include "settingsindex.h"
@@ -186,6 +191,9 @@ static QFrame* appRow(MainWindow* win, const QString& id, const QString& name, c
 
 InstalledPage::InstalledPage(MainWindow* win) : m_win(win) {
     connect(win->backend(), &Backend::installedChanged, this, &InstalledPage::rebuild);
+    connect(win->backend(), &Backend::operationFinished, this, [this](Operation* op, bool) {
+        if (op->kind == QLatin1String("tool-deb")) QTimer::singleShot(0, this, &InstalledPage::rebuild);
+    });
     rebuild();
 }
 
@@ -199,7 +207,125 @@ void InstalledPage::rebuild() {
     for (auto it = inst.cbegin(); it != inst.cend(); ++it) sorted.append({it.key(), it.value()});
     std::sort(sorted.begin(), sorted.end(),
               [](const auto& a, const auto& b) { return a.second.compare(b.second, Qt::CaseInsensitive) < 0; });
+    Backend* b = m_win->backend();
+    auto* bar = new QHBoxLayout;
+    bar->setSpacing(10);
+    QPushButton* exportBtn = makeButton("Exporter la liste", "ghost", "upload", "#e6e8f5");
+    exportBtn->setToolTip("Enregistre la liste de vos applications (.nebula-apps) pour les réinstaller ailleurs");
+    exportBtn->setEnabled(!inst.isEmpty());
+    QPushButton* importBtn = makeButton("Importer une liste", "ghost", "download", "#e6e8f5");
+    QPushButton* usbBtn = makeButton("Copier sur une clé USB", "ghost", "usb", "#e6e8f5");
+    usbBtn->setToolTip("Pour installer ces applications sur un autre PC sans Internet");
+    usbBtn->setEnabled(!inst.isEmpty());
+    bar->addWidget(exportBtn);
+    bar->addWidget(importBtn);
+    bar->addWidget(usbBtn);
+    bar->addStretch(1);
+    lay->addLayout(bar);
+    connect(exportBtn, &QPushButton::clicked, this, [this, b] {
+        const QString path = QFileDialog::getSaveFileName(this, "Exporter ma liste d'applications",
+                                                          QDir::homePath() + "/mes-applications.nebula-apps",
+                                                          "Liste Nébula (*.nebula-apps)");
+        if (path.isEmpty()) return;
+        QString err;
+        const bool ok = Library::exportApps(path, b->installed(), &err);
+        m_win->toast()->showMessage(ok ? QStringLiteral("Liste exportée") : err, ok);
+    });
+    connect(importBtn, &QPushButton::clicked, this, [this, b] {
+        const QString path = QFileDialog::getOpenFileName(this, "Importer une liste d'applications", QDir::homePath(),
+                                                          "Liste Nébula (*.nebula-apps)");
+        if (path.isEmpty()) return;
+        QString err;
+        QMap<QString, QString> todo = Library::importApps(path, &err);
+        for (auto it = todo.begin(); it != todo.end();)
+            it = b->state(it.key()) == QLatin1String("available") ? std::next(it) : todo.erase(it);
+        if (todo.isEmpty()) {
+            m_win->toast()->showMessage(err.isEmpty() ? QStringLiteral("Rien de nouveau à installer") : err, err.isEmpty());
+            return;
+        }
+        QStringList names = todo.values().mid(0, 12);
+        if (todo.size() > 12) names << QStringLiteral("…");
+        if (!askConfirm(this, "Importer une liste",
+                        QStringLiteral("Installer %1 application(s) depuis Flathub ?\n\n%2%3")
+                            .arg(todo.size())
+                            .arg(names.join(", ").toHtmlEscaped(), err.isEmpty() ? QString() : "\n\n" + err),
+                        "Installer"))
+            return;
+        for (auto it = todo.cbegin(); it != todo.cend(); ++it) b->install(it.key(), it.value());
+    });
+    connect(usbBtn, &QPushButton::clicked, this, [this, b] {
+        const QStringList vols = Backend::usbVolumes();
+        if (vols.isEmpty()) {
+            m_win->toast()->showMessage("Branchez une clé USB (avec assez de place), puis réessayez", false);
+            return;
+        }
+        QString vol = vols.first();
+        if (vols.size() > 1) {
+            bool ok = false;
+            vol = QInputDialog::getItem(this, "Copier sur une clé USB", "Clé ou disque :", vols, 0, false, &ok);
+            if (!ok) return;
+        }
+        if (!askConfirm(this, "Copier sur une clé USB",
+                        QStringLiteral("Copier vos %1 applications sur %2 ?\n\nSur l'autre PC Nébula OS, branchez la clé : "
+                                       "le store s'en servira tout seul pour installer sans Internet.")
+                            .arg(b->installed().size())
+                            .arg(vol.toHtmlEscaped()),
+                        "Copier"))
+            return;
+        b->copyAppsToUsb(vol, b->installed().keys());
+    });
+
     for (const auto& [id, name] : sorted) lay->addWidget(appRow(m_win, id, name, id));
+
+    const QMap<QString, QString> wish = Library::wishlist();
+    if (!wish.isEmpty()) {
+        section("Liste de souhaits", "Les applications gardées pour plus tard");
+        for (auto it = wish.cbegin(); it != wish.cend(); ++it) {
+            QFrame* row = appRow(m_win, it.key(), it.value(), "Gardée pour plus tard");
+            QPushButton* drop = makeButton("Retirer de la liste", "ghost", {}, "#e6e8f5");
+            connect(drop, &QPushButton::clicked, this, [this, id = it.key()] {
+                Library::setWished(id, {}, false);
+                QTimer::singleShot(0, this, &InstalledPage::rebuild);
+            });
+            static_cast<QHBoxLayout*>(row->layout())->insertWidget(2, drop);
+            lay->addWidget(row);
+        }
+    }
+
+    const QStringList debs = b->debs();
+    if (!debs.isEmpty()) {
+        section("Paquets .deb", "Installés depuis un fichier, avec votre accord");
+        for (const QString& pkg : debs) {
+            auto* row = new QFrame;
+            row->setObjectName("card");
+            auto* h = new QHBoxLayout(row);
+            h->setContentsMargins(16, 10, 16, 10);
+            h->addWidget(makeLabel(pkg, "cardTitle"), 1);
+            QPushButton* rm = makeButton("Retirer", "ghost", "trash", "#e6e8f5");
+            connect(rm, &QPushButton::clicked, this, [this, b, pkg] {
+                if (askConfirm(this, "Retirer un paquet", QStringLiteral("Désinstaller %1 ?").arg(pkg), "Retirer")) b->removeDeb(pkg);
+            });
+            h->addWidget(rm);
+            lay->addWidget(row);
+        }
+    }
+
+    const QList<Library::Event> hist = Library::history();
+    if (!hist.isEmpty()) {
+        section("Historique", "Ce que le store a installé, retiré ou mis à jour (gardé sur ce PC uniquement)");
+        static const QHash<QString, QString> verbs{{"install", "Installé"}, {"remove", "Retiré"}, {"update", "Mis à jour"}};
+        for (const Library::Event& e : hist.mid(0, 30))
+            lay->addWidget(makeLabel(QStringLiteral("%1 — %2 : %3")
+                                         .arg(QLocale().toString(e.when, QLocale::ShortFormat), verbs.value(e.kind), e.name),
+                                     "small"));
+        QPushButton* clearBtn = makeButton("Effacer l'historique", "ghost", "trash", "#e6e8f5");
+        connect(clearBtn, &QPushButton::clicked, this, [this] {
+            if (!askConfirm(this, "Effacer l'historique", "Effacer tout l'historique des installations ?", "Effacer")) return;
+            Library::clearHistory();
+            QTimer::singleShot(0, this, &InstalledPage::rebuild);
+        });
+        lay->addWidget(clearBtn, 0, Qt::AlignLeft);
+    }
     lay->addStretch(1);
 }
 
@@ -334,6 +460,7 @@ ToolsPage::ToolsPage(MainWindow* win) {
     lay->addWidget(packGrid(win));
     automationsSection(win);
     devicesSection(win);
+    storeSection(win);
     lay->addStretch(1);
 }
 
@@ -360,6 +487,17 @@ void ToolsPage::automationsSection(MainWindow* win) {
         });
         card->row(a.title, a.summary, t);
         ++shown;
+        if (a.id == QLatin1String("flatpak-updates")) {
+            auto* hour = new Segmented({{-1, "Au démarrage"}, {3, "La nuit (3 h)"}, {12, "À midi"}, {20, "Le soir (20 h)"}},
+                                       Library::updateHour());
+            hour->setAccessibleName("Heure des mises à jour des applications");
+            connect(hour, &Segmented::changed, this, [win](const QVariant& v) {
+                const bool ok = Library::setUpdateHour(v.toInt());
+                win->toast()->showMessage(ok ? QStringLiteral("Heure des mises à jour enregistrée")
+                                             : QStringLiteral("Impossible d'enregistrer l'heure"), ok);
+            });
+            card->row("Heure des mises à jour", "Quand les applications se mettent à jour (si c'est activé)", hour);
+        }
         if (a.id == QLatin1String("auto-clean")) {
             auto* freq = new Segmented({{"daily", "Chaque jour"}, {"weekly", "Chaque semaine"}, {"monthly", "Chaque mois"}},
                                        b->cleanFrequency());
@@ -372,6 +510,28 @@ void ToolsPage::automationsSection(MainWindow* win) {
         delete card;
         return;
     }
+    lay->addSpacing(28);
+    lay->addWidget(card);
+}
+
+// Préférences du store lui-même
+void ToolsPage::storeSection(MainWindow* win) {
+    auto* card = new SettingsCard("Nébula Store", "Comment le store se comporte", "store", "#8b5cf6", "#22d3ee");
+    auto* notes = new ToggleSwitch(Library::ratingsEnabled());
+    notes->setAccessibleName("Notes publiques des applications");
+    connect(notes, &ToggleSwitch::toggled, this, [](bool on) { Library::setRatingsEnabled(on); });
+    card->row("Notes publiques des applications",
+              "Étoiles venues d'ODRS (GNOME) sur les fiches ; seul l'identifiant de l'app est envoyé", notes);
+    auto* assoc = new ToggleSwitch(Library::fileAssociations());
+    assoc->setAccessibleName("Ouvrir les .deb et AppImage avec Nébula Store");
+    connect(assoc, &ToggleSwitch::toggled, this, [win, assoc](bool on) {
+        if (Library::setFileAssociations(on)) return;
+        const QSignalBlocker block(assoc);
+        assoc->setChecked(!on);
+        win->toast()->showMessage("Réglage impossible à enregistrer", false);
+    });
+    card->row("Ouvrir les .deb et AppImage", "Double-clic dans l'explorateur : le store explique, demande confirmation, "
+                                             "puis installe (.deb) ou lance (AppImage)", assoc);
     lay->addSpacing(28);
     lay->addWidget(card);
 }
@@ -790,12 +950,109 @@ void DetailsPage::openApp(const QString& appId) {
     col->addWidget(m_summary);
     col->addSpacing(6);
     col->addWidget(new AppActions(m_win->backend(), appId, name, false));
+    // souhaits, place des données, notes publiques
+    auto* extras = new QHBoxLayout;
+    extras->setSpacing(10);
+    if (m_win->backend()->state(appId) == QLatin1String("available")) {
+        QPushButton* wish = makeButton(Library::wished(appId) ? "♥ Dans vos souhaits" : "♡ Liste de souhaits", "ghost", {}, "#e6e8f5");
+        wish->setToolTip("Garder cette application de côté pour plus tard (page Installées)");
+        connect(wish, &QPushButton::clicked, wish, [wish, appId, name] {
+            const bool on = !Library::wished(appId);
+            Library::setWished(appId, name, on);
+            wish->setText(on ? "♥ Dans vos souhaits" : "♡ Liste de souhaits");
+        });
+        extras->addWidget(wish);
+    }
+    m_dataSize = makeLabel({}, "small");
+    m_dataSize->setVisible(false);
+    extras->addWidget(m_dataSize);
+    QPointer<QPushButton> wipe = makeButton("Effacer les données", "ghost", "trash", "#e6e8f5");
+    wipe->setVisible(false);
+    wipe->setToolTip("Réglages, comptes et fichiers internes de l'application (vos documents ne sont pas touchés)");
+    extras->addWidget(wipe);
+    m_rating = makeLabel({}, "small");
+    extras->addWidget(m_rating);
+    QPointer<QPushButton> showNotes = makeButton("Voir les notes", "ghost", "star", "#e6e8f5");
+    showNotes->setVisible(!Library::ratingsEnabled());
+    extras->addWidget(showNotes);
+    extras->addStretch(1);
+    col->addLayout(extras);
     top->addLayout(col, 1);
     lay->addLayout(top);
 
+    Library::dataSize(appId, this, [this, appId, wipe](qint64 size) {
+        if (appId != m_appId || !m_dataSize || !wipe || size < 0) return;
+        m_dataSize->setText("Données : " + Library::humanSize(size));
+        m_dataSize->setVisible(true);
+        wipe->setVisible(size > 0);
+    });
+    connect(wipe, &QPushButton::clicked, this, [this, appId, name, wipe] {
+        if (!askConfirm(this, "Effacer les données",
+                        QStringLiteral("Effacer les réglages et les données internes de %1 ? Fermez-la avant : elle "
+                                       "repartira comme au premier lancement. C'est définitif.").arg(name.toHtmlEscaped()),
+                        "Effacer"))
+            return;
+        const bool ok = Library::clearData(appId);
+        m_win->toast()->showMessage(ok ? QStringLiteral("Données effacées") : QStringLiteral("Certaines données n'ont pas pu être effacées"), ok);
+        if (ok && m_dataSize && wipe) {
+            m_dataSize->setText("Données : 0 Ko");
+            wipe->setVisible(false);
+        }
+    });
+    auto loadRatings = [this, appId] {
+        m_win->flathub()->ratings(appId, this, [this, appId](const QList<int>& s) {
+            if (appId != m_appId || !m_rating) return;
+            if (s.size() != 5) {
+                m_rating->setText("Pas encore de notes");
+                return;
+            }
+            double total = 0, sum = 0;
+            for (int i = 0; i < 5; ++i) {
+                total += s[i];
+                sum += (i + 1) * double(s[i]);
+            }
+            const double avg = sum / total;
+            const int full = qBound(0, int(avg + 0.5), 5);
+            m_rating->setText(QString(full, QChar(0x2605)) + QString(5 - full, QChar(0x2606)) +
+                              QStringLiteral("  %1 / 5 · %2 avis (ODRS)").arg(avg, 0, 'f', 1).arg(qint64(total)));
+        });
+    };
+    if (Library::ratingsEnabled()) loadRatings();
+    connect(showNotes, &QPushButton::clicked, this, [this, showNotes, loadRatings] {
+        if (!askConfirm(this, "Notes publiques",
+                        "Les notes viennent d'ODRS, le service d'avis de GNOME. Seul l'identifiant de l'application "
+                        "est envoyé : pas de compte, aucun avis publié. Désactivable dans Boîte à outils › Nébula Store.",
+                        "Afficher les notes"))
+            return;
+        Library::setRatingsEnabled(true);
+        if (showNotes) showNotes->setVisible(false);
+        loadRatings();
+    });
+
+    // galerie de captures d'écran (toutes celles de Flathub, une à la fois)
+    m_shots.clear();
+    m_shotIndex = 0;
+    m_gallery = new QWidget;
+    auto* gl = new QVBoxLayout(m_gallery);
+    gl->setContentsMargins(0, 0, 0, 0);
+    gl->setSpacing(8);
     m_shot = new QLabel;
-    m_shot->setVisible(false);
-    lay->addWidget(m_shot);
+    gl->addWidget(m_shot);
+    m_nav = new QWidget;
+    auto* nav = new QHBoxLayout(m_nav);
+    nav->setContentsMargins(0, 0, 0, 0);
+    QPushButton* prev = makeButton("Précédente", "ghost", "arrow-left", "#e6e8f5");
+    QPushButton* next = makeButton("Suivante", "ghost", "arrow-right", "#e6e8f5");
+    m_shotCount = makeLabel({}, "small");
+    nav->addWidget(prev);
+    nav->addWidget(m_shotCount);
+    nav->addWidget(next);
+    nav->addStretch(1);
+    gl->addWidget(m_nav);
+    m_gallery->setVisible(false);
+    lay->addWidget(m_gallery);
+    connect(prev, &QPushButton::clicked, this, [this] { showShot(m_shotIndex - 1); });
+    connect(next, &QPushButton::clicked, this, [this] { showShot(m_shotIndex + 1); });
     m_desc = makeLabel("Chargement de la fiche…", "muted", true);
     m_desc->setTextFormat(Qt::RichText);
     m_desc->setTextInteractionFlags(Qt::NoTextInteraction);
@@ -805,6 +1062,40 @@ void DetailsPage::openApp(const QString& appId) {
     lay->addWidget(m_desc);
     m_meta = makeLabel({}, "small", true);
     lay->addWidget(m_meta);
+    if (app && (app->category == QLatin1String("games") || app->category == QLatin1String("emulation"))) {
+        // « Optimiser ce jeu » : des conseils clairs, rien n'est modifié en cachette
+        auto* card = new SettingsCard("Optimiser ce jeu", "Trois réglages simples, à appliquer vous-même", "gamepad",
+                                      "#a855f7", "#22d3ee");
+        QPushButton* copy = makeButton("Copier", "ghost", "copy", "#e6e8f5");
+        connect(copy, &QPushButton::clicked, this, [this] {
+            QGuiApplication::clipboard()->setText(QStringLiteral("gamemoderun %command%"));
+            m_win->toast()->showMessage("Copié : collez-le dans les options de lancement Steam");
+        });
+        card->row("GameMode", "Steam › clic droit sur le jeu › Propriétés › Options de lancement : gamemoderun %command%", copy);
+        QPushButton* proton = makeButton("ProtonUp-Qt", "ghost", "download", "#e6e8f5");
+        connect(proton, &QPushButton::clicked, this, [this] { m_win->showDetails("net.davidotek.pupgui2"); });
+        card->row("Proton (jeux Windows)", "Steam › Propriétés › Compatibilité : forcez Proton. ProtonUp-Qt ajoute Proton-GE "
+                                           "si un jeu refuse de démarrer.", proton);
+        QPushButton* perf = makeButton("Ouvrir", "ghost", "zap", "#e6e8f5");
+        connect(perf, &QPushButton::clicked, this, [this] { m_win->go("perf"); });
+        card->row("Mode Performance", "Passez en mode Performance avant de jouer (en haut à droite du store)", perf);
+        lay->addSpacing(18);
+        lay->addWidget(card);
+    }
+    if (app) {
+        QList<App> similar;
+        for (const App& a : apps())
+            if (a.category == app->category && a.id != appId) similar << a;
+        std::stable_sort(similar.begin(), similar.end(), [](const App& a, const App& b) { return a.featured > b.featured; });
+        similar = similar.mid(0, 6);
+        if (!similar.isEmpty()) {
+            lay->addSpacing(18);
+            lay->addWidget(makeLabel("Applications similaires", "h2"));
+            auto* grid = new FlowWidget;
+            lay->addWidget(grid);
+            fillInBatches(this, grid, similar, m_win);
+        }
+    }
     lay->addStretch(1);
     verticalScrollBar()->setValue(0);
 
@@ -821,24 +1112,37 @@ void DetailsPage::openApp(const QString& appId) {
         const QString lic = d.value("project_license").toString();
         m_meta->setText(QStringLiteral("Identifiant : %1   ·   Licence : %2   ·   Source : Flathub")
                             .arg(appId, lic.isEmpty() ? "—" : lic));
-        const QJsonArray shots = d.value("screenshots").toArray();
-        if (shots.isEmpty()) return;
-        int bestW = 0;
-        QString bestSrc;
-        const QJsonValue sizes = shots.first().toObject().value("sizes");
-        auto consider = [&](int w, const QString& src) {
-            if (w >= 600 && w <= 1300 && w > bestW) { bestW = w; bestSrc = src; }
-        };
-        if (sizes.isArray()) {
-            for (const auto& v : sizes.toArray())
-                consider(v.toObject().value("width").toVariant().toInt(), v.toObject().value("src").toString());
-        } else {
-            const QJsonObject o = sizes.toObject();
-            for (auto it = o.begin(); it != o.end(); ++it) consider(it.key().section('x', 0, 0).toInt(), it.value().toString());
+        for (const QJsonValue& shot : d.value("screenshots").toArray()) {
+            if (m_shots.size() >= 12) break;
+            int bestW = 0;
+            QString bestSrc;
+            const QJsonValue sizes = shot.toObject().value("sizes");
+            auto consider = [&](int w, const QString& src) {
+                if (w >= 600 && w <= 1300 && w > bestW) { bestW = w; bestSrc = src; }
+            };
+            if (sizes.isArray()) {
+                for (const auto& v : sizes.toArray())
+                    consider(v.toObject().value("width").toVariant().toInt(), v.toObject().value("src").toString());
+            } else {
+                const QJsonObject o = sizes.toObject();
+                for (auto it = o.begin(); it != o.end(); ++it) consider(it.key().section('x', 0, 0).toInt(), it.value().toString());
+            }
+            if (!bestSrc.isEmpty()) m_shots << bestSrc;
         }
-        if (bestSrc.isEmpty()) return;
-        m_win->flathub()->image(bestSrc, this, [this, appId](const QPixmap& pm) {
-            if (appId != m_appId || pm.isNull() || !m_shot) return;
+        if (!m_shots.isEmpty()) showShot(0);
+    });
+}
+
+void DetailsPage::showShot(int index) {
+    if (m_shots.isEmpty() || !m_shot) return;
+    m_shotIndex = (index % int(m_shots.size()) + int(m_shots.size())) % int(m_shots.size());
+    m_shotCount->setText(QStringLiteral("%1 / %2").arg(m_shotIndex + 1).arg(m_shots.size()));
+    m_nav->setVisible(m_shots.size() > 1);
+    const QString appId = m_appId;
+    const int wanted = m_shotIndex;
+    {
+        m_win->flathub()->image(m_shots.at(wanted), this, [this, appId, wanted](const QPixmap& pm) {
+            if (appId != m_appId || wanted != m_shotIndex || pm.isNull() || !m_shot) return;
             const int w = qMin(760, pm.width());
             const int h = pm.height() * w / pm.width();
             QPixmap out(w * 2, h * 2);
@@ -853,7 +1157,7 @@ void DetailsPage::openApp(const QString& appId) {
             p.end();
             out.setDevicePixelRatio(2.0);
             m_shot->setPixmap(out);
-            m_shot->setVisible(true);
+            m_gallery->setVisible(true);
         });
-    });
+    }
 }

@@ -55,6 +55,7 @@ add_executable(nebula-store WIN32
     src/perf.cpp src/perf.h
     src/hud.cpp src/hud.h src/quicksettings.cpp src/quicksettings.h
     src/settingsindex.cpp src/settingsindex.h
+    src/library.cpp src/library.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc

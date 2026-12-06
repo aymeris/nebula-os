@@ -29,6 +29,7 @@
 #include <QStandardPaths>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <functional>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -609,6 +610,98 @@ void doHealth() {
     }
 }
 
+// ── Paquets .deb ouverts depuis l'explorateur (double-clic → Nébula Store → confirmation) ──
+// Le fichier est d'abord recopié dans un dossier réservé à root : il ne peut plus être échangé
+// entre la vérification et l'installation. Les paquets installés ainsi restent retirables.
+const QString kDebList = "/var/lib/nebula/debs.list";
+const QRegularExpression kPkgName("^[a-z0-9][a-z0-9+.-]{1,99}$");
+
+QStringList installedDebs() {
+    QStringList out;
+    QFile f(kDebList);
+    if (f.size() < 64 * 1024 && f.open(QIODevice::ReadOnly | QIODevice::Text))
+        for (const QByteArray& l : f.readAll().split('\n'))
+            if (const QString p = QString::fromUtf8(l).trimmed(); kPkgName.match(p).hasMatch()) out << p;
+    return out;
+}
+
+void saveDebs(const QStringList& pkgs) {
+    if (g_dry) {
+        print(QStringLiteral("  [simulation] liste des paquets .deb : %1").arg(pkgs.join(' ')));
+        return;
+    }
+    QDir().mkpath(QFileInfo(kDebList).absolutePath());
+    QFile f(kDebList);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        f.write(pkgs.isEmpty() ? QByteArray() : pkgs.join('\n').toUtf8() + '\n');
+}
+
+int doInstallDeb(const QString& path) {
+    say(QStringLiteral("Installation d'un paquet .deb (source inconnue : vérifiée, puis installée)"));
+    const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) die("Fichier introuvable ou lien symbolique refusé.");
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 64 || st.st_size > (2LL << 30)) {
+        ::close(fd);
+        die("Ce n'est pas un paquet .deb valide (fichier ordinaire de 2 Go au plus).");
+    }
+    const QString dir = g_dry ? QDir::tempPath() + "/nebula-deb-" + QString::number(::getpid()) : "/var/cache/nebula/deb";
+    QDir().mkpath(dir);
+    ::chmod(QFile::encodeName(dir).constData(), 0700);
+    const QString copy = dir + "/paquet.deb";
+    QFile::remove(copy);
+    QFile in, out(copy);
+    if (!in.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) || !out.open(QIODevice::WriteOnly)) die("Copie impossible.");
+    while (!in.atEnd()) {
+        const QByteArray chunk = in.read(1 << 20);
+        if (chunk.isEmpty() || out.write(chunk) != chunk.size()) die("Copie interrompue.");
+    }
+    out.close();
+    in.close();
+    QFile head(copy);
+    if (!head.open(QIODevice::ReadOnly) || !head.read(21).startsWith("!<arch>\ndebian-binary")) {
+        QFile::remove(copy);
+        die("Ce fichier n'est pas un paquet Debian.");
+    }
+    head.close();
+    int code = 0;
+    const QString pkg = capture({"dpkg-deb", "-f", copy, "Package"}, &code).trimmed();
+    const QString arch = capture({"dpkg-deb", "-f", copy, "Architecture"}).trimmed();
+    if (code != 0 || !kPkgName.match(pkg).hasMatch()) {
+        QFile::remove(copy);
+        die("Paquet illisible.");
+    }
+    if (arch != "amd64" && arch != "all") {
+        QFile::remove(copy);
+        die(QStringLiteral("Ce paquet est prévu pour un autre type de processeur (%1).").arg(arch.left(20)));
+    }
+    if (pkg.startsWith("nebula-os")) {
+        QFile::remove(copy);
+        die("Les paquets de Nébula OS arrivent par les mises à jour, pas par un fichier.");
+    }
+    print(QStringLiteral("  Paquet : %1 (%2)").arg(pkg, arch));
+    aptRefresh();
+    const int rc = apt({"install", copy});
+    QFile::remove(copy);
+    if (g_dry) QDir(dir).removeRecursively();
+    if (rc != 0) die("L'installation a échoué (dépendances manquantes ?).");
+    QStringList debs = installedDebs();
+    if (!debs.contains(pkg)) debs << pkg;
+    saveDebs(debs);
+    print(QStringLiteral("  ✓ %1 installé — retirable depuis Nébula Store (Installées)").arg(pkg));
+    return 0;
+}
+
+int doRemoveDeb(const QString& pkg) {
+    QStringList debs = installedDebs();
+    if (!debs.contains(pkg)) die("Ce paquet n'a pas été installé par Nébula Store.");
+    say(QStringLiteral("Retrait de %1").arg(pkg));
+    if (apt({"remove", pkg}) != 0) die("Le retrait a échoué.");
+    debs.removeAll(pkg);
+    saveDebs(debs);
+    return 0;
+}
+
 // Limite de charge de la batterie : 60 à 100 %, réappliquée à chaque démarrage
 // (nebula-battery-limit.service lance « nebula-helper battery-limit apply »).
 const QString kBatteryConf = "/etc/nebula/battery-limit";
@@ -1115,6 +1208,31 @@ int main(int argc, char** argv) {
         ::umask(022);
         const int code = args.first() == "battery-limit" ? doBatteryLimit(v) : doCleanFrequency(v);
         if (v != "apply") say("Terminé ✓");
+        return code;
+    }
+    // Paquets .deb : install-deb <chemin absolu .deb> | remove-deb <paquet installé par le store> | --list-debs
+    if (args == QStringList{"--list-debs"}) {
+        for (const QString& p : installedDebs()) print(p);
+        return 0;
+    }
+    if (!args.isEmpty() && (args.first() == "install-deb" || args.first() == "remove-deb")) {
+        const QString v = args.value(1);
+        const bool inst = args.first() == "install-deb";
+        const bool valid = args.size() == 2 &&
+                           (inst ? v.startsWith('/') && v.endsWith(".deb") && v.size() < 4096 && !v.contains('\n') &&
+                                       !v.contains("/../") && !v.contains("/./")
+                                 : kPkgName.match(v).hasMatch());
+        if (!valid) {
+            std::fprintf(stderr, "Usage : nebula-helper install-deb </chemin/absolu/paquet.deb> | remove-deb <paquet>\n");
+            return 2;
+        }
+        if (!g_dry && ::geteuid() != 0) {
+            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            return 3;
+        }
+        ::umask(022);
+        const int code = inst ? doInstallDeb(v) : doRemoveDeb(v);
+        say("Terminé ✓");
         return code;
     }
     // Sécurité : l'action doit être dans la table, sans autre argument.

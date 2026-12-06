@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula Store (paquet ou AppImage)
+Comment=Installer un paquet .deb ou lancer une AppImage, après confirmation
+Exec=nebula-store --open-file %f
+Icon=nebula-store
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.debian.binary-package;application/x-deb;application/vnd.appimage;application/x-iso9660-appimage;

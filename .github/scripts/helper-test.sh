@@ -42,12 +42,30 @@ code=0; "$H" --dry-run battery-limit 80 >/dev/null 2>&1 || code=$?
 [ "$code" = 0 ] || [ "$code" = 1 ] && ok "battery-limit 80 (code $code : 1 = pas de batterie compatible)" || ko "battery-limit 80 (code $code)"
 "$H" --dry-run battery-limit apply >/dev/null && ok "battery-limit apply (silencieux sans réglage)" || ko "battery-limit apply"
 
+echo "── 1 quater. Paquets .deb (simulation)"
+DEB=$(mktemp -d)
+mkdir -p "$DEB/p/DEBIAN"
+printf 'Package: nebula-test-paquet\nVersion: 1.0\nArchitecture: all\nMaintainer: test <t@t>\nDescription: test\n' >"$DEB/p/DEBIAN/control"
+dpkg-deb --build "$DEB/p" "$DEB/test.deb" >/dev/null
+out=$("$H" --dry-run install-deb "$DEB/test.deb" 2>&1) && grep -q "nebula-test-paquet (all)" <<<"$out" && ok "install-deb (paquet vérifié)" || { ko "install-deb"; tail -5 <<<"$out"; }
+ln -s "$DEB/test.deb" "$DEB/lien.deb"
+"$H" --dry-run install-deb "$DEB/lien.deb" >/dev/null 2>&1 && ko "lien symbolique accepté" || ok "lien symbolique refusé"
+printf 'pas un paquet' >"$DEB/faux.deb"
+"$H" --dry-run install-deb "$DEB/faux.deb" >/dev/null 2>&1 && ko "faux .deb accepté" || ok "faux .deb refusé"
+printf 'Package: nebula-os-core\nVersion: 9\nArchitecture: amd64\nMaintainer: t <t@t>\nDescription: t\n' >"$DEB/p/DEBIAN/control"
+dpkg-deb --build "$DEB/p" "$DEB/core.deb" >/dev/null
+"$H" --dry-run install-deb "$DEB/core.deb" >/dev/null 2>&1 && ko "paquet nebula-os accepté" || ok "paquet nebula-os refusé"
+"$H" --dry-run remove-deb nebula-test-paquet >/dev/null 2>&1 && ko "remove-deb hors liste accepté" || ok "remove-deb hors liste refusé"
+rm -rf "$DEB"
+
 echo "── 2. Arguments piégés refusés"
 for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all extra" "remove" "remove inconnue" \
 	"remove update-all" "remove firewall" "remove codecs extra" "auto" "auto firewall" "auto firewall peut-etre" \
 	"auto inconnue on" "auto firewall on extra" "battery-limit" "battery-limit 59" "battery-limit 101" \
 	"battery-limit 080" "battery-limit 80 x" "battery-limit -1" "clean-frequency" "clean-frequency hourly" \
-	"clean-frequency weekly x" "remove doctor" "remove health"; do
+	"clean-frequency weekly x" "remove doctor" "remove health" "install-deb" "install-deb paquet.deb" \
+	"install-deb /tmp/x.txt" "install-deb /tmp/../etc/x.deb" "install-deb /a.deb /b.deb" "remove-deb" \
+	"remove-deb ../x" "remove-deb Paquet" "remove-deb a;b"; do
 	# shellcheck disable=SC2086
 	if "$H" --dry-run $bad >/dev/null 2>&1; then ko "accepté à tort : « $bad »"; else ok "refusé : « $bad »"; fi
 done

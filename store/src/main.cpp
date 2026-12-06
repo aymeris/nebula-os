@@ -6,6 +6,7 @@
 #include <QFont>
 #include <QImageReader>
 #include <QKeySequence>
+#include <QDir>
 #include <QFile>
 #include <QLineEdit>
 #include <QLockFile>
@@ -23,6 +24,7 @@
 #include "desktop.h"
 #include "data.h"
 #include "hud.h"
+#include "library.h"
 #include "mainwindow.h"
 #include "pages.h"
 #include "profile.h"
@@ -201,6 +203,47 @@ static int runSelfTest(const QString& reportPath) {
               searchSettings(QString(5000, QChar('a'))).isEmpty(),
           "recherche : rien d'inventé, entrée vide ou énorme sans effet");
 
+    // ── Lot C : liste d'apps importée, historique, souhaits (fichiers piégés) ──
+    {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/nebula-selftest-lib";
+        QDir().mkpath(dir);
+        auto writeFile = [](const QString& path, const QByteArray& data) {
+            QFile f(path);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(data);
+        };
+        writeFile(dir + "/a.nebula-apps",
+                  R"({"format":"nebula-apps","apps":[{"id":"org.gimp.GIMP","name":"<b>GIMP</b>"},{"id":"../../etc/passwd"},)"
+                  R"({"id":"org.a;rm -rf ~"},{"id":"--user"},{"id":"org.kde.krita","name":"Krita"}]})");
+        QString err;
+        const QMap<QString, QString> got = Library::importApps(dir + "/a.nebula-apps", &err);
+        check(got.size() == 2 && got.contains("org.gimp.GIMP") && got.contains("org.kde.krita") && !got.value("org.gimp.GIMP").contains('<') &&
+                  err.contains('3'),
+              "import : identifiants piégés refusés, noms nettoyés");
+        writeFile(dir + "/b.nebula-apps", R"({"format":"autre","apps":[{"id":"org.gimp.GIMP"}]})");
+        check(Library::importApps(dir + "/b.nebula-apps", &err).isEmpty() && !err.isEmpty(), "import : mauvais format refusé");
+        writeFile(dir + "/c.nebula-apps", QByteArray(2 * 1024 * 1024, '{'));
+        check(Library::importApps(dir + "/c.nebula-apps", &err).isEmpty(), "import : fichier énorme ignoré");
+        check(Library::exportApps(dir + "/d.nebula-apps", {{"org.gimp.GIMP", "GIMP"}, {"bad id", "x"}}, &err) &&
+                  Library::importApps(dir + "/d.nebula-apps", &err).keys() == QStringList{"org.gimp.GIMP"},
+              "export puis import : seuls les identifiants valides");
+        Library::clearHistory();
+        Library::logEvent("install", "org.gimp.GIMP", "GIMP");
+        Library::logEvent("install", "../evil", "x");
+        Library::logEvent("hack", "org.gimp.GIMP", "x");
+        const auto hist = Library::history();
+        check(hist.size() == 1 && hist.first().name == "GIMP", "historique : entrées invalides ignorées");
+        Library::clearHistory();
+        check(Library::history().isEmpty(), "historique : effaçable");
+        Library::setWished("org.kde.krita", "Krita", true);
+        Library::setWished("../x", "x", true);
+        check(Library::wishlist().keys() == QStringList{"org.kde.krita"}, "souhaits : identifiants invalides refusés");
+        Library::setWished("org.kde.krita", {}, false);
+        check(Library::wishlist().isEmpty(), "souhaits : retrait");
+        check(Library::appDataDir("../../etc").isEmpty() && Library::appDataDir("org.gimp.GIMP").endsWith("/.var/app/org.gimp.GIMP"),
+              "données d'app : chemin protégé");
+        QDir(dir).removeRecursively();
+    }
+
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);
     QFile f(reportPath);
     if (f.open(QIODevice::WriteOnly | QIODevice::Text)) f.write(report.join('\n').toUtf8() + '\n');
@@ -244,10 +287,11 @@ int main(int argc, char* argv[]) {
     QCommandLineOption step("step", "Avec --welcome : étape affichée (tests)", "n", "0");
     QCommandLineOption palette("palette", "Afficher la palette de recherche pour ce texte (tests)", "texte");
     QCommandLineOption setting("setting", "Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »", "page:carte");
+    QCommandLineOption openFile("open-file", "Installer un .deb ou lancer une AppImage (après confirmation)", "fichier");
     QCommandLineOption bench("bench", "Mesures de performance (démarrage, mémoire) dans un fichier, puis quitter",
                              "fichier");
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
-                    welcome, firstRun, step, setting, palette, bench});
+                    welcome, firstRun, step, setting, palette, bench, openFile});
     cli.process(app);
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
@@ -305,6 +349,8 @@ int main(int argc, char* argv[]) {
         win.doSearch();
     }
     if (cli.isSet(details)) win.showDetails(cli.value(details));
+    if (cli.isSet(openFile))
+        QTimer::singleShot(400, &win, [&win, f = cli.value(openFile)] { win.openPackageFile(f); });
     if (cli.isSet(palette))
         QTimer::singleShot(300, &win, [&win, q = cli.value(palette)] {
             win.searchBox()->setText(q);

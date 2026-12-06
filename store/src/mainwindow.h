@@ -74,6 +74,7 @@ public:
     void step(int delta);
     void showExplore(const QString& category);
     void showDetails(const QString& appId);
+    void openPackageFile(const QString& path);  // .deb ou AppImage ouvert depuis l'explorateur
     void doSearch();
     // Ouvre une page et amène la carte « anchor » à l'écran (en dépliant les réglages avancés si besoin).
     void goToSetting(const QString& page, const QString& anchor);

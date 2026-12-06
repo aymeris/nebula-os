@@ -54,6 +54,7 @@ public:
 private:
     void automationsSection(MainWindow* win);
     void devicesSection(MainWindow* win);
+    void storeSection(MainWindow* win);
 };
 
 class DriversPage : public ScrollPage {
@@ -95,7 +96,11 @@ public:
 private:
     MainWindow* m_win;
     QString m_appId;
-    QPointer<QLabel> m_dev, m_summary, m_shot, m_desc, m_meta;
+    void showShot(int index);
+    QPointer<QLabel> m_dev, m_summary, m_shot, m_desc, m_meta, m_shotCount, m_rating, m_dataSize;
+    QPointer<QWidget> m_gallery, m_nav;
+    QStringList m_shots;
+    int m_shotIndex = 0;
 };
 
 FlowWidget* toolGrid(MainWindow* win, const QString& group);

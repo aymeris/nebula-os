@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "library.h"
 
 #include <memory>
 #include <QDir>
@@ -11,6 +12,7 @@
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QStorageInfo>
 #include <QSet>
 #include <QStandardPaths>
 #include <QSysInfo>
@@ -255,8 +257,11 @@ void Backend::install(const QString& appId, const QString& name) {
         enqueue(new Operation("setup", QStringLiteral("Préparation de Flathub"),
                               {flatpak, "remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_REPO}));
     }
-    enqueue(new Operation("install", QStringLiteral("Installation de %1").arg(name),
-                          {flatpak, "install", "--user", "-y", "--noninteractive", "flathub", appId}, appId));
+    QStringList argv{flatpak, "install", "--user", "-y", "--noninteractive"};
+    for (const QString& v : usbVolumes())
+        if (QFileInfo(v + "/.ostree/repo").isDir()) argv << "--sideload-repo=" + v + "/.ostree/repo";
+    argv << "flathub" << appId;
+    enqueue(new Operation("install", QStringLiteral("Installation de %1").arg(name), argv, appId));
 }
 
 void Backend::remove(const QString& appId, const QString& name) {
@@ -396,6 +401,49 @@ void Backend::setBatteryLimit(int pct) {
                           {"pkexec", TOOLS_HELPER, "battery-limit", v}, QString(), "battery"));
 }
 
+void Backend::installDeb(const QString& path) {
+    const QFileInfo fi(path);
+    if (!fi.isAbsolute() || !fi.isFile() || fi.isSymLink() || !path.endsWith(QLatin1String(".deb"))) return;
+    enqueue(new Operation("tool-deb", QStringLiteral("Installation de %1").arg(fi.fileName()),
+                          {"pkexec", TOOLS_HELPER, "install-deb", fi.absoluteFilePath()}, QString(), "download"));
+}
+
+void Backend::removeDeb(const QString& pkg) {
+    if (!debs().contains(pkg)) return;
+    enqueue(new Operation("tool-deb", QStringLiteral("Retrait de %1").arg(pkg), {"pkexec", TOOLS_HELPER, "remove-deb", pkg},
+                          QString(), "trash"));
+}
+
+QStringList Backend::debs() const {
+    if (m_demo) return m_demoDebs;
+    QStringList out;
+    static const QRegularExpression name("^[a-z0-9][a-z0-9+.-]{1,99}$");
+    for (const QByteArray& l : readSmall("/var/lib/nebula/debs.list").split('\n'))
+        if (const QString p = QString::fromUtf8(l).trimmed(); name.match(p).hasMatch()) out << p;
+    return out;
+}
+
+QStringList Backend::usbVolumes() {
+    QStringList out;
+    for (const QStorageInfo& v : QStorageInfo::mountedVolumes()) {
+        const QString root = v.rootPath();
+        if (!v.isValid() || !v.isReady() || v.isReadOnly()) continue;
+        if (root.startsWith(QLatin1String("/media/")) || root.startsWith(QLatin1String("/run/media/"))) out << root;
+    }
+    return out;
+}
+
+void Backend::copyAppsToUsb(const QString& mountPath, const QStringList& appIds) {
+    if (!usbVolumes().contains(mountPath)) return;
+    QStringList ids;
+    for (const QString& id : appIds)
+        if (isValidAppId(id)) ids << id;
+    if (ids.isEmpty()) return;
+    const QString flatpak = m_flatpak.isEmpty() ? QStringLiteral("flatpak") : m_flatpak;
+    enqueue(new Operation("usb", QStringLiteral("Copie de %1 application(s) sur la clé").arg(ids.size()),
+                          QStringList{flatpak, "create-usb", "--user", "--allow-partial", mountPath} + ids, QString(), "download"));
+}
+
 bool Backend::hasWifi() const {
     if (m_demo) return true;
     for (const QString& n : QDir("/sys/class/net").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
@@ -483,6 +531,8 @@ void Backend::runDemo(Operation* op) {
         {"tool-clean", {"Application du réglage…"}},
         {"tool-battery", {"Application du réglage…"}},
         {"hotspot", {"Configuration du Wi-Fi…"}},
+        {"tool-deb", {"Vérification du paquet…", "Installation des dépendances…", "Configuration…"}},
+        {"usb", {"Préparation de la clé…", "Copie des applications…", "Copie des runtimes…"}},
         {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
         {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
         {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
@@ -522,11 +572,16 @@ void Backend::finish(Operation* op, bool ok) {
         else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
         else if (op->kind == "tool-clean") m_demoClean = op->argv.last();
         else if (op->kind == "tool-battery") m_demoBattery = op->argv.last() == "off" ? 0 : op->argv.last().toInt();
+        else if (op->kind == "tool-deb" && op->argv.at(2) == "remove-deb") m_demoDebs.removeAll(op->argv.last());
+        else if (op->kind == "tool-deb") m_demoDebs << QFileInfo(op->argv.last()).completeBaseName().section('_', 0, 0).toLower();
         else if (op->kind == "tool-auto" && op->argv.size() == 5) {
             if (op->argv.last() == "on") m_demoAuto.insert(op->argv.at(3));
             else m_demoAuto.remove(op->argv.at(3));
         }
     }
+    if (ok && (op->kind == "install" || op->kind == "remove") && !op->appId.isEmpty())
+        Library::logEvent(op->kind, op->appId, findApp(op->appId) ? findApp(op->appId)->name : m_installed.value(op->appId, op->appId));
+    if (ok && op->kind == "update") Library::logEvent("update", QString(), QStringLiteral("Mise à jour des applications"));
     if (op->kind == "hotspot" && ok) m_hotspot = op->argv.size() > 3 && op->argv.at(2) == "wifi";
     m_current = nullptr;
     emit op->finished(ok);
@@ -546,7 +601,7 @@ Flathub::Flathub(QObject* parent) : QObject(parent), m_nam(new QNetworkAccessMan
 static bool isSafeUrl(const QUrl& u) {
     // Uniquement du HTTPS vers Flathub (API et images) : pas de http en clair, pas de fichiers locaux.
     return u.isValid() && u.scheme() == "https" &&
-           (u.host() == "flathub.org" || u.host().endsWith(".flathub.org"));
+           (u.host() == "flathub.org" || u.host().endsWith(".flathub.org") || u.host() == "odrs.gnome.org");
 }
 
 void Flathub::get(const QString& url, std::function<void(const QByteArray&, bool)> done) {
@@ -648,6 +703,23 @@ void Flathub::details(const QString& appId, QObject* ctx, std::function<void(con
         if (ok) obj = QJsonDocument::fromJson(data).object();
         if (!obj.isEmpty()) m_details.insert(appId, obj);
         if (guard) cb(obj);
+    });
+}
+
+void Flathub::ratings(const QString& appId, QObject* ctx, std::function<void(const QList<int>&)> cb) {
+    QPointer<QObject> guard(ctx);
+    if (!isValidAppId(appId) || !Library::ratingsEnabled()) {
+        QTimer::singleShot(0, this, [guard, cb] { if (guard) cb({}); });
+        return;
+    }
+    // L'identifiant de l'app est la seule chose envoyée (aucun compte, aucun avis publié)
+    get("https://odrs.gnome.org/1.0/reviews/api/ratings/" + appId, [guard, cb](const QByteArray& data, bool ok) {
+        QList<int> stars;
+        const QJsonObject o = ok ? QJsonDocument::fromJson(data).object() : QJsonObject();
+        for (int i = 1; i <= 5; ++i) stars << qBound(0, o.value(QStringLiteral("star%1").arg(i)).toInt(), 100000000);
+        int total = 0;
+        for (int s : stars) total += s;
+        if (guard) cb(total > 0 ? stars : QList<int>());
     });
 }
 

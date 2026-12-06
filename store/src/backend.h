@@ -110,6 +110,13 @@ public:
     // Point d'accès Wi-Fi (NetworkManager, sans root)
     bool hasWifi() const;
     void setHotspot(bool on, const QString& ssid = {}, const QString& password = {});
+    // Paquets .deb ouverts depuis l'explorateur (installés par le helper, retirables)
+    void installDeb(const QString& path);
+    void removeDeb(const QString& pkg);
+    QStringList debs() const;
+    // Copie des applications installées sur une clé USB (installation hors ligne sur un autre PC)
+    void copyAppsToUsb(const QString& mountPath, const QStringList& appIds);
+    static QStringList usbVolumes();  // clés USB et disques amovibles montés
     bool hotspotOn() const { return m_hotspot; }
     void installPack(const Pack& pack, const QHash<QString, QString>& names);
 
@@ -140,6 +147,7 @@ private:
     QString m_demoClean = "weekly";
     int m_demoBattery = 0;
     bool m_hotspot = false;
+    QStringList m_demoDebs;
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;
@@ -157,6 +165,8 @@ public:
     void icon(const QString& appId, QObject* ctx, std::function<void(const QPixmap&)> cb, const QString& url = {});
     void details(const QString& appId, QObject* ctx, std::function<void(const QJsonObject&)> cb);
     void search(const QString& query, QObject* ctx, std::function<void(const QList<SearchHit>&)> cb);
+    // Notes publiques ODRS (service de GNOME) : étoiles 1 à 5 + total ; vide si indisponible
+    void ratings(const QString& appId, QObject* ctx, std::function<void(const QList<int>&)> cb);
     void image(const QString& url, QObject* ctx, std::function<void(const QPixmap&)> cb);
 
 private:

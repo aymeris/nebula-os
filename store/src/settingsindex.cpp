@@ -72,6 +72,16 @@ const QList<SettingEntry>& settingsIndex() {
          "docteur diagnostic reparer verifier probleme panne bug casse marche plus"},
         {"Santé du matériel", "Usure de la batterie, état SMART des disques", "tools", "", "activity",
          "sante batterie usure cycles disque ssd smart etat panne"},
+        {"Heure des mises à jour", "Choisir quand les applications se mettent à jour toutes seules", "tools", "Automatismes",
+         "refresh", "heure mise jour automatique programmer planifier nuit soir midi demarrage applications"},
+        {"Notes des applications", "Afficher ou masquer les étoiles publiques (ODRS) sur les fiches", "tools", "Nébula Store",
+         "star", "notes avis etoiles evaluation odrs commentaires"},
+        {"Paquets .deb et AppImage", "Ouvrir les .deb et AppImage avec le store (double-clic)", "tools", "Nébula Store",
+         "store", "deb appimage paquet fichier installer double clic telecharge source inconnue association"},
+        {"Liste de souhaits, historique, export", "Page Installées : souhaits, historique, exporter / importer, clé USB",
+         "installed", "", "heart",
+         "souhaits envies plus tard historique journal exporter importer liste sauvegarder applications cle usb hors ligne "
+         "sans internet copier autre pc"},
         {"Retirer un outil", "Désinstaller ce qu'un outil de la boîte à outils a ajouté (codecs, Wine, pilotes…)",
          "tools", "", "trash",
          "retirer desinstaller supprimer enlever outil outils codecs wine gaming pilote java podman docker "

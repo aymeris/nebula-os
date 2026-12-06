@@ -9,6 +9,8 @@
 #include <QLineEdit>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
+#include <QFileInfo>
+#include <QProcess>
 #include <QProgressBar>
 #include <QPropertyAnimation>
 #include <QScrollArea>
@@ -808,6 +810,38 @@ void MainWindow::operationToast(Operation* op, bool ok) {
 }
 
 // ── actions ───────────────────────────────────────────────────────
+void MainWindow::openPackageFile(const QString& path) {
+    const QFileInfo fi(path);
+    QByteArray head;
+    if (QFile f(fi.absoluteFilePath()); fi.isFile() && f.open(QIODevice::ReadOnly)) head = f.read(64);
+    const bool deb = head.startsWith("!<arch>\ndebian-binary");
+    const bool appimage = head.startsWith("\x7f" "ELF") && head.size() > 10 && head.at(8) == 'A' && head.at(9) == 'I';
+    if (!deb && !appimage) {
+        m_toast->showMessage("Ce fichier n'est ni un paquet .deb ni une AppImage", false);
+        return;
+    }
+    const QString warning = QStringLiteral("Ce fichier ne vient ni de Flathub ni de Debian : Nébula OS ne peut pas vérifier "
+                                           "son contenu. Continuez seulement si vous faites confiance à son auteur.");
+    const QString name = fi.fileName().toHtmlEscaped();
+    if (deb) {
+        if (!askConfirm(this, "Installer un paquet .deb",
+                        QStringLiteral("%1\n\n%2\n\nVotre mot de passe sera demandé. Le paquet restera retirable dans "
+                                       "« Installées ».").arg(name, warning),
+                        "Installer"))
+            return;
+        m_backend->installDeb(fi.absoluteFilePath());
+        go("installed");
+        return;
+    }
+    if (!askConfirm(this, "Lancer une AppImage",
+                    QStringLiteral("%1\n\n%2\n\nElle sera rendue exécutable puis lancée, sans rien installer.").arg(name, warning),
+                    "Lancer"))
+        return;
+    QFile::setPermissions(fi.absoluteFilePath(), QFile::permissions(fi.absoluteFilePath()) | QFileDevice::ExeOwner | QFileDevice::ExeUser);
+    if (!QProcess::startDetached(fi.absoluteFilePath(), {}))
+        m_toast->showMessage("Impossible de lancer cette AppImage", false);
+}
+
 void MainWindow::runTool(const QString& toolId) {
     const Tool* t = findTool(toolId);
     if (!t) return;
