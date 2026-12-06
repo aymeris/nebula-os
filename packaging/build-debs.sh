@@ -70,7 +70,7 @@ Architecture: amd64
 Maintainer: Nebula OS <nebula-os@users.noreply.github.com>
 Installed-Size: $SIZE
 Depends: $SHLIBS, pkexec | policykit-1, qt6-svg-plugins | libqt6svg6
-Recommends: power-profiles-daemon, snapper
+Recommends: nebula-os-theme, power-profiles-daemon, snapper
 Section: admin
 Priority: optional
 Homepage: https://github.com/aymeris/nebula-os
@@ -85,3 +85,36 @@ OUTFILE=$OUT/${PKG}_${VERSION}_amd64.deb
 dpkg-deb --root-owner-group -Zxz --build "$D" "$OUTFILE" >/dev/null
 echo "✓ $(basename "$OUTFILE") ($(du -h "$OUTFILE" | cut -f1))"
 dpkg-deb --info "$OUTFILE" | sed -n 's/^ \(Version\|Depends\):/  \1:/p'
+
+# ── 2e paquet : nebula-os-theme (fonds d'écran, couleurs, thèmes de connexion, de démarrage
+#    et de GRUB, icônes). Sa version ne change que si ces fichiers changent
+#    (NEBULA_THEME_VERSION = date du dernier commit qui les touche) : pas de gros
+#    téléchargement à chaque mise à jour.
+TVERSION=${NEBULA_THEME_VERSION:-$VERSION}
+T=$WORK/nebula-os-theme
+mkdir -p "$T/DEBIAN"
+for p in usr/share/wallpapers usr/share/color-schemes usr/share/plasma/look-and-feel usr/share/plymouth/themes/nebula \
+	usr/share/sddm/themes/nebula usr/share/icons/hicolor boot/grub/themes/nebula; do
+	[ -e "$INC/$p" ] || continue
+	mkdir -p "$T/$(dirname "$p")"
+	cp -a "$INC/$p" "$T/$p"
+done
+find "$T" -path "$T/DEBIAN" -prune -o -type f -exec chmod 644 {} + -o -type d -exec chmod 755 {} +
+TSIZE=$(du -sk --exclude=DEBIAN "$T" | cut -f1)
+cat >"$T/DEBIAN/control" <<CTRL
+Package: nebula-os-theme
+Version: $TVERSION
+Architecture: all
+Maintainer: Nebula OS <nebula-os@users.noreply.github.com>
+Installed-Size: $TSIZE
+Section: x11
+Priority: optional
+Homepage: https://github.com/aymeris/nebula-os
+Description: Nébula OS — fonds d'écran, couleurs et thèmes
+ Fonds d'écran, schémas de couleurs (dont le contraste élevé), thème global
+ Plasma, écran de connexion, écran de démarrage, thème GRUB et icônes de
+ Nébula OS. Mis à jour depuis le dépôt Nébula.
+CTRL
+TOUT=$OUT/nebula-os-theme_${TVERSION}_all.deb
+dpkg-deb --root-owner-group -Zxz --build "$T" "$TOUT" >/dev/null
+echo "✓ $(basename "$TOUT") ($(du -h "$TOUT" | cut -f1))"

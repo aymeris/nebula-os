@@ -49,9 +49,10 @@ jobs:
         run: |
           apt-get install -y --no-install-recommends dpkg-dev
           bash packaging/build-debs.sh out/debs
-          dpkg-deb --info out/debs/*.deb
+          for d in out/debs/*.deb; do dpkg-deb --info "$d"; done
           apt-get install -y --no-install-recommends ./out/debs/*.deb
           dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|lib/nebula/snapshots$"
+          dpkg -L nebula-os-theme | grep -E "wallpapers/Nebula/metadata.json$|color-schemes/NebulaHighContrast.colors$"
           QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest2.txt
 
   # Instantanés Btrfs : préparation, point de restauration et annulation d'une mise à jour,
@@ -65,11 +66,27 @@ jobs:
       - name: Test de « Signaler un problème » (rapport anonyme)
         run: bash .github/scripts/report-test.sh
 
+  # Version du paquet de thème : date du dernier commit qui touche le thème (elle ne change
+  # que si le thème change, donc pas de gros téléchargement à chaque mise à jour).
+  version:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    outputs:
+      theme: ${{ steps.v.outputs.theme }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          t=$(git log -1 --format=%ct -- livebuild/config/includes.chroot_after_packages/usr/share/wallpapers livebuild/config/includes.chroot_after_packages/usr/share/color-schemes livebuild/config/includes.chroot_after_packages/usr/share/plasma/look-and-feel livebuild/config/includes.chroot_after_packages/usr/share/plymouth/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/sddm/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/icons/hicolor livebuild/config/includes.chroot_after_packages/boot/grub/themes/nebula)
+          echo "theme=1.0.${t:-0}" | tee -a "$GITHUB_OUTPUT"
+
   # Dépôt APT de Nébula OS (https://aymeris.github.io/nebula-os/) : les PC installés reçoivent
   # par apt les nouvelles versions du store, des modes de performance et des outils.
   # Publié seulement si le secret NEBULA_REPO_KEY (clé GPG privée du dépôt) existe.
   repo:
-    needs: store
+    needs: [store, version]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     container: debian:trixie
@@ -90,12 +107,13 @@ jobs:
         run: |
           cmake -S store -B store/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build store/build
-      - name: Paquet nebula-os-core
+      - name: Paquets nebula-os-core et nebula-os-theme
         env:
           NEBULA_VERSION: 1.0.${{ github.run_number }}
+          NEBULA_THEME_VERSION: ${{ needs.version.outputs.theme }}
         run: |
           bash packaging/build-debs.sh out/debs
-          dpkg-deb --contents out/debs/*.deb | awk '{print $6}' | head -60
+          for d in out/debs/*.deb; do dpkg-deb --info "$d" | sed -n 's/^ \(Package\|Version\):/  \1:/p'; done
       - name: Dépôt signé
         id: repo
         env:
@@ -119,7 +137,7 @@ jobs:
 
   # Construction de l'ISO (30 à 90 min) : lancée à la main (Actions → Run workflow) ou par un tag v*.
   iso:
-    needs: [store, snapshots]
+    needs: [store, snapshots, version]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -148,7 +166,8 @@ jobs:
         # même numéro de version que le paquet publié dans le dépôt (job « repo »)
         env:
           NEBULA_VERSION: 1.0.${{ github.run_number }}
-        run: sudo --preserve-env=NEBULA_VERSION ./build.sh --docker
+          NEBULA_THEME_VERSION: ${{ needs.version.outputs.theme }}
+        run: sudo --preserve-env=NEBULA_VERSION,NEBULA_THEME_VERSION ./build.sh --docker
 
       - name: Empreinte SHA-256
         run: |

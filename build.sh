@@ -15,7 +15,7 @@ BUILD_DEPS="live-build apt-utils debootstrap squashfs-tools xorriso isolinux sys
 	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev"
 
 if [ "${1:-}" = "--docker" ]; then
-	exec docker run --rm --privileged -e NEBULA_VERSION \
+	exec docker run --rm --privileged -e NEBULA_VERSION -e NEBULA_THEME_VERSION \
 		-v "$ROOT":/nebula -w /nebula \
 		debian:trixie bash -c "
 			set -e

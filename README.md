@@ -451,7 +451,9 @@ L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 4 Go).
 ## Mises à jour et retour en arrière
 
 **Nébula OS se met à jour tout seul.** Le store, les modes de performance et les outils sont dans
-le paquet Debian `nebula-os-core` (créé par [packaging/build-debs.sh](packaging/build-debs.sh)).
+le paquet Debian `nebula-os-core`, et les fonds d'écran, couleurs et thèmes (connexion, démarrage, GRUB)
+dans `nebula-os-theme`, dont la version ne change que si le thème change (les deux sont créés par
+[packaging/build-debs.sh](packaging/build-debs.sh)).
 La CI le publie dans un dépôt APT signé, `https://aymeris.github.io/nebula-os/`
 ([packaging/make-repo.sh](packaging/make-repo.sh), job `repo`). Un PC installé active ce dépôt
 au démarrage ([system-setup](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/system-setup)),
