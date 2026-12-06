@@ -28,6 +28,22 @@ Vérifie l'empreinte avec le fichier `SHA256SUMS` fourni.
 
 ---
 
+## Nouveautés
+
+Tout reste réglable depuis Nébula Store : chaque ajout a un bouton **Retirer**, chaque automatisme
+un interrupteur, chaque carte **Réinitialiser**, et tout se trouve avec **Ctrl + K**.
+
+| Domaine | Ajouts |
+|---|---|
+| **Applications** | ~40 applis de plus au catalogue ; galerie de captures, liste de souhaits, historique, export / import de sa liste (`.nebula-apps`), copie sur clé USB pour installer sans Internet, ouverture des `.deb` et AppImage par double-clic, notes de la communauté (ODRS, si on l'active) |
+| **Outils** | Nébula Docteur, santé du matériel, PhotoRec, iPhone et Android (écran du téléphone), Input Remapper, CoreCtrl, LACT en service système, KDE Connect, coffres-forts chiffrés, OpenSnitch, Mullvad VPN, limite de charge de la batterie, point d'accès Wi-Fi, nettoyage automatique |
+| **Personnaliser** | mode sombre au coucher du soleil, fonds qui changent avec l'heure, icônes, curseurs et sons Nébula (créations originales), photo du jour sur l'écran de verrouillage, widgets de bureau (températures, mode de performance), HDR / VRR, export du thème (`.nebula-theme`) |
+| **Famille et sécurité** | contrôle parental (horaires par compte enfant, filtre familial), session invité effacée à la déconnexion, notification « redémarrage nécessaire » |
+| **Windows et jeux** | assistant **Venir de Windows** (copie en lecture seule, favoris et fond d'écran), horloge et menu de démarrage pour le double démarrage, **mode console** (Steam en plein écran à la manette) |
+| **Sécurité des mises à jour** | **restauration depuis le menu de démarrage** (grub-btrfs) même si le système ne démarre plus |
+| **Aide** | centre d'aide hors ligne, rapport de plantage proposé (désactivé par défaut, rien n'est envoyé), [guide de contribution](CONTRIBUTING.md) |
+| **Éditions** | **Standard**, **Lite** (vieux PC) et **Gaming** (mode console prêt, lanceurs de jeux) |
+
 ## Optimisé pour ta config : RX 9060 XT + Ryzen 5 4500
 
 La RX 9060 XT utilise l'architecture **RDNA 4** (2025). Debian stable seul est trop ancien pour
@@ -425,7 +441,8 @@ La construction demande Linux. Trois possibilités :
 ### 1. GitHub Actions (le plus simple depuis Windows)
 Le projet est sur **https://github.com/aymeris/nebula-os**.
 1. Onglet **Actions** → « Construire l'ISO Nébula OS » → **Run workflow**.
-2. Après 30 à 90 minutes, télécharge l'ISO dans les *Artifacts* du run (`nebula-os-iso`),
+2. Choisis l'édition (**standard**, **lite** ou **gaming**), puis lance.
+3. Après 30 à 90 minutes, télécharge l'ISO dans les *Artifacts* du run (`nebula-os-iso`),
    avec son empreinte `SHA256SUMS`, et les captures du test de démarrage (`boot-screenshots`).
 
 ### 2. WSL2 sous Windows
@@ -444,7 +461,8 @@ sudo ./build.sh
 sudo ./build.sh --docker
 ```
 
-L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 4 Go).
+L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 4 Go). Pour une autre édition :
+`sudo NEBULA_EDITION=lite ./build.sh` (ou `gaming`) → `out/nebula-os-lite-amd64.hybrid.iso`.
 
 ## Installer
 
@@ -478,11 +496,16 @@ les plus anciens sont supprimés). Dans **Nébula Store → Boîte à outils** :
 | **Créer un point de restauration** | photographie le système maintenant (avant un gros changement par exemple). |
 
 En ligne de commande : `sudo /usr/lib/nebula/snapshots status | create | undo`.
-Limite : Debian 13 ne fournit pas grub-btrfs, donc on ne choisit pas un instantané depuis le menu de
-démarrage ; l'annulation se fait depuis le système qui démarre. Si tu choisis ext4 dans l'installateur,
-tout fonctionne sauf les instantanés.
+**Le PC ne démarre plus ?** Active à l'avance **Automatismes → Restauration depuis le menu de
+démarrage** : les instantanés apparaissent alors au démarrage (« Instantanés Nébula OS »). Debian 13
+ne fournit pas grub-btrfs : il est reconstruit depuis sa source officielle, version et empreinte
+SHA-256 épinglées ([packaging/third-party.sh](packaging/third-party.sh)), et publié dans le dépôt Nébula.
+Si tu choisis ext4 dans l'installateur, tout fonctionne sauf les instantanés.
 
 ## Aide, accessibilité et compatibilité
+
+- **Centre d'aide** (Boîte à outils, Ctrl + K ou menu) : les réponses aux questions courantes,
+  sans Internet. Pour proposer une idée ou du code : [CONTRIBUTING.md](CONTRIBUTING.md).
 
 - **Signaler un problème** (Boîte à outils) : crée sur le Bureau un rapport texte avec le matériel,
   les pilotes et les erreurs récentes. Le nom de l'ordinateur, les noms d'utilisateur, les adresses
