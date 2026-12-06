@@ -29,3 +29,6 @@ livebuild/config/includes.chroot_after_packages/etc/nebula/edition
 # Feuille de route personnelle (reste en local)
 ROADMAP-100.md
 PROMPT-SUITE.md
+
+# Journal de l'installation de Qt (aqtinstall)
+aqtinstall.log
