@@ -110,6 +110,10 @@ const QList<SettingEntry>& settingsIndex() {
          "aide help question comment faire tutoriel guide manuel documentation probleme faq"},
         {"Rapport de plantage", "Proposer un rapport anonyme quand une application plante (désactivé par défaut)",
          "tools", "Nébula Store", "lifebuoy", "plantage crash ferme brutalement bug rapport erreur coredump"},
+        {"Déploiement sur plusieurs PC", "Clé USB qui préremplit l'installateur, puis applications et apparence identiques",
+         "tools", "", "usb",
+         "deploiement deployer plusieurs pc ecole salle parc entreprise association cle usb installation identique "
+         "clone master compte fuseau horaire calamares"},
         {"Venir de Windows", "Copier documents, images, favoris et fond d'écran depuis Windows", "tools", "", "folder",
          "windows migration migrer transferer copier fichiers ancien pc documents favoris marque pages importer"},
         {"Mode console", "Steam en plein écran à la manette, choisi au démarrage", "tools", "Mode console", "gamepad",

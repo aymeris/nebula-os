@@ -33,6 +33,7 @@
 #include "fx.h"
 #include "hud.h"
 #include "migration.h"
+#include "deploydialog.h"
 #include "icons.h"
 #include "pages.h"
 #include "perf.h"
@@ -273,6 +274,9 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
         shortcuts.append({QStringLiteral("Ctrl+%1").arg(i + 1), [this, key = m_navOrder[i]] { go(key); }});
     for (const auto& [seq, fn] : shortcuts) connect(new QShortcut(QKeySequence(seq), this), &QShortcut::activated, this, fn);
     applyCompact(m_userCompact, false);
+    // PC installé avec une clé de déploiement : applications et apparence proposées une fois
+    if (!m_backend->demo())
+        QTimer::singleShot(2500, this, [this] { offerDeployImport(m_backend, m_desktop, this); });
 }
 
 QWidget* MainWindow::buildSidebar() {
@@ -852,6 +856,11 @@ void MainWindow::runTool(const QString& toolId) {
         const QString page = "/usr/share/nebula/aide/index.html";
         if (QFileInfo::exists(page)) QDesktopServices::openUrl(QUrl::fromLocalFile(page));
         else m_toast->showMessage("Le centre d'aide est installé avec Nébula OS", false);
+        return;
+    }
+    if (t->shell == QLatin1String("nebula:deploy")) {
+        DeployDialog dlg(m_backend, m_desktop, this);
+        dlg.exec();
         return;
     }
     if (t->shell == QLatin1String("nebula:migrate")) {

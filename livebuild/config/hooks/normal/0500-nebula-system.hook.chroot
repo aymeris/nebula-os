@@ -144,6 +144,8 @@ systemctl enable earlyoom.service 2>/dev/null || true
 # ── Sécurité ───────────────────────────────────────────────────────
 # Pare-feu actif et profil d'énergie, appliqués au premier démarrage
 systemctl enable nebula-firstboot.service 2>/dev/null || true
+# Session live : clé « nebula-deploy » branchée → compte et fuseau préremplis dans l'installateur
+systemctl enable nebula-deploy-live.service 2>/dev/null || true
 # Système installé : dépôt des mises à jour Nébula + instantanés Btrfs avant chaque mise à jour
 systemctl enable nebula-setup.service 2>/dev/null || true
 # Le crochet apt de snapper (80snapper) ne fait rien tant que snapper n'est pas configuré,

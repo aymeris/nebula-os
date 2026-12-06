@@ -390,6 +390,7 @@ const QVector<Tool>& tools() {
         {"photorec", "Récupérer des fichiers effacés", "PhotoRec et TestDisk : photos, documents et partitions perdus", "history", "#0ea5e9", "#a855f7", "system", "photorec", "", false},
         {"help-center", "Centre d'aide", "Les réponses aux questions courantes, disponibles sans Internet", "help", "#0ea5e9", "#22d3ee", "system", "", "nebula:help", false},
         {"migrate", "Venir de Windows", "Copiez documents, images, musique, bureau, favoris et fond d'écran depuis Windows (lecture seule)", "folder", "#0ea5e9", "#8b5cf6", "system", "", "nebula:migrate", false},
+        {"deploy", "Préparer un déploiement", "Installez plusieurs PC à l'identique : compte, fuseau, applications et apparence sur une clé USB", "usb", "#0ea5e9", "#34d399", "system", "", "nebula:deploy", false},
         {"backup-files", "Sauvegarder vos fichiers", "Pika Backup ou Déjà Dup : copies programmées de vos documents (disque externe ou en ligne)", "history", "#22c55e", "#6366f1", "system", "", "nebula:search:Sauvegarde", false},
         {"info", "Infos système", "Matériel, pilotes, températures et version du système", "info", "#22d3ee", "#6366f1", "system", "", "fastfetch --pipe; echo; inxi -Gxx 2>/dev/null; sensors 2>/dev/null || true", false},
         {"lact", "LACT (service système)", "Réglages de la carte graphique réappliqués à chaque démarrage : fréquences, ventilateurs, limite de puissance", "cpu", "#ef4444", "#f59e0b", "drivers", "lact", "", false},

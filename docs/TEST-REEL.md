@@ -68,3 +68,12 @@ le rapport créé sur le Bureau (anonyme) avec le numéro de la ligne qui échou
 - [ ] **7.1** ISO **Lite** (session live suffit) : pas de flou derrière les fenêtres, bureau fluide sur un vieux PC.
 - [ ] **7.2** ISO **Gaming** installée : « Nébula Console » est déjà proposée à l'écran de connexion ;
   Heroic et Lutris s'installent au premier démarrage (Internet nécessaire).
+
+## Déploiement sur plusieurs PC
+- [ ] **8.1** Boîte à outils › **Préparer un déploiement** : nom « Test », fuseau Europe/Paris, cocher applications
+  et apparence, choisir une clé USB FAT. → Message « Clé prête ✓ », dossier `nebula-deploy` sur la clé.
+- [ ] **8.2** Démarrer un autre PC (ou une machine virtuelle) sur l'ISO avec cette clé branchée, lancer l'installation.
+  → L'écran « Utilisateurs » propose déjà « Test » / « test » ; le fuseau est Europe/Paris.
+  Si non : envoie `systemctl status nebula-deploy-live` et `cat /etc/calamares/modules/users.conf | tail -12`.
+- [ ] **8.3** Au premier démarrage du PC installé (clé toujours branchée), Nébula Store propose d'installer les
+  applications et d'appliquer l'apparence. Si non : envoie `ls -l /var/lib/nebula/deploy`.

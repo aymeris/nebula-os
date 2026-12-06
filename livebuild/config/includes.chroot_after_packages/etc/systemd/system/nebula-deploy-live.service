@@ -1,0 +1,14 @@
+[Unit]
+Description=Nébula OS — clé de déploiement (installateur prérempli, session live)
+ConditionKernelCommandLine=boot=live
+After=local-fs.target systemd-udevd.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nebula/nebula-system deploy-live
+TimeoutStartSec=60
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

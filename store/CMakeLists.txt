@@ -30,7 +30,7 @@ if(UNIX)
     add_executable(nebula-helper src/nebulahelper.cpp)
     target_link_libraries(nebula-helper PRIVATE Qt6::Core)
     # Outils du système (instantanés, rapport, autotune…) : un programme, une commande par lien
-    add_executable(nebula-system src/nebulasystem.cpp)
+    add_executable(nebula-system src/nebulasystem.cpp src/deploy.cpp src/deploy.h)
     target_link_libraries(nebula-system PRIVATE Qt6::Core)
     # Commandes du terminal (img, qrc, titre…) : C++ seul, sans Qt (démarrage instantané)
     add_executable(nebula-cli src/nebulacli.cpp)
@@ -58,6 +58,8 @@ add_executable(nebula-store WIN32
     src/library.cpp src/library.h
     src/daylight.cpp src/daylight.h
     src/migration.cpp src/migration.h
+    src/deploy.cpp src/deploy.h
+    src/deploydialog.cpp src/deploydialog.h
     src/welcome.cpp src/welcome.h
     src/mainwindow.cpp src/mainwindow.h
     resources.qrc

@@ -27,6 +27,7 @@
 #include "hud.h"
 #include "library.h"
 #include "migration.h"
+#include "deploy.h"
 #include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
@@ -324,6 +325,37 @@ static int runSelfTest(const QString& reportPath) {
         const QList<Migration::Volume> vols = Migration::parseVolumes(lsblk);
         check(vols.size() == 1 && vols.first().device == "/dev/nvme0n1p3" && vols.first().mountPoint.isEmpty(),
               "migration : partitions NTFS (récupération et noms piégés ignorés)");
+    }
+    {
+        // déploiement sur plusieurs PC : validation stricte (fichier venant d'une clé USB)
+        check(Deploy::validLogin("eleve") && Deploy::validLogin("salle-2_b") && !Deploy::validLogin("root") &&
+                  !Deploy::validLogin("Eleve") && !Deploy::validLogin("2eleve") && !Deploy::validLogin("a;b") &&
+                  !Deploy::validLogin(QString(33, 'a')),
+              "déploiement : identifiants");
+        check(Deploy::validFullName("Élève Dupont") && !Deploy::validFullName("x\"y") && !Deploy::validFullName("a\nb") &&
+                  !Deploy::validFullName(" a") && !Deploy::validFullName(""),
+              "déploiement : nom affiché");
+        check(Deploy::validZone("Europe/Paris", "") && Deploy::validZone("America/Argentina/Salta", "") &&
+                  !Deploy::validZone("../etc/passwd", "") && !Deploy::validZone("Europe/../x", "") && !Deploy::validZone("UTC", ""),
+              "déploiement : fuseaux");
+        Deploy::Config c{"Élève", "eleve", false, "Europe/Paris"}, back;
+        QString err;
+        check(Deploy::parseConf(Deploy::toConf(c), &back, &err, "") && back.fullName == c.fullName &&
+                  back.login == c.login && !back.editable && back.zone == c.zone,
+              "déploiement : aller-retour du fichier");
+        check(!Deploy::parseConf("full_name=A\nlogin=a\nzone=Europe/Paris\nexec=rm\n", &back, &err, "") &&
+                  !Deploy::parseConf("full_name=A\nlogin=root\nzone=Europe/Paris\n", &back, &err, "") &&
+                  !Deploy::parseConf("login=a\nzone=Europe/Paris\n", &back, &err, "") &&
+                  !Deploy::parseConf(QByteArray(5000, 'a'), &back, &err, ""),
+              "déploiement : fichiers piégés ou incomplets refusés");
+        const QByteArray users = Deploy::withUserPresets("doAutologin: false\n", c);
+        check(users.startsWith("doAutologin: false\n") && users.contains("presets:\n    fullName:\n        value: \"Élève\"") &&
+                  users.contains("loginName:\n        value: \"eleve\"\n        editable: false") &&
+                  Deploy::withUserPresets(users, c).isEmpty(),
+              "déploiement : compte prérempli dans l'installateur");
+        check(Deploy::withZone("region: \"America\"\nzone: \"New_York\"\n", c) == "region: \"Europe\"\nzone: \"Paris\"\n" &&
+                  Deploy::withZone("", c) == "region: \"Europe\"\nzone: \"Paris\"\n",
+              "déploiement : fuseau prérempli");
     }
     {
         QStringList missing;

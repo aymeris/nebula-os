@@ -19,6 +19,7 @@
 //         NEBULA_ROOT + DRY_RUN=1 (autotune sur un faux système), NEBULA_SLEEP (session).
 
 #include <QCoreApplication>
+#include <QList>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -44,7 +45,10 @@
 #include <pwd.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <functional>
 #include <vector>
+
+#include "deploy.h"
 
 namespace {
 
@@ -851,6 +855,98 @@ int autotuneSession(const QStringList&) {
 // ───────────────────────────────────────────────────────────── firstboot
 // Réglages appliqués une seule fois, au premier démarrage du système installé.
 
+// ───────────────────────────────────────────────────────────── déploiement (clé nebula-deploy)
+// Cherche une clé USB (FAT/exFAT, amovible) contenant nebula-deploy/deploy.conf, la monte en lecture
+// seule si besoin, et renvoie le contenu validé des fichiers (jamais de chemin venant de la clé).
+struct DeployFiles {
+    Deploy::Config config;
+    QByteArray apps, theme;
+};
+
+bool findDeployStick(DeployFiles* out) {
+    const Result r = exec({"lsblk", "-J", "-o", "PATH,FSTYPE,RM,HOTPLUG,MOUNTPOINTS"}, Ch::Capture, Ch::Quiet, 10000);
+    static const QRegularExpression devOk("^/dev/[a-zA-Z0-9/_-]{1,64}$");
+    QList<QJsonObject> parts;
+    std::function<void(const QJsonArray&)> walk = [&](const QJsonArray& arr) {
+        for (const QJsonValue& v : arr) {
+            const QJsonObject o = v.toObject();
+            const QString fs = o.value("fstype").toString();
+            const bool removable = o.value("rm").toBool() || o.value("rm").toString() == "1" ||
+                                   o.value("hotplug").toBool() || o.value("hotplug").toString() == "1";
+            if ((fs == "vfat" || fs == "exfat") && removable && devOk.match(o.value("path").toString()).hasMatch())
+                parts << o;
+            walk(o.value("children").toArray());
+        }
+    };
+    walk(QJsonDocument::fromJson(r.out).object().value("blockdevices").toArray());
+    for (const QJsonObject& o : parts) {
+        QString root;
+        for (const QJsonValue& m : o.value("mountpoints").toArray())
+            if (m.isString() && m.toString().startsWith('/')) root = m.toString();
+        QTemporaryDir tmp;
+        bool mounted = false;
+        if (root.isEmpty()) {
+            if (!tmp.isValid()) continue;
+            if (exec({"mount", "-o", "ro,nosuid,nodev,noexec", o.value("path").toString(), tmp.path()}, Ch::Quiet, Ch::Quiet, 15000).code != 0)
+                continue;
+            root = tmp.path();
+            mounted = true;
+        }
+        const QString dir = root + '/' + Deploy::kDir;
+        const auto small = [](const QString& p) {
+            const QFileInfo fi(p);
+            return fi.isFile() && !fi.isSymLink() && fi.size() <= Deploy::kMaxFile ? readFile(p) : QByteArray();
+        };
+        QString err;
+        const bool ok = Deploy::parseConf(small(dir + "/deploy.conf"), &out->config, &err);
+        if (ok) {
+            out->apps = small(dir + "/apps.nebula-apps");
+            out->theme = small(dir + "/theme.nebula-theme");
+        } else if (QFileInfo::exists(dir + "/deploy.conf")) {
+            warn("Clé de déploiement ignorée : " + err);
+        }
+        if (mounted) exec({"umount", root}, Ch::Quiet, Ch::Quiet, 15000);
+        if (ok) return true;
+    }
+    return false;
+}
+
+// deploy-live : session live seulement — préremplit l'installateur (compte proposé, fuseau horaire)
+int deployLive(const QStringList& args) {
+    if (!args.isEmpty()) return 2;
+    if (!readText("/proc/cmdline").contains("boot=live")) return fail("deploy-live : seulement dans la session live");
+    DeployFiles d;
+    if (!findDeployStick(&d)) {
+        print("Pas de clé de déploiement.\n");
+        return 0;
+    }
+    say("Clé de déploiement : compte « " + d.config.login + " », fuseau " + d.config.zone);
+    const QString mod = "/etc/calamares/modules";
+    QDir().mkpath(mod);
+    const auto source = [&](const QString& name) {
+        const QString own = mod + '/' + name;
+        return QFileInfo::exists(own) ? readFile(own) : readFile("/usr/share/calamares/modules/" + name);
+    };
+    const QByteArray users = Deploy::withUserPresets(source("users.conf"), d.config);
+    if (!users.isEmpty()) saveFile(mod + "/users.conf", users);
+    saveFile(mod + "/locale.conf", Deploy::withZone(source("locale.conf"), d.config));
+    // applications et thème : relus sur la clé au premier démarrage du système installé (firstboot)
+    return 0;
+}
+
+// premier démarrage : applications et thème de la clé (si elle est encore branchée), pour Nébula Store
+void deployFirstboot(const QString& st) {
+    if (QFileInfo::exists(st + "/deploy-done") || readText("/proc/cmdline").contains("boot=live")) return;
+    DeployFiles d;
+    if (findDeployStick(&d)) {
+        QDir().mkpath(st + "/deploy");
+        if (!d.apps.isEmpty()) saveFile(st + "/deploy/apps.nebula-apps", d.apps);
+        if (!d.theme.isEmpty()) saveFile(st + "/deploy/theme.nebula-theme", d.theme);
+        print("Clé de déploiement : applications et thème prêts pour Nébula Store.\n");
+    }
+    touch(st + "/deploy-done");
+}
+
 int firstboot(const QStringList&) {
     const QString st = "/var/lib/nebula";
     QDir().mkpath(st);
@@ -865,6 +961,7 @@ int firstboot(const QStringList&) {
         run({"ufw", "logging", "off"});
         if (run({"ufw", "--force", "enable"}) == 0) touch(st + "/firewall-done");
     }
+    deployFirstboot(st);
     // Profil d'énergie : performances maximales sur un PC fixe (équilibré sur portable, pour la batterie)
     if (!QFileInfo::exists(st + "/power-done") && has("powerprofilesctl")) {
         if (entries("/sys/class/power_supply", {"BAT*"}).isEmpty())
@@ -1107,7 +1204,8 @@ const QMap<QString, Command>& commands() {
     static const QMap<QString, Command> c{
         {"snapshots", {snapshots, true}},         {"system-setup", {systemSetup, true}},
         {"report", {report, true}},               {"autotune", {autotune, true}},
-        {"autotune-session", {autotuneSession, false}}, {"console-session", {consoleSession, false}}, {"firstboot", {firstboot, true}},
+        {"autotune-session", {autotuneSession, false}}, {"console-session", {consoleSession, false}},
+        {"deploy-live", {deployLive, true}}, {"firstboot", {firstboot, true}},
         {"flatpak-firstboot", {flatpakFirstboot, true}}, {"install-osint", {installOsint, true}},
     };
     return c;
