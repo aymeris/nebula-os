@@ -72,5 +72,6 @@ private:
     QMenu* m_menu;
     QTimer* m_slow;
     QTimer* m_reboot;
-    QString m_rebootShown;  // raison déjà notifiée (une seule notification par mise à jour)
+    QString m_rebootShown;
+    QString m_lastMessage;  // « reboot » ou « crash » : action au clic sur la notification  // raison déjà notifiée (une seule notification par mise à jour)
 };

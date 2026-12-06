@@ -10,6 +10,8 @@
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QFileInfo>
+#include <QUrl>
+#include <QDesktopServices>
 #include <QProcess>
 #include <QProgressBar>
 #include <QPropertyAnimation>
@@ -846,6 +848,12 @@ void MainWindow::openPackageFile(const QString& path) {
 void MainWindow::runTool(const QString& toolId) {
     const Tool* t = findTool(toolId);
     if (!t) return;
+    if (t->shell == QLatin1String("nebula:help")) {
+        const QString page = "/usr/share/nebula/aide/index.html";
+        if (QFileInfo::exists(page)) QDesktopServices::openUrl(QUrl::fromLocalFile(page));
+        else m_toast->showMessage("Le centre d'aide est installé avec Nébula OS", false);
+        return;
+    }
     if (t->shell == QLatin1String("nebula:migrate")) {
         MigrationDialog dlg(m_backend->demo(), this);
         dlg.exec();

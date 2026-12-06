@@ -52,6 +52,14 @@ bool rebootNotify();
 void setRebootNotify(bool on);
 // Vrai si un redémarrage est nécessaire ; « why » reçoit la raison. root = faux système (tests).
 bool rebootNeeded(QString* why = nullptr, const QString& root = {}, const QString& runningKernel = {});
+// Rapport de plantage : notification opt-in (désactivée par défaut), rien n'est envoyé
+bool crashNotify();
+void setCrashNotify(bool on);
+qint64 crashSince();  // secondes depuis 1970 : plantages plus récents seulement
+void setCrashSince(qint64 secs);
+// Programmes de l'utilisateur « uid » d'après « coredumpctl --json=short list » (noms, sans doublon)
+QStringList parseCrashes(const QByteArray& json, uint uid);
+uint currentUid();
 bool fileAssociations();
 bool setFileAssociations(bool on);
 

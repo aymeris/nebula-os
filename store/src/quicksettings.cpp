@@ -1,5 +1,6 @@
 #include "quicksettings.h"
 #include "library.h"
+#include <QDateTime>
 
 #include <QAction>
 #include <QActionGroup>
@@ -453,10 +454,35 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
         QString why;
         if (!Library::rebootNotify() || !Library::rebootNeeded(&why) || why == m_rebootShown) return;
         m_rebootShown = why;
+        m_lastMessage = "reboot";
         m_tray->showMessage("Redémarrage nécessaire", why + " (Désactivable : Boîte à outils › Nébula Store)",
                             QSystemTrayIcon::Information, 15000);
     };
+    // plantages (opt-in) : coredumpctl, seulement les programmes de l'utilisateur, rien n'est envoyé
+    const auto checkCrash = [this] {
+        if (!Library::crashNotify()) return;
+        const qint64 since = Library::crashSince();
+        Library::setCrashSince(QDateTime::currentSecsSinceEpoch());
+        auto* p = new QProcess(this);
+        connect(p, &QProcess::errorOccurred, p, &QObject::deleteLater);
+        connect(p, &QProcess::finished, this, [this, p] {
+            p->deleteLater();
+            const QStringList apps = Library::parseCrashes(p->readAllStandardOutput(), Library::currentUid());
+            if (apps.isEmpty()) return;
+            m_lastMessage = "crash";
+            m_tray->showMessage("Une application s'est fermée brutalement",
+                                QStringLiteral("« %1 » a planté. Cliquez ici pour créer un rapport anonyme "
+                                               "(rien n'est envoyé sans vous).")
+                                    .arg(apps.join(", ")),
+                                QSystemTrayIcon::Warning, 15000);
+        });
+        p->start("coredumpctl", {"--json=short", "--no-pager", "--since=@" + QString::number(since), "list"});
+    };
     connect(m_reboot, &QTimer::timeout, this, checkReboot);
+    connect(m_reboot, &QTimer::timeout, this, checkCrash);
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, [this] {
+        if (m_lastMessage == QLatin1String("crash")) QProcess::startDetached("nebula-store", {"--tools"});
+    });
     if (!demo) {
         m_reboot->start();
         QTimer::singleShot(2 * 60 * 1000, this, checkReboot);

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Centre d'aide Nébula
+Comment=Les réponses aux questions courantes, sans Internet
+Exec=xdg-open /usr/share/nebula/aide/index.html
+Icon=help-browser
+Categories=System;Documentation;
+Keywords=aide;help;question;faq;nebula;

@@ -1,0 +1,60 @@
+#!/bin/sh
+# Éditions de Nébula OS (exécuté dans le chroot pendant le build) :
+#   standard — l'ISO habituelle ;
+#   lite     — vieux PC : moins d'effets, pas d'indexation, applications lourdes laissées au choix ;
+#   gaming   — mode console prêt, lanceurs de jeux installés au premier démarrage.
+# Tout reste modifiable ensuite depuis Nébula Store (Personnaliser, Boîte à outils › Retirer).
+# L'édition est écrite par build.sh dans /etc/nebula/edition (variable NEBULA_EDITION).
+set -e
+EDITION=$(cat /etc/nebula/edition 2>/dev/null || echo standard)
+echo "[nebula] Édition : $EDITION"
+export DEBIAN_FRONTEND=noninteractive
+FLATPAKS=/usr/share/nebula/flatpaks.list
+
+case "$EDITION" in
+standard) ;;
+lite)
+	# disque : fonds supplémentaires, polices rares, outils avancés (réinstallables depuis le store)
+	PURGE="plasma-wallpapers-addons plasma-vault gocryptfs filelight plasma-systemmonitor
+		fonts-noto-extra fonts-noto-cjk fonts-noto-cjk-extra"
+	# simulation d'abord : jamais de retrait qui emporterait le bureau, l'installateur ou Nébula
+	# shellcheck disable=SC2086
+	if apt-get -s purge $PURGE 2>/dev/null |
+		grep -Eq '^(Purg|Remv) (kde-plasma-desktop|plasma-desktop|plasma-workspace|sddm|calamares|nebula-os-core|kwin-wayland) '; then
+		echo "[nebula] Lite : retrait des paquets annulé (le bureau en dépend)"
+	else
+		# shellcheck disable=SC2086
+		apt-get purge -y $PURGE
+		apt-get autoremove -y --purge
+	fi
+	# processeur et mémoire : pas de verre dépoli, recherche de fichiers désactivée
+	sed -i -e 's/^blurEnabled=true/blurEnabled=false/' -e 's/^contrastEnabled=true/contrastEnabled=false/' /etc/xdg/kwinrc
+	sed -i 's/^Indexing-Enabled=true/Indexing-Enabled=false/' /etc/xdg/baloofilerc
+	# applications lourdes : proposées dans le store plutôt qu'installées d'office
+	sed -i -e '/^com\.valvesoftware\.Steam$/d' -e '/^org\.vinegarhq\.Sober$/d' -e '/^com\.discordapp\.Discord$/d' "$FLATPAKS"
+	;;
+gaming)
+	# mode console prêt (même fichier que l'outil « Mode console » ; retirable depuis le store)
+	install -d /usr/share/wayland-sessions /var/lib/nebula/tools
+	cat > /usr/share/wayland-sessions/nebula-console.desktop <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Nébula Console
+Comment=Steam en plein écran (manette), comme une console de salon
+Exec=/usr/lib/nebula/nebula-system console-session
+DesktopNames=gamescope
+EOF
+	cat > /var/lib/nebula/tools/console.list <<'EOF'
+# Nébula OS : ce que l'action « console » a ajouté (pour « Retirer »)
+pkg:gamescope
+file:/usr/share/wayland-sessions/nebula-console.desktop
+EOF
+	for app in com.heroicgameslauncher.hgl net.lutris.Lutris io.github.radiolamp.mangojuice; do
+		grep -qx "$app" "$FLATPAKS" || echo "$app" >> "$FLATPAKS"
+	done
+	;;
+*)
+	echo "[nebula] Édition inconnue : $EDITION" >&2
+	exit 1
+	;;
+esac

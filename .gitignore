@@ -22,6 +22,9 @@ livebuild/config/includes.chroot_after_packages/usr/bin/nebula-store
 livebuild/config/includes.chroot_after_packages/usr/bin/nebula-perf
 livebuild/config/includes.chroot_after_packages/usr/libexec/nebula-perfmode-helper
 livebuild/config/packages.chroot/
+# générés par build.sh selon NEBULA_EDITION
+livebuild/config/package-lists/edition.list.chroot
+livebuild/config/includes.chroot_after_packages/etc/nebula/edition
 
 # Feuille de route personnelle (reste en local)
 ROADMAP-100.md

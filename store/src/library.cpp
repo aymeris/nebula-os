@@ -1,5 +1,9 @@
 #include "library.h"
 
+#ifdef Q_OS_UNIX
+#include <unistd.h>
+#endif
+
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -12,6 +16,8 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QRegularExpression>
+#include <QDateTime>
 #include <QSysInfo>
 #include <QThreadPool>
 
@@ -245,6 +251,36 @@ bool rebootNeeded(QString* why, const QString& root, const QString& runningKerne
     if (version == running) return false;
     if (why) *why = QStringLiteral("Le noyau %1 est installé : redémarrez pour l'utiliser.").arg(version);
     return true;
+}
+
+bool crashNotify() { return prefs().value("crashNotify", false).toBool(); }
+void setCrashNotify(bool on) {
+    prefs().setValue("crashNotify", on);
+    if (on) setCrashSince(QDateTime::currentSecsSinceEpoch());  // seulement les plantages à venir
+}
+qint64 crashSince() { return prefs().value("crashSince", QDateTime::currentSecsSinceEpoch()).toLongLong(); }
+void setCrashSince(qint64 secs) { prefs().setValue("crashSince", secs); }
+
+QStringList parseCrashes(const QByteArray& json, uint uid) {
+    QStringList out;
+    static const QRegularExpression nameOk("^[A-Za-z0-9._+-]{1,64}$");
+    const QJsonArray arr = QJsonDocument::fromJson(json.left(4 * 1024 * 1024)).array();
+    for (const QJsonValue& v : arr) {
+        const QJsonObject o = v.toObject();
+        if (o.value("uid").toInteger(-1) != qint64(uid)) continue;
+        const QString name = o.value("exe").toString().section('/', -1);
+        if (nameOk.match(name).hasMatch() && !out.contains(name)) out << name;
+        if (out.size() >= 5) break;
+    }
+    return out;
+}
+
+uint currentUid() {
+#ifdef Q_OS_UNIX
+    return ::getuid();
+#else
+    return 0;
+#endif
 }
 
 static QString associationOverride() {

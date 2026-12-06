@@ -580,6 +580,12 @@ void ToolsPage::storeSection(MainWindow* win) {
     reboot->setAccessibleName("Prévenir quand un redémarrage est nécessaire");
     connect(reboot, &ToggleSwitch::toggled, this, [](bool on) { Library::setRebootNotify(on); });
     card->row("Prévenir quand il faut redémarrer", "Une notification après une mise à jour du noyau ou du système", reboot);
+    auto* crash = new ToggleSwitch(Library::crashNotify());
+    crash->setAccessibleName("Proposer un rapport après un plantage");
+    connect(crash, &ToggleSwitch::toggled, this, [](bool on) { Library::setCrashNotify(on); });
+    card->row("Proposer un rapport après un plantage",
+              "Désactivé par défaut. Une notification propose de créer un rapport anonyme ; rien n'est envoyé sans vous",
+              crash);
     card->row("Ouvrir les .deb et AppImage", "Double-clic dans l'explorateur : le store explique, demande confirmation, "
                                              "puis installe (.deb) ou lance (AppImage)", assoc);
     lay->addSpacing(28);

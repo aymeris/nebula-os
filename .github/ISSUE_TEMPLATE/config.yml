@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Centre d'aide (dans Nébula OS)
+    url: https://github.com/aymeris/nebula-os/blob/main/livebuild/config/includes.chroot_after_packages/usr/share/nebula/aide/index.html
+    about: Les réponses aux questions courantes, aussi disponibles hors ligne dans Nébula Store › Boîte à outils › Centre d'aide.

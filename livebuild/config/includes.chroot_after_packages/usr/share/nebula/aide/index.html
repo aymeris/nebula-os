@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Centre d'aide — Nébula OS</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font: 16px/1.6 "Inter", system-ui, sans-serif; background: #0b0c1a; color: #e6e8f5; }
+  header { padding: 48px 24px 28px; text-align: center;
+           background: radial-gradient(circle at 30% 0%, rgba(139,92,246,.35), transparent 60%),
+                       radial-gradient(circle at 80% 20%, rgba(34,211,238,.2), transparent 55%); }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  header p { margin: 0; color: #a5a9c9; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 24px 24px; }
+  nav a { padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,.07); color: #e6e8f5; text-decoration: none; font-size: 14px; }
+  nav a:hover, nav a:focus { background: rgba(139,92,246,.45); }
+  main { max-width: 760px; margin: 0 auto; padding: 0 24px 60px; }
+  section { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 8px 24px 16px; margin: 18px 0; }
+  h2 { font-size: 21px; margin: 18px 0 8px; }
+  h3 { font-size: 16px; margin: 16px 0 4px; color: #c4b5fd; }
+  kbd { background: #1a1c33; border: 1px solid #343760; border-radius: 6px; padding: 1px 6px; font-size: 14px; }
+  .path { color: #67e8f9; }
+  footer { text-align: center; color: #7d81a6; font-size: 14px; padding-bottom: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Centre d'aide</h1>
+  <p>Les réponses aux questions courantes, sans connexion Internet.</p>
+</header>
+<nav aria-label="Sommaire">
+  <a href="#premiers-pas">Premiers pas</a>
+  <a href="#applications">Applications</a>
+  <a href="#mises-a-jour">Mises à jour</a>
+  <a href="#restaurer">Revenir en arrière</a>
+  <a href="#jeux">Jeux</a>
+  <a href="#windows">Venir de Windows</a>
+  <a href="#famille">Famille</a>
+  <a href="#personnaliser">Personnaliser</a>
+  <a href="#depannage">Dépannage</a>
+</nav>
+<main>
+
+<section id="premiers-pas">
+  <h2>Premiers pas</h2>
+  <p>Tout se règle depuis <b>Nébula Store</b> (l'icône violette du dock). Vous cherchez un réglage ?
+  Appuyez sur <kbd>Ctrl</kbd> + <kbd>K</kbd> dans le store et tapez avec vos mots : « batterie »,
+  « lent », « wifi », « mode sombre »…</p>
+  <h3>Raccourcis utiles</h3>
+  <p><kbd>Meta</kbd> ouvre le menu, <kbd>Meta</kbd> + <kbd>E</kbd> l'explorateur de fichiers,
+  <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> le terminal, <kbd>Meta</kbd> + <kbd>L</kbd> verrouille.
+  La liste complète : touche <kbd>F1</kbd> dans Nébula Store (modifiable dans Personnaliser).</p>
+  <h3>Tout est réversible</h3>
+  <p>Chaque outil installé a un bouton <b>Retirer</b>, chaque automatisme un interrupteur, chaque carte
+  de réglages un bouton <b>Réinitialiser</b>.</p>
+</section>
+
+<section id="applications">
+  <h2>Installer et retirer des applications</h2>
+  <p><b>Nébula Store › Découvrir</b> : des applications choisies, ou toute la bibliothèque Flathub avec la
+  recherche. Un clic sur <b>Installer</b> ; la file d'attente s'affiche en haut à droite.</p>
+  <h3>Un fichier .deb ou AppImage téléchargé</h3>
+  <p>Double-cliquez dessus : Nébula Store vérifie le paquet et demande confirmation. Les paquets .deb
+  installés ainsi se retirent depuis <span class="path">Installées</span>.</p>
+  <h3>Sauvegarder sa liste d'applications</h3>
+  <p><span class="path">Installées › Exporter</span> crée un fichier <code>.nebula-apps</code> à réimporter
+  sur un autre PC ; <span class="path">Copier sur une clé USB</span> permet même d'installer sans Internet.</p>
+</section>
+
+<section id="mises-a-jour">
+  <h2>Mises à jour</h2>
+  <p>Les correctifs de sécurité et les applications se mettent à jour tout seuls (interrupteurs dans
+  <span class="path">Boîte à outils › Automatismes</span>). Le reste : <span class="path">Nébula Store › Mises à jour</span>.</p>
+  <p>Quand une mise à jour demande de redémarrer (nouveau noyau), une notification vous prévient.
+  Vous pouvez la désactiver dans <span class="path">Boîte à outils › Nébula Store</span>.</p>
+</section>
+
+<section id="restaurer">
+  <h2>Revenir en arrière après un problème</h2>
+  <p>Sur un PC installé en Btrfs (choix par défaut), un <b>point de restauration</b> est créé avant chaque
+  mise à jour. Pour annuler la dernière : <span class="path">Boîte à outils › Annuler une mise à jour</span>.</p>
+  <h3>Le PC ne démarre plus ?</h3>
+  <p>Activez à l'avance <span class="path">Automatismes › Restauration depuis le menu de démarrage</span>.
+  Ensuite, au démarrage, choisissez <b>Instantanés Nébula OS (restauration)</b> dans le menu, puis le point
+  voulu (il démarre en lecture seule). Une fois sur le bureau, utilisez
+  <span class="path">Boîte à outils › Annuler une mise à jour</span> pour revenir durablement à l'état d'avant.</p>
+</section>
+
+<section id="jeux">
+  <h2>Jeux</h2>
+  <p>Steam, Heroic, Lutris et Roblox (Sober) s'installent depuis le store. La page <b>Performance</b>
+  propose des modes (Éco, Équilibré, Performance…) et peut passer en mode Performance automatiquement au lancement d'un jeu.</p>
+  <h3>Mode console</h3>
+  <p><span class="path">Boîte à outils › Mode console</span> ajoute la session <b>Nébula Console</b> : Steam en plein
+  écran à la manette. Choisissez-la à l'écran de connexion. Pour revenir au bureau : quittez Steam
+  (Menu › Éteindre › Quitter Steam), puis choisissez « Plasma ».</p>
+  <h3>Carte graphique</h3>
+  <p>Pilotes : page <b>Pilotes &amp; matériel</b>. Fréquences et ventilateurs : l'outil <b>LACT (service système)</b>.</p>
+</section>
+
+<section id="windows">
+  <h2>Venir de Windows</h2>
+  <p><span class="path">Boîte à outils › Venir de Windows</span> copie vos Documents, Images, Musique, Vidéos, Bureau,
+  favoris de Chrome ou Edge et fond d'écran. Windows est ouvert <b>en lecture seule</b> : rien n'y est modifié.
+  Rien n'est écrasé : un doublon est copié sous « nom (Windows) ».</p>
+  <h3>La partition Windows ne s'ouvre pas</h3>
+  <p>Windows l'a verrouillée (démarrage rapide ou veille prolongée). Dans Windows, maintenez <kbd>Maj</kbd> en
+  cliquant sur <b>Redémarrer</b>, puis revenez sur Nébula OS.</p>
+  <h3>Double démarrage</h3>
+  <p>Heure décalée entre Windows et Nébula OS, ou Windows absent du menu de démarrage :
+  <span class="path">Automatismes › Horloge compatible Windows</span> et <span class="path">Windows dans le menu de démarrage</span>.</p>
+</section>
+
+<section id="famille">
+  <h2>Famille et vie privée</h2>
+  <p><span class="path">Boîte à outils › Contrôle parental</span> : horaires de connexion par compte enfant
+  (créez d'abord un compte « standard », pas administrateur). <span class="path">Automatismes › Filtre familial</span>
+  bloque les sites pour adultes sur tout le PC.</p>
+  <p><b>Session invité</b> : un compte sans mot de passe, entièrement effacé à la déconnexion.
+  Vie privée : OpenSnitch (pare-feu applicatif), Mullvad VPN, coffres-forts chiffrés (Plasma Vault).</p>
+</section>
+
+<section id="personnaliser">
+  <h2>Personnaliser</h2>
+  <p><b>Nébula Store › Personnaliser</b> : thèmes, couleurs, dock, fonds qui changent avec l'heure, mode sombre au
+  coucher du soleil, icônes, curseurs, sons, widgets. <span class="path">Exporter mon thème</span> crée un fichier
+  <code>.nebula-theme</code> à partager ou à réimporter.</p>
+</section>
+
+<section id="depannage">
+  <h2>Dépannage</h2>
+  <h3>Le PC est lent</h3>
+  <p><span class="path">Boîte à outils › Nébula Docteur</span> vérifie le système et propose des corrections.
+  <span class="path">Santé du matériel</span> regarde le disque, la batterie et les températures.</p>
+  <h3>Pas de son, pas de Wi-Fi, écran noir après une mise à jour</h3>
+  <p>Redémarrez une fois. Si le problème reste : revenez au point de restauration précédent (voir plus haut).</p>
+  <h3>Demander de l'aide</h3>
+  <p><span class="path">Boîte à outils › Signaler un problème</span> crée un rapport anonyme sur le Bureau.
+  Joignez-le à un ticket sur la page GitHub du projet (aymeris/nebula-os).</p>
+</section>
+
+</main>
+<footer>Nébula OS — ce centre d'aide est installé sur votre PC (<code>/usr/share/nebula/aide</code>).</footer>
+</body>
+</html>

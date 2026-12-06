@@ -65,6 +65,11 @@ for f in "$INC"/usr/share/polkit-1/actions/org.nebula.*.policy "$INC"/usr/share/
 	"$INC"/usr/lib/systemd/system/nebula-* "$INC"/usr/share/pam-configs/nebula-*; do
 	[ -f "$f" ] && copy "${f#"$INC"/}" 644
 done
+if [ -d "$INC/usr/share/nebula/aide" ]; then  # centre d'aide hors ligne
+	mkdir -p "$D/usr/share/nebula"
+	cp -r "$INC/usr/share/nebula/aide" "$D/usr/share/nebula/"
+	chmod -R u=rwX,go=rX "$D/usr/share/nebula/aide"
+fi
 for w in "$INC"/usr/share/plasma/plasmoids/org.nebula.*; do
 	[ -d "$w" ] || continue
 	mkdir -p "$D/usr/share/plasma/plasmoids"

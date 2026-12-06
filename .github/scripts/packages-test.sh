@@ -59,6 +59,19 @@ else
 	echo "✓ ${#BIN[@]} paquets présents"
 fi
 
+echo "── 2 bis. Paquets propres aux éditions (Lite, Gaming)"
+for e in livebuild/editions/*.list.chroot; do
+	[ -f "$e" ] || continue
+	mapfile -t ED < <(pkgs "$e")
+	if ! apt-get install --simulate -y "${CH[@]}" "${ED[@]}" >/tmp/sim-ed.txt 2>&1; then
+		tail -20 /tmp/sim-ed.txt
+		echo "::error::Édition $(basename "$e" .list.chroot) : paquets impossibles à installer"
+		fail=1
+	else
+		echo "✓ édition $(basename "$e" .list.chroot) : ${#ED[@]} paquet(s) en plus, sans conflit"
+	fi
+done
+
 echo "── 3. Paquets proposés par les outils du store"
 # chaînes entre guillemets des appels installOpt({…}) / aptInstallFrom(…, {…}) de nebula-helper
 mapfile -t OPT < <(tr '\n' ' ' <"$TOOLS" | grep -oP '(installOpt\(|aptInstallFrom\("[^"]*", |kFirmwareBase = )(kFirmwareBase \+ QStringList)?\{\K[^}]*' |

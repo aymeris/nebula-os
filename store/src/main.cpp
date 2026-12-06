@@ -334,6 +334,14 @@ static int runSelfTest(const QString& reportPath) {
         check(missing.isEmpty(), qPrintable("icônes : toutes dessinables " + missing.join(' ')));
     }
     {
+        const QByteArray dumps = R"J([{"time":1,"pid":10,"uid":1000,"sig":11,"exe":"/usr/bin/kate"},
+            {"time":2,"pid":11,"uid":1000,"sig":6,"exe":"/usr/bin/kate"},
+            {"time":3,"pid":12,"uid":0,"sig":11,"exe":"/usr/sbin/cupsd"},
+            {"time":4,"pid":13,"uid":1000,"sig":11,"exe":"/tmp/a b;rm"}])J";
+        check(Library::parseCrashes(dumps, 1000) == QStringList{"kate"} && Library::parseCrashes("x", 1000).isEmpty(),
+              "plantages : seulement ceux de l'utilisateur, noms vérifiés, sans doublon");
+    }
+    {
         // « redémarrage nécessaire » sur un faux système
         QTemporaryDir root;
         const QString r = root.path();

@@ -129,3 +129,5 @@ plasma-wallpapers-addons
 kdeconnect
 plasma-vault
 gocryptfs
+# Rapport de plantage (opt-in, Nébula Store › Nébula Store)
+systemd-coredump

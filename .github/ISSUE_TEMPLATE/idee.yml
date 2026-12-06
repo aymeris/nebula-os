@@ -1,0 +1,22 @@
+name: Idée
+description: Une fonction, une application ou un réglage à ajouter
+labels: ["idée"]
+body:
+  - type: textarea
+    id: besoin
+    attributes:
+      label: De quoi avez-vous besoin ?
+      description: Décrivez ce que vous voulez pouvoir faire (le besoin), pas forcément la solution.
+    validations:
+      required: true
+  - type: textarea
+    id: comment
+    attributes:
+      label: Comment l'imaginez-vous ?
+      description: Où dans Nébula Store, à quoi cela ressemblerait… (facultatif)
+  - type: checkboxes
+    id: regles
+    attributes:
+      label: Règles du projet
+      options:
+        - label: Ce serait réglable ou retirable depuis Nébula Store (principe « 100 % modifiable »).

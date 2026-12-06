@@ -2,6 +2,12 @@ name: Construire l'ISO Nébula OS
 
 on:
   workflow_dispatch:
+    inputs:
+      edition:
+        description: "Édition de l'ISO"
+        type: choice
+        options: [standard, lite, gaming]
+        default: standard
   push:
     branches: [main]
     tags: ["v*"]
@@ -12,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nebula-${{ github.ref }}
+  group: nebula-${{ github.ref }}-${{ inputs.edition || 'standard' }}
   cancel-in-progress: true
 
 jobs:
@@ -204,7 +210,8 @@ jobs:
         env:
           NEBULA_VERSION: 1.0.${{ github.run_number }}
           NEBULA_THEME_VERSION: ${{ needs.version.outputs.theme }}
-        run: sudo --preserve-env=NEBULA_VERSION,NEBULA_THEME_VERSION ./build.sh --docker
+          NEBULA_EDITION: ${{ inputs.edition || 'standard' }}
+        run: sudo --preserve-env=NEBULA_VERSION,NEBULA_THEME_VERSION,NEBULA_EDITION ./build.sh --docker
 
       - name: Empreinte SHA-256
         run: |
