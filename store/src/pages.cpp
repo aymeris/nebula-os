@@ -5,6 +5,9 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
+#include <QLineEdit>
+#include <QSlider>
+#include <QSysInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
@@ -330,6 +333,7 @@ ToolsPage::ToolsPage(MainWindow* win) {
     section("Packs en un clic");
     lay->addWidget(packGrid(win));
     automationsSection(win);
+    devicesSection(win);
     lay->addStretch(1);
 }
 
@@ -356,10 +360,98 @@ void ToolsPage::automationsSection(MainWindow* win) {
         });
         card->row(a.title, a.summary, t);
         ++shown;
+        if (a.id == QLatin1String("auto-clean")) {
+            auto* freq = new Segmented({{"daily", "Chaque jour"}, {"weekly", "Chaque semaine"}, {"monthly", "Chaque mois"}},
+                                       b->cleanFrequency());
+            freq->setAccessibleName("Fréquence du nettoyage automatique");
+            connect(freq, &Segmented::changed, this, [b](const QVariant& v) { b->setCleanFrequency(v.toString()); });
+            card->row("Fréquence du nettoyage", "Quand le nettoyage automatique a lieu (s'il est activé)", freq);
+        }
     }
     if (!shown) {
         delete card;
         return;
+    }
+    lay->addSpacing(28);
+    lay->addWidget(card);
+}
+
+// Batterie (limite de charge) et point d'accès Wi-Fi : masqués si le matériel ne le permet pas
+void ToolsPage::devicesSection(MainWindow* win) {
+    Backend* b = win->backend();
+    if (!b->batteryLimitSupported() && !b->hasWifi()) return;
+    auto* card = new SettingsCard("Batterie et partage de connexion", "Réglages du matériel, modifiables à tout moment",
+                                  "battery", "#22c55e", "#f59e0b");
+    if (b->batteryLimitSupported()) {
+        auto* on = new ToggleSwitch(b->batteryLimit() > 0);
+        on->setAccessibleName("Limiter la charge de la batterie");
+        auto* box = new QWidget;
+        auto* h = new QHBoxLayout(box);
+        h->setContentsMargins(0, 0, 0, 0);
+        auto* slider = new QSlider(Qt::Horizontal);
+        slider->setRange(60, 100);
+        slider->setSingleStep(5);
+        slider->setPageStep(5);
+        slider->setValue(b->batteryLimit() > 0 ? b->batteryLimit() : 80);
+        slider->setMinimumWidth(160);
+        slider->setAccessibleName("Charge maximale de la batterie");
+        auto* value = makeLabel(QStringLiteral("%1 %").arg(slider->value()), "small");
+        h->addWidget(slider);
+        h->addWidget(value);
+        connect(slider, &QSlider::valueChanged, value, [value, slider](int v) {
+            const int snapped = v / 5 * 5;
+            if (snapped != v) slider->setValue(snapped);
+            value->setText(QStringLiteral("%1 %").arg(snapped));
+        });
+        connect(on, &ToggleSwitch::toggled, this, [b, slider](bool checked) { b->setBatteryLimit(checked ? slider->value() : 0); });
+        connect(slider, &QSlider::sliderReleased, this, [b, on, slider] {
+            if (on->isChecked()) b->setBatteryLimit(slider->value());
+        });
+        QPointer<ToggleSwitch> g(on);
+        connect(b, &Backend::operationFinished, on, [b, g](Operation* op, bool) {
+            if (!g || op->kind != QLatin1String("tool-battery")) return;
+            const QSignalBlocker block(g);
+            g->setChecked(b->batteryLimit() > 0);
+        });
+        card->row("Limiter la charge de la batterie",
+                  "Arrête la charge avant 100 % : la batterie s'use beaucoup moins vite (idéal pour un portable souvent branché)", on);
+        card->row("Charge maximale", "Entre 60 et 100 %", box);
+    }
+    if (b->hasWifi()) {
+        auto* ssid = new QLineEdit(QSysInfo::machineHostName().left(24) + "-wifi");
+        ssid->setObjectName("field");
+        ssid->setMaxLength(32);
+        ssid->setAccessibleName("Nom du point d'accès Wi-Fi");
+        auto* pass = new QLineEdit;
+        pass->setObjectName("field");
+        pass->setEchoMode(QLineEdit::Password);
+        pass->setMaxLength(63);
+        pass->setPlaceholderText("8 caractères minimum");
+        pass->setAccessibleName("Mot de passe du point d'accès Wi-Fi");
+        auto* on = new ToggleSwitch(b->hotspotOn());
+        on->setAccessibleName("Point d'accès Wi-Fi");
+        QPointer<ToggleSwitch> g(on);
+        connect(on, &ToggleSwitch::toggled, this, [b, g, ssid, pass, win](bool checked) {
+            if (!checked) {
+                b->setHotspot(false);
+                return;
+            }
+            if (ssid->text().trimmed().isEmpty() || pass->text().size() < 8) {
+                win->toast()->showMessage("Choisissez un nom et un mot de passe d'au moins 8 caractères", false);
+                const QSignalBlocker block(g);
+                g->setChecked(false);
+                return;
+            }
+            b->setHotspot(true, ssid->text().trimmed(), pass->text());
+        });
+        connect(b, &Backend::operationFinished, on, [b, g](Operation* op, bool) {
+            if (!g || op->kind != QLatin1String("hotspot")) return;
+            const QSignalBlocker block(g);
+            g->setChecked(b->hotspotOn());
+        });
+        card->row("Nom du réseau", "Le nom que verront vos autres appareils", ssid);
+        card->row("Mot de passe", "Choisi par vous, jamais enregistré par le store (NetworkManager le garde)", pass);
+        card->row("Point d'accès Wi-Fi", "Partage la connexion de ce PC (câble ou autre Wi-Fi) avec vos appareils", on);
     }
     lay->addSpacing(28);
     lay->addWidget(card);

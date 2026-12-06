@@ -52,7 +52,8 @@ copy() { # copy <chemin relatif> <mode>
 for f in "$INC"/usr/share/nebula/*; do
 	[ -f "$f" ] && copy "usr/share/nebula/$(basename "$f")" 644
 done
-for f in "$INC"/usr/share/polkit-1/actions/org.nebula.*.policy "$INC"/usr/share/applications/nebula-*.desktop; do
+for f in "$INC"/usr/share/polkit-1/actions/org.nebula.*.policy "$INC"/usr/share/applications/nebula-*.desktop \
+	"$INC"/usr/lib/systemd/system/nebula-*; do
 	[ -f "$f" ] && copy "${f#"$INC"/}" 644
 done
 printf 'version=%s\n' "$VERSION" >"$D/usr/share/nebula/package-version"

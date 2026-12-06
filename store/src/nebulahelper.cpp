@@ -25,6 +25,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStorageInfo>
 #include <QStandardPaths>
 #include <cstdio>
 #include <cstdlib>
@@ -488,6 +489,180 @@ void doClean() {
     run({"journalctl", "--vacuum-time=7d"});
 }
 
+// ── Lot B : outils installables et retirables ───────────────────────
+void doInputRemapper() {
+    aptRefresh();
+    say("Installation d'Input Remapper (boutons de souris, touches et manettes)");
+    installOpt({"input-remapper"});
+    run({"systemctl", "enable", "--now", "input-remapper.service"});
+    print("Ouvrez « Input Remapper » dans le menu pour réattribuer vos boutons.");
+}
+
+void doCoreCtrl() {
+    aptRefresh();
+    say("Installation de CoreCtrl (profils carte graphique et processeur par jeu)");
+    installOpt({"corectrl"});
+}
+
+void doAndroidMirror() {
+    aptRefresh();
+    say("Installation de scrcpy et adb (écran du téléphone Android sur le PC)");
+    installOpt({"scrcpy", "adb"});
+    print("Sur le téléphone : Paramètres → À propos → touchez 7 fois « Numéro de build »,");
+    print("puis Options pour les développeurs → activez « Débogage USB ».");
+    print("Branchez le câble, acceptez la demande sur le téléphone, puis tapez « scrcpy » dans un terminal.");
+}
+
+void doPhotorec() {
+    aptRefresh();
+    say("Installation de PhotoRec et TestDisk (récupération de fichiers effacés)");
+    installOpt({"testdisk"});
+    print("Lancez « sudo photorec » dans un terminal. Enregistrez toujours les fichiers retrouvés");
+    print("sur un AUTRE disque que celui que vous récupérez.");
+}
+
+void doIphone() {
+    aptRefresh();
+    say("Installation de la prise en charge des iPhone et iPad");
+    installOpt({"libimobiledevice-utils", "ifuse", "usbmuxd"});
+    print("Branchez l'appareil, déverrouillez-le et touchez « Se fier à cet ordinateur » :");
+    print("ses photos apparaissent dans l'explorateur de fichiers.");
+}
+
+// « Nébula Docteur » : diagnostic en lecture seule ; chaque réparation est proposée, jamais forcée.
+void doDoctor() {
+    int issues = 0;
+    auto problem = [&](const QString& what, const QString& fix) {
+        warn(what);
+        print(QStringLiteral("    → %1").arg(fix));
+        ++issues;
+    };
+    say("Espace disque");
+    for (const QString& path : {QStringLiteral("/"), QStringLiteral("/home")}) {
+        const QStorageInfo si(path);
+        if (!si.isValid() || si.bytesTotal() <= 0 || (path == "/home" && si.rootPath() == "/")) continue;
+        const double freeGb = si.bytesAvailable() / 1e9, pct = 100.0 * si.bytesAvailable() / si.bytesTotal();
+        print(QStringLiteral("  %1 : %2 Go libres (%3 %)").arg(path).arg(freeGb, 0, 'f', 1).arg(pct, 0, 'f', 0));
+        if (pct < 10 || freeGb < 5)
+            problem(QStringLiteral("Peu d'espace libre sur %1").arg(path), "Boîte à outils → « Nettoyer le système »");
+    }
+    say("Paquets du système");
+    const int beforePkgs = issues;
+    if (!capture({"dpkg", "--audit"}).trimmed().isEmpty())
+        problem("Des paquets sont à moitié installés", "Dans un terminal : sudo dpkg --configure -a");
+    int code = 0;
+    capture({"apt-get", "check"}, &code);
+    if (code != 0) problem("Des dépendances sont cassées", "Dans un terminal : sudo apt --fix-broken install");
+    if (issues == beforePkgs) print("  ✓ Paquets en bon état");
+    say("Applications Flatpak");
+    if (!has("flatpak")) {
+        print("  Flatpak n'est pas installé.");
+    } else if (!capture({"flatpak", "remotes", "--system", "--columns=name"}).split('\n').contains("flathub")) {
+        problem("La source Flathub est absente", "Boîte à outils → « Réparer Flatpak »");
+    } else {
+        print("  ✓ Flathub configuré");
+    }
+    say("Services");
+    const QStringList failed = capture({"systemctl", "--failed", "--no-legend", "--plain"}).split('\n', Qt::SkipEmptyParts);
+    for (const QString& l : failed) problem(QStringLiteral("Service en échec : %1").arg(l.section(' ', 0, 0)),
+                                            "Boîte à outils → « Signaler un problème » pour obtenir de l'aide");
+    if (failed.isEmpty()) print("  ✓ Aucun service en échec");
+    say(issues ? QStringLiteral("%1 point(s) à vérifier — rien n'a été modifié : les réparations sont proposées, jamais forcées").arg(issues)
+               : QStringLiteral("Aucun problème trouvé ✓"));
+}
+
+// Santé de la batterie (capacité actuelle / d'origine) et des disques (SMART)
+void doHealth() {
+    say("Batterie");
+    bool battery = false;
+    const QString ps = "/sys/class/power_supply";
+    for (const QString& b : QDir(ps).entryList({"BAT*"}, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System)) {
+        auto num = [&](const QString& f) {
+            QFile file(ps + '/' + b + '/' + f);
+            return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed().toDouble() : 0.0;
+        };
+        double full = num("energy_full"), design = num("energy_full_design");
+        if (design <= 0) full = num("charge_full"), design = num("charge_full_design");
+        const int cycles = int(num("cycle_count"));
+        battery = true;
+        if (design > 0)
+            print(QStringLiteral("  %1 : santé %2 % (capacité actuelle par rapport à l'origine)%3")
+                      .arg(b).arg(qRound(100 * full / design))
+                      .arg(cycles > 0 ? QStringLiteral(", %1 cycles de charge").arg(cycles) : QString()));
+        else
+            print(QStringLiteral("  %1 : la batterie n'indique pas sa capacité d'origine").arg(b));
+    }
+    if (!battery) print("  Pas de batterie (PC fixe).");
+    say("Disques");
+    if (!has("smartctl")) {
+        print("  smartmontools n'est pas installé : impossible de lire l'état SMART des disques.");
+        return;
+    }
+    static const QRegularExpression dev("^[a-z0-9]+$");
+    for (const QString& l : capture({"lsblk", "-dno", "NAME,TYPE"}).split('\n', Qt::SkipEmptyParts)) {
+        const QStringList f = l.simplified().split(' ');
+        if (f.size() != 2 || f[1] != "disk" || !dev.match(f[0]).hasMatch() || f[0].startsWith("zram")) continue;
+        const QString out = capture({"smartctl", "-H", "/dev/" + f[0]});
+        if (out.contains("PASSED") || out.contains(": OK")) print(QStringLiteral("  ✓ /dev/%1 : en bonne santé").arg(f[0]));
+        else if (out.contains("FAILED")) warn(QStringLiteral("/dev/%1 : le disque signale une panne prochaine — sauvegardez vos fichiers").arg(f[0]));
+        else print(QStringLiteral("  /dev/%1 : état SMART non disponible").arg(f[0]));
+    }
+}
+
+// Limite de charge de la batterie : 60 à 100 %, réappliquée à chaque démarrage
+// (nebula-battery-limit.service lance « nebula-helper battery-limit apply »).
+const QString kBatteryConf = "/etc/nebula/battery-limit";
+QStringList batteryThresholds() {
+    QStringList out;
+    const QString ps = "/sys/class/power_supply";
+    for (const QString& b : QDir(ps).entryList({"BAT*"}, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
+        if (QFileInfo::exists(ps + '/' + b + "/charge_control_end_threshold")) out << ps + '/' + b + "/charge_control_end_threshold";
+    return out;
+}
+void writeThresholds(int pct) {
+    for (const QString& f : batteryThresholds()) {
+        if (g_dry) {
+            print(QStringLiteral("  [simulation] %1 ← %2").arg(f).arg(pct));
+            continue;
+        }
+        QFile file(f);
+        if (!file.open(QIODevice::WriteOnly) || file.write(QByteArray::number(pct)) < 0)
+            warn(QStringLiteral("La batterie a refusé la limite de %1 %").arg(pct));
+    }
+}
+int doBatteryLimit(const QString& v) {
+    if (v == "apply") {  // au démarrage : silencieux si rien à faire
+        QFile f(kBatteryConf);
+        const int pct = f.open(QIODevice::ReadOnly) ? f.readAll().trimmed().toInt() : 0;
+        if (pct >= 60 && pct <= 100) writeThresholds(pct);
+        return 0;
+    }
+    if (batteryThresholds().isEmpty()) die("Cette batterie ne permet pas de limiter la charge.");
+    if (v == "off") {
+        say("Limite de charge désactivée : la batterie se charge à 100 %");
+        if (!g_dry) QFile::remove(kBatteryConf);
+        writeThresholds(100);
+        run({"systemctl", "disable", "nebula-battery-limit.service"});
+        return 0;
+    }
+    const int pct = v.toInt();
+    say(QStringLiteral("La batterie s'arrêtera de charger à %1 % (elle s'use moins vite)").arg(pct));
+    writeFile(kBatteryConf, QByteArray::number(pct) + '\n', false);
+    writeThresholds(pct);
+    run({"systemctl", "enable", "nebula-battery-limit.service"});
+    return 0;
+}
+
+// Fréquence du nettoyage automatique (nebula-clean.timer, interrupteur « auto-clean »)
+int doCleanFrequency(const QString& v) {
+    say(v == "daily" ? "Nettoyage automatique : chaque jour"
+                     : v == "weekly" ? "Nettoyage automatique : chaque semaine" : "Nettoyage automatique : chaque mois");
+    writeFile("/etc/systemd/system/nebula-clean.timer.d/nebula.conf",
+              "# Nébula Store : fréquence du nettoyage automatique\n[Timer]\nOnCalendar=\nOnCalendar=" + v.toUtf8() + '\n', false);
+    run({"systemctl", "daemon-reload"});
+    return 0;
+}
+
 void doCodecs() {
     enableNonfree();
     aptRefresh();
@@ -716,6 +891,13 @@ const QMap<QString, Action>& actions() {
         {"kernel-backports", {doKernelBackports, false}},
         {"distrobox", {doDistrobox, true}},
         {"waydroid", {doWaydroid, true}},
+        {"input-remapper", {doInputRemapper, true}},
+        {"corectrl", {doCoreCtrl, true}},
+        {"android-mirror", {doAndroidMirror, true}},
+        {"photorec", {doPhotorec, true}},
+        {"iphone", {doIphone, true}},
+        {"doctor", {doDoctor, false}},
+        {"health", {doHealth, false}},
         {"report", {[] { script({"/usr/lib/nebula/report"}); }, false}},
         // Instantanés Btrfs (voir /usr/lib/nebula/snapshots)
         {"snapshot-create", {[] { script({"/usr/lib/nebula/snapshots", "create", "Point de restauration manuel"}); }, false}},
@@ -778,6 +960,9 @@ int doAuto(const QString& name, bool on) {
     } else if (name == "autotune") {
         say(on ? "Optimisation automatique au démarrage activée" : "Optimisation automatique au démarrage désactivée");
         run({"systemctl", on ? "enable" : "disable", "nebula-autotune.service"});
+    } else if (name == "auto-clean") {
+        say(on ? "Nettoyage automatique activé (paquets inutiles, caches, journaux)" : "Nettoyage automatique désactivé");
+        run({"systemctl", on ? "enable" : "disable", "--now", "nebula-clean.timer"});
     } else if (name == "firewall") {
         if (on) {
             if (!has("ufw")) {
@@ -797,7 +982,7 @@ int doAuto(const QString& name, bool on) {
 }
 
 const QStringList kAutomations = {"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune",
-                                  "firewall"};
+                                  "firewall", "auto-clean"};
 
 // ── journal de retrait ───────────────────────────────────────────────
 QString recordPath(const QString& action) { return kRecordDir + '/' + action + ".list"; }
@@ -907,6 +1092,30 @@ int main(int argc, char** argv) {
         doAuto(args.at(1), args.at(2) == "on");
         say("Terminé ✓");
         return 0;
+    }
+    // Réglages à un argument, chacun validé : battery-limit 60..100|off|apply, clean-frequency daily|weekly|monthly
+    if (!args.isEmpty() && (args.first() == "battery-limit" || args.first() == "clean-frequency")) {
+        const QString v = args.value(1);
+        bool valid = args.size() == 2;
+        if (args.first() == "battery-limit") {
+            bool num = false;
+            const int pct = v.toInt(&num);
+            valid = valid && (v == "off" || v == "apply" || (num && pct >= 60 && pct <= 100 && QString::number(pct) == v));
+        } else {
+            valid = valid && (v == "daily" || v == "weekly" || v == "monthly");
+        }
+        if (!valid) {
+            std::fprintf(stderr, "Usage : nebula-helper battery-limit <60-100|off|apply> | clean-frequency <daily|weekly|monthly>\n");
+            return 2;
+        }
+        if (!g_dry && ::geteuid() != 0) {
+            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            return 3;
+        }
+        ::umask(022);
+        const int code = args.first() == "battery-limit" ? doBatteryLimit(v) : doCleanFrequency(v);
+        if (v != "apply") say("Terminé ✓");
+        return code;
     }
     // Sécurité : l'action doit être dans la table, sans autre argument.
     const bool remove = args.size() == 2 && args.first() == "remove";

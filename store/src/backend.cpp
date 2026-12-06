@@ -312,6 +312,8 @@ const QVector<Backend::Automation>& Backend::automations() {
         {"autotune", "Optimisation automatique au démarrage",
          "Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)"},
         {"firewall", "Pare-feu", "Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)"},
+        {"auto-clean", "Nettoyage automatique",
+         "Supprime régulièrement les paquets inutiles, les caches et les vieux journaux (fréquence ci-dessous)"},
     };
     return v;
 }
@@ -342,6 +344,7 @@ bool Backend::automationOn(const QString& id) const {
         return QFileInfo::exists("/etc/snapper/configs/root") &&
                !readSmall("/etc/default/snapper").contains("DISABLE_APT_SNAPSHOT=\"yes\"");
     if (id == "autotune") return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/nebula-autotune.service");
+    if (id == "auto-clean") return QFileInfo::exists("/etc/systemd/system/timers.target.wants/nebula-clean.timer");
     if (id == "firewall") {
         static const QRegularExpression re(R"(^\s*ENABLED\s*=\s*yes)", QRegularExpression::MultilineOption);
         return re.match(QString::fromUtf8(readSmall("/etc/ufw/ufw.conf"))).hasMatch();
@@ -356,6 +359,57 @@ void Backend::setAutomation(const QString& id, bool on) {
                                   {"pkexec", TOOLS_HELPER, "auto", id, on ? "on" : "off"}, QString(), "toolbox"));
             return;
         }
+}
+
+QString Backend::cleanFrequency() const {
+    if (m_demo) return m_demoClean;
+    const QByteArray c = readSmall("/etc/systemd/system/nebula-clean.timer.d/nebula.conf");
+    if (c.contains("OnCalendar=daily")) return "daily";
+    if (c.contains("OnCalendar=monthly")) return "monthly";
+    return "weekly";
+}
+
+void Backend::setCleanFrequency(const QString& f) {
+    if (f != "daily" && f != "weekly" && f != "monthly") return;
+    enqueue(new Operation("tool-clean", "Fréquence du nettoyage automatique", {"pkexec", TOOLS_HELPER, "clean-frequency", f},
+                          QString(), "eraser"));
+}
+
+bool Backend::batteryLimitSupported() const {
+    if (m_demo) return true;
+    if (isLiveSession()) return false;
+    const QDir ps("/sys/class/power_supply");
+    for (const QString& b : ps.entryList({"BAT*"}, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
+        if (QFileInfo::exists(ps.filePath(b + "/charge_control_end_threshold"))) return true;
+    return false;
+}
+
+int Backend::batteryLimit() const {
+    if (m_demo) return m_demoBattery;
+    const int pct = readSmall("/etc/nebula/battery-limit").trimmed().toInt();
+    return pct >= 60 && pct <= 100 ? pct : 0;
+}
+
+void Backend::setBatteryLimit(int pct) {
+    const QString v = pct == 0 ? QStringLiteral("off") : QString::number(qBound(60, pct / 5 * 5, 100));
+    enqueue(new Operation("tool-battery", pct ? QStringLiteral("Limite de charge : %1 %").arg(v) : QStringLiteral("Limite de charge désactivée"),
+                          {"pkexec", TOOLS_HELPER, "battery-limit", v}, QString(), "battery"));
+}
+
+bool Backend::hasWifi() const {
+    if (m_demo) return true;
+    for (const QString& n : QDir("/sys/class/net").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
+        if (QFileInfo::exists("/sys/class/net/" + n + "/wireless")) return true;
+    return false;
+}
+
+void Backend::setHotspot(bool on, const QString& ssid, const QString& password) {
+    if (on)
+        enqueue(new Operation("hotspot", QStringLiteral("Point d'accès Wi-Fi « %1 »").arg(ssid),
+                              {"nmcli", "device", "wifi", "hotspot", "con-name", "Nebula-Hotspot", "ssid", ssid, "password", password},
+                              QString(), "wifi"));
+    else
+        enqueue(new Operation("hotspot", "Point d'accès Wi-Fi arrêté", {"nmcli", "connection", "down", "Nebula-Hotspot"}, QString(), "wifi"));
 }
 
 void Backend::installPack(const Pack& pack, const QHash<QString, QString>& names) {
@@ -388,6 +442,14 @@ void Backend::next() {
     else runProcess(op);
 }
 
+// Commande affichée dans le journal, sans secret (mot de passe du point d'accès Wi-Fi)
+static QString shownCommand(const Operation* op) {
+    QStringList a = op->argv;
+    for (int i = 0; i + 1 < a.size(); ++i)
+        if (a[i] == QLatin1String("password")) a[i + 1] = QStringLiteral("••••••••");
+    return a.join(' ');
+}
+
 void Backend::runProcess(Operation* op) {
     auto* proc = new QProcess(this);
     proc->setProcessChannelMode(QProcess::MergedChannels);
@@ -407,17 +469,20 @@ void Backend::runProcess(Operation* op) {
             proc->deleteLater();
         }
     });
-    op->addOutput("$ " + op->argv.join(' '));
+    op->addOutput("$ " + shownCommand(op));
     proc->start(op->argv.first(), op->argv.mid(1));
 }
 
 void Backend::runDemo(Operation* op) {
-    op->addOutput("[mode démo] $ " + op->argv.join(' '));
+    op->addOutput("[mode démo] $ " + shownCommand(op));
     static const QHash<QString, QStringList> steps = {
         {"install", {"Recherche des dépendances…", "Téléchargement du runtime…", "Téléchargement de l'application…",
                      "Installation…"}},
         {"remove", {"Suppression des fichiers…"}},
         {"tool-auto", {"Application du réglage…"}},
+        {"tool-clean", {"Application du réglage…"}},
+        {"tool-battery", {"Application du réglage…"}},
+        {"hotspot", {"Configuration du Wi-Fi…"}},
         {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
         {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
         {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
@@ -455,11 +520,14 @@ void Backend::finish(Operation* op, bool ok) {
     if (m_demo && ok && op->argv.size() >= 3 && op->argv.first() == "pkexec") {
         if (op->kind == "tool-remove") m_demoTools.remove(op->argv.last());
         else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
+        else if (op->kind == "tool-clean") m_demoClean = op->argv.last();
+        else if (op->kind == "tool-battery") m_demoBattery = op->argv.last() == "off" ? 0 : op->argv.last().toInt();
         else if (op->kind == "tool-auto" && op->argv.size() == 5) {
             if (op->argv.last() == "on") m_demoAuto.insert(op->argv.at(3));
             else m_demoAuto.remove(op->argv.at(3));
         }
     }
+    if (op->kind == "hotspot" && ok) m_hotspot = op->argv.size() > 3 && op->argv.at(2) == "wifi";
     m_current = nullptr;
     emit op->finished(ok);
     emit operationFinished(op, ok);

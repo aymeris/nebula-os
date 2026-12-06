@@ -1,0 +1,10 @@
+[Unit]
+Description=Nébula OS — limite de charge de la batterie (réglée dans Nébula Store)
+ConditionPathExists=/etc/nebula/battery-limit
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/nebula-helper battery-limit apply
+
+[Install]
+WantedBy=multi-user.target

@@ -53,6 +53,7 @@ public:
 
 private:
     void automationsSection(MainWindow* win);
+    void devicesSection(MainWindow* win);
 };
 
 class DriversPage : public ScrollPage {

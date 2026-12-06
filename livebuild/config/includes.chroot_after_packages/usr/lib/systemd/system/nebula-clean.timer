@@ -1,0 +1,11 @@
+[Unit]
+Description=Nébula OS — nettoyage automatique (activé depuis Nébula Store → Automatismes)
+
+[Timer]
+# fréquence modifiable dans le store (nebula-clean.timer.d/nebula.conf)
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

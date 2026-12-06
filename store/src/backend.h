@@ -100,6 +100,17 @@ public:
     bool automationAvailable(const QString& id) const;
     bool automationOn(const QString& id) const;
     void setAutomation(const QString& id, bool on);
+    // Nettoyage automatique : fréquence (daily | weekly | monthly)
+    QString cleanFrequency() const;
+    void setCleanFrequency(const QString& f);
+    // Limite de charge de la batterie (0 = désactivée) ; masquée si la batterie ne la permet pas
+    bool batteryLimitSupported() const;
+    int batteryLimit() const;
+    void setBatteryLimit(int pct);
+    // Point d'accès Wi-Fi (NetworkManager, sans root)
+    bool hasWifi() const;
+    void setHotspot(bool on, const QString& ssid = {}, const QString& password = {});
+    bool hotspotOn() const { return m_hotspot; }
     void installPack(const Pack& pack, const QHash<QString, QString>& names);
 
 signals:
@@ -126,6 +137,9 @@ private:
     QStringList m_updates;
     QSet<QString> m_demoTools{"codecs", "gaming", "wine"};  // mode démo : outils « installés »
     QSet<QString> m_demoAuto{"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune", "firewall"};
+    QString m_demoClean = "weekly";
+    int m_demoBattery = 0;
+    bool m_hotspot = false;
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;

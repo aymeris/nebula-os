@@ -60,6 +60,18 @@ const QList<SettingEntry>& settingsIndex() {
          "automatique automatiques automatisme mise jour maj securite correctifs unattended flatpak applications "
          "depot nebula instantane instantanes snapshot restauration btrfs optimisation demarrage autotune "
          "pare-feu parefeu firewall ufw desactiver activer arreter couper"},
+        {"Nettoyage automatique", "Nettoyer tout seul chaque jour, semaine ou mois (marche / arrêt)", "tools", "Automatismes",
+         "eraser", "nettoyage automatique nettoyer programme planifier frequence chaque jour semaine mois cache place"},
+        {"Limite de charge", "Arrêter la charge de la batterie à 80 % pour qu'elle s'use moins vite", "tools",
+         "Batterie et partage de connexion", "battery",
+         "batterie charge limite limiter 80 pourcent usure portable duree vie seuil conservation"},
+        {"Point d'accès Wi-Fi", "Partager la connexion de ce PC avec votre téléphone ou un autre appareil", "tools",
+         "Batterie et partage de connexion", "wifi",
+         "point acces hotspot partage connexion wifi modem routeur telephone tablette partager internet"},
+        {"Nébula Docteur", "Vérifier et réparer le système (disque, paquets, Flatpak, services)", "tools", "", "lifebuoy",
+         "docteur diagnostic reparer verifier probleme panne bug casse marche plus"},
+        {"Santé du matériel", "Usure de la batterie, état SMART des disques", "tools", "", "activity",
+         "sante batterie usure cycles disque ssd smart etat panne"},
         {"Retirer un outil", "Désinstaller ce qu'un outil de la boîte à outils a ajouté (codecs, Wine, pilotes…)",
          "tools", "", "trash",
          "retirer desinstaller supprimer enlever outil outils codecs wine gaming pilote java podman docker "

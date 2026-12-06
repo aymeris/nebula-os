@@ -809,7 +809,14 @@ void MainWindow::operationToast(Operation* op, bool ok) {
 
 // ── actions ───────────────────────────────────────────────────────
 void MainWindow::runTool(const QString& toolId) {
-    if (const Tool* t = findTool(toolId)) m_backend->runTool(*t);
+    const Tool* t = findTool(toolId);
+    if (!t) return;
+    if (t->shell.startsWith(QLatin1String("nebula:search:"))) {  // guide vers des apps du catalogue
+        m_search->setText(t->shell.mid(14));
+        doSearch();
+        return;
+    }
+    m_backend->runTool(*t);
 }
 
 void MainWindow::installPack(const Pack& pack) {

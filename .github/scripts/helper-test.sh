@@ -36,10 +36,18 @@ while read -r a; do
 	done
 done < <("$H" --list-auto)
 
+echo "── 1 ter. Réglages à un argument"
+"$H" --dry-run clean-frequency weekly >/dev/null && ok "clean-frequency weekly" || ko "clean-frequency weekly"
+code=0; "$H" --dry-run battery-limit 80 >/dev/null 2>&1 || code=$?
+[ "$code" = 0 ] || [ "$code" = 1 ] && ok "battery-limit 80 (code $code : 1 = pas de batterie compatible)" || ko "battery-limit 80 (code $code)"
+"$H" --dry-run battery-limit apply >/dev/null && ok "battery-limit apply (silencieux sans réglage)" || ko "battery-limit apply"
+
 echo "── 2. Arguments piégés refusés"
 for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all extra" "remove" "remove inconnue" \
 	"remove update-all" "remove firewall" "remove codecs extra" "auto" "auto firewall" "auto firewall peut-etre" \
-	"auto inconnue on" "auto firewall on extra"; do
+	"auto inconnue on" "auto firewall on extra" "battery-limit" "battery-limit 59" "battery-limit 101" \
+	"battery-limit 080" "battery-limit 80 x" "battery-limit -1" "clean-frequency" "clean-frequency hourly" \
+	"clean-frequency weekly x" "remove doctor" "remove health"; do
 	# shellcheck disable=SC2086
 	if "$H" --dry-run $bad >/dev/null 2>&1; then ko "accepté à tort : « $bad »"; else ok "refusé : « $bad »"; fi
 done

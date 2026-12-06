@@ -1,0 +1,9 @@
+[Unit]
+Description=Nébula OS — nettoyage automatique (paquets inutiles, caches, journaux)
+ConditionPathExists=!/run/live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/nebula-helper clean
+Nice=19
+IOSchedulingClass=idle
