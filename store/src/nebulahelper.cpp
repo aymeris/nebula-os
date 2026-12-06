@@ -566,7 +566,8 @@ const QString kSessionConf = "/etc/sddm.conf.d/zz-nebula-session.conf";
 void doConsole() {
     aptRefresh();
     say("Mode console : Steam en plein écran, comme une console de salon");
-    installOpt({"gamescope"});
+    // gamescope n'existe que dans trixie-backports
+    if (!installed("gamescope") && aptInstallFrom("trixie-backports", {"gamescope"}) != 0) installOpt({"gamescope"});
     if (!g_dry && !has("gamescope")) die("gamescope n'a pas pu être installé.");
     writeFile(kConsoleSession,
               "[Desktop Entry]\nType=Application\nName=Nébula Console\n"

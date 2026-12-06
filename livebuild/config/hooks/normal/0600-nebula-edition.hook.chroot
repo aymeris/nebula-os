@@ -34,7 +34,9 @@ lite)
 	sed -i -e '/^com\.valvesoftware\.Steam$/d' -e '/^org\.vinegarhq\.Sober$/d' -e '/^com\.discordapp\.Discord$/d' "$FLATPAKS"
 	;;
 gaming)
-	# mode console prêt (même fichier que l'outil « Mode console » ; retirable depuis le store)
+	# mode console prêt (même fichier que l'outil « Mode console » ; retirable depuis le store).
+	# gamescope n'existe que dans trixie-backports (activé par le hook 0500).
+	apt-get install -y -t trixie-backports gamescope
 	install -d /usr/share/wayland-sessions /var/lib/nebula/tools
 	cat > /usr/share/wayland-sessions/nebula-console.desktop <<'EOF'
 [Desktop Entry]
