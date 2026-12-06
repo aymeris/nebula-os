@@ -110,6 +110,12 @@ public:
     // Point d'accès Wi-Fi (NetworkManager, sans root)
     bool hasWifi() const;
     void setHotspot(bool on, const QString& ssid = {}, const QString& password = {});
+    // Contrôle parental : comptes non administrateurs et leurs horaires (« 08-21 », vide = sans limite)
+    struct ChildAccount {
+        QString user, name, hours;
+    };
+    QList<ChildAccount> childAccounts() const;
+    void setChildHours(const QString& user, const QString& hours);
     // Paquets .deb ouverts depuis l'explorateur (installés par le helper, retirables)
     void installDeb(const QString& path);
     void removeDeb(const QString& pkg);
@@ -148,6 +154,7 @@ private:
     int m_demoBattery = 0;
     bool m_hotspot = false;
     QStringList m_demoDebs;
+    QHash<QString, QString> m_demoParental;
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;

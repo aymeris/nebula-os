@@ -3,8 +3,8 @@
 # Une hausse justifiée (nouvelle fonction) : mettre à jour la valeur ici, avec la raison dans le commit.
 first_frame_ms 52.5
 rss_kib 73136
-size_store_bytes 2093352
+size_store_bytes 2364448
 size_helper_bytes 102264
-size_nebula_helper_bytes 226600
+size_nebula_helper_bytes 236528
 size_nebula_system_bytes 228616
 size_nebula_cli_bytes 158608

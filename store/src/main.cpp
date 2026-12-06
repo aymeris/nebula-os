@@ -15,6 +15,7 @@
 #include <QPropertyAnimation>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QWheelEvent>
 #include <functional>
@@ -272,6 +273,25 @@ static int runSelfTest(const QString& reportPath) {
                   sanitizeSetting("potd_provider", "evil.example").toString() == "bing" &&
                   sanitizeSetting("widget_perf", "true").toBool() == false,
               "réglages du lot D : valeurs piégées remplacées");
+    }
+    {
+        // « redémarrage nécessaire » sur un faux système
+        QTemporaryDir root;
+        const QString r = root.path();
+        QDir().mkpath(r + "/boot");
+        QDir().mkpath(r + "/run");
+        QFile k(r + "/boot/vmlinuz-6.12.9-amd64");
+        k.open(QIODevice::WriteOnly);
+        k.close();
+        QString why;
+        check(!Library::rebootNeeded(&why, r, "6.12.9-amd64"), "redémarrage : noyau à jour, rien à signaler");
+        check(Library::rebootNeeded(&why, r, "6.12.8-amd64") && why.contains("6.12.9-amd64"),
+              "redémarrage : nouveau noyau détecté");
+        QFile flag(r + "/run/reboot-required");
+        flag.open(QIODevice::WriteOnly);
+        flag.close();
+        check(Library::rebootNeeded(&why, r, "6.12.9-amd64"), "redémarrage : /run/reboot-required détecté");
+        check(!Library::rebootNeeded(nullptr, r + "/absent", "6.12.9-amd64"), "redémarrage : système sans /boot");
     }
 
     report << QString() << QStringLiteral("%1 échec(s)").arg(failures);

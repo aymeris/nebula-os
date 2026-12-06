@@ -58,6 +58,13 @@ dpkg-deb --build "$DEB/p" "$DEB/core.deb" >/dev/null
 "$H" --dry-run remove-deb nebula-test-paquet >/dev/null 2>&1 && ko "remove-deb hors liste accepté" || ok "remove-deb hors liste refusé"
 rm -rf "$DEB"
 
+echo "── 1 quinquies. Contrôle parental (simulation)"
+id enfanttest >/dev/null 2>&1 || sudo useradd -M -s /bin/bash enfanttest
+for v in 08-21 07-20 09-24 off; do
+	"$H" --dry-run parental-hours enfanttest "$v" >/dev/null 2>&1 && ok "parental-hours enfanttest $v" || ko "parental-hours enfanttest $v"
+done
+"$H" --list-parental >/dev/null && ok "--list-parental" || ko "--list-parental"
+
 echo "── 2. Arguments piégés refusés"
 for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all extra" "remove" "remove inconnue" \
 	"remove update-all" "remove firewall" "remove codecs extra" "auto" "auto firewall" "auto firewall peut-etre" \
@@ -65,7 +72,7 @@ for bad in "" "inconnue" "x; reboot" "../../bin/sh" "--list extra" "update-all e
 	"battery-limit 080" "battery-limit 80 x" "battery-limit -1" "clean-frequency" "clean-frequency hourly" \
 	"clean-frequency weekly x" "remove doctor" "remove health" "install-deb" "install-deb paquet.deb" \
 	"install-deb /tmp/x.txt" "install-deb /tmp/../etc/x.deb" "install-deb /a.deb /b.deb" "remove-deb" \
-	"remove-deb ../x" "remove-deb Paquet" "remove-deb a;b"; do
+	"remove-deb ../x" "remove-deb Paquet" "remove-deb a;b" "parental-hours" "parental-hours enfanttest" 	"parental-hours root 08-21" "parental-hours enfanttest 21-08" "parental-hours enfanttest 8-21" 	"parental-hours enfanttest 08-25" "parental-hours enfanttest 08-21 x" "parental-hours inconnu 08-21" 	"parental-hours ../x 08-21" "parental-hours enfanttest 08:21" "auto guest-session peut-etre"; do
 	# shellcheck disable=SC2086
 	if "$H" --dry-run $bad >/dev/null 2>&1; then ko "accepté à tort : « $bad »"; else ok "refusé : « $bad »"; fi
 done

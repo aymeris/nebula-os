@@ -1,0 +1,3 @@
+# Nébula OS : préinstallé, retirable depuis Nébula Store (Boîte à outils)
+pkg:plasma-vault
+pkg:gocryptfs

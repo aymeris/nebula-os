@@ -12,6 +12,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QThreadPool>
 
 #include "backend.h"
@@ -224,6 +225,26 @@ bool setUpdateHour(int hour) {
     }
     QProcess::startDetached(QStringLiteral("systemctl"), {"--user", "daemon-reload"});
     return ok;
+}
+
+bool rebootNotify() { return prefs().value("rebootNotify", true).toBool(); }
+void setRebootNotify(bool on) { prefs().setValue("rebootNotify", on); }
+
+bool rebootNeeded(QString* why, const QString& root, const QString& runningKernel) {
+    if (QFileInfo::exists(root + "/run/reboot-required")) {
+        if (why) *why = QStringLiteral("Des mises à jour demandent un redémarrage.");
+        return true;
+    }
+    // noyau le plus récent installé (date du fichier) différent du noyau en cours
+    const QString running = runningKernel.isEmpty() ? QSysInfo::kernelVersion() : runningKernel;
+    QFileInfo newest;
+    for (const QFileInfo& fi : QDir(root + "/boot").entryInfoList({"vmlinuz-*"}, QDir::Files))
+        if (!newest.exists() || fi.lastModified() > newest.lastModified()) newest = fi;
+    if (!newest.exists() || running.isEmpty()) return false;
+    const QString version = newest.fileName().mid(8);
+    if (version == running) return false;
+    if (why) *why = QStringLiteral("Le noyau %1 est installé : redémarrez pour l'utiliser.").arg(version);
+    return true;
 }
 
 static QString associationOverride() {

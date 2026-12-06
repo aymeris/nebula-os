@@ -62,7 +62,7 @@ for f in "$INC"/usr/share/nebula/*; do
 	[ -f "$f" ] && copy "usr/share/nebula/$(basename "$f")" 644
 done
 for f in "$INC"/usr/share/polkit-1/actions/org.nebula.*.policy "$INC"/usr/share/applications/nebula-*.desktop \
-	"$INC"/usr/lib/systemd/system/nebula-*; do
+	"$INC"/usr/lib/systemd/system/nebula-* "$INC"/usr/share/pam-configs/nebula-*; do
 	[ -f "$f" ] && copy "${f#"$INC"/}" 644
 done
 for w in "$INC"/usr/share/plasma/plasmoids/org.nebula.*; do

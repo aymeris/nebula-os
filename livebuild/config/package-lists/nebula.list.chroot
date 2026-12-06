@@ -125,3 +125,7 @@ rfkill
 bibata-cursor-theme
 dmz-cursor-theme
 plasma-wallpapers-addons
+# Système (lot E) : préinstallés mais retirables depuis le store
+kdeconnect
+plasma-vault
+gocryptfs

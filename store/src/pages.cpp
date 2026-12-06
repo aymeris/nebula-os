@@ -18,6 +18,7 @@
 #include <QPainterPath>
 #include <QRegularExpression>
 #include <QPointer>
+#include <QProcess>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
@@ -460,6 +461,7 @@ ToolsPage::ToolsPage(MainWindow* win) {
     lay->addWidget(packGrid(win));
     automationsSection(win);
     devicesSection(win);
+    parentalSection(win);
     storeSection(win);
     lay->addStretch(1);
 }
@@ -514,6 +516,32 @@ void ToolsPage::automationsSection(MainWindow* win) {
     lay->addWidget(card);
 }
 
+// Contrôle parental : horaires de connexion par compte enfant (le filtre familial est dans Automatismes)
+void ToolsPage::parentalSection(MainWindow* win) {
+    Backend* b = win->backend();
+    if (isLiveSession() && !b->demo()) return;
+    auto* card = new SettingsCard("Contrôle parental", "Horaires de connexion des comptes enfants (jamais des administrateurs)",
+                                  "clock", "#22c55e", "#f59e0b");
+    const QList<Backend::ChildAccount> kids = b->childAccounts();
+    if (kids.isEmpty()) {
+        QPushButton* users = makeButton("Créer un compte", "ghost", "plus", "#e6e8f5");
+        connect(users, &QPushButton::clicked, this, [] { QProcess::startDetached("systemsettings", {"kcm_users"}); });
+        card->row("Aucun compte enfant", "Créez d'abord un compte « standard » (pas administrateur) pour l'enfant", users);
+    }
+    for (const Backend::ChildAccount& k : kids) {
+        auto* sg = new Segmented({{"off", "Sans limite"}, {"07-20", "7–20 h"}, {"08-21", "8–21 h"}, {"09-22", "9–22 h"}},
+                                 k.hours.isEmpty() ? QStringLiteral("off") : k.hours);
+        sg->setAccessibleName(QStringLiteral("Horaires de %1").arg(k.name));
+        connect(sg, &Segmented::changed, this, [b, user = k.user](const QVariant& v) { b->setChildHours(user, v.toString()); });
+        card->row(k.name, k.hours.isEmpty() ? QStringLiteral("Peut se connecter à toute heure")
+                                            : QStringLiteral("Connexion possible de %1 h à %2 h (vérifiée à chaque connexion)")
+                                                  .arg(k.hours.left(2).toInt()).arg(k.hours.mid(3, 2).toInt()),
+                  sg);
+    }
+    lay->addSpacing(28);
+    lay->addWidget(card);
+}
+
 // Préférences du store lui-même
 void ToolsPage::storeSection(MainWindow* win) {
     auto* card = new SettingsCard("Nébula Store", "Comment le store se comporte", "store", "#8b5cf6", "#22d3ee");
@@ -530,6 +558,10 @@ void ToolsPage::storeSection(MainWindow* win) {
         assoc->setChecked(!on);
         win->toast()->showMessage("Réglage impossible à enregistrer", false);
     });
+    auto* reboot = new ToggleSwitch(Library::rebootNotify());
+    reboot->setAccessibleName("Prévenir quand un redémarrage est nécessaire");
+    connect(reboot, &ToggleSwitch::toggled, this, [](bool on) { Library::setRebootNotify(on); });
+    card->row("Prévenir quand il faut redémarrer", "Une notification après une mise à jour du noyau ou du système", reboot);
     card->row("Ouvrir les .deb et AppImage", "Double-clic dans l'explorateur : le store explique, demande confirmation, "
                                              "puis installe (.deb) ou lance (AppImage)", assoc);
     lay->addSpacing(28);

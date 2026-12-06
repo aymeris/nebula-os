@@ -96,6 +96,16 @@ const QList<SettingEntry>& settingsIndex() {
          "installed", "", "heart",
          "souhaits envies plus tard historique journal exporter importer liste sauvegarder applications cle usb hors ligne "
          "sans internet copier autre pc"},
+        {"Contrôle parental", "Horaires de connexion des enfants et filtre familial", "tools", "Contrôle parental", "clock",
+         "parental controle enfant enfants horaires heure limite temps ecran filtre familial adulte site bloquer"},
+        {"Session invité", "Un compte sans mot de passe, effacé à la déconnexion", "tools", "Automatismes", "user",
+         "invite invité guest session compte visiteur ami temporaire efface"},
+        {"Double démarrage Windows", "Horloge compatible Windows et Windows dans le menu de démarrage", "tools",
+         "Automatismes", "monitor", "dual boot double demarrage windows heure decalee horloge grub menu os-prober"},
+        {"Redémarrage nécessaire", "Être prévenu quand une mise à jour demande de redémarrer", "tools", "Nébula Store",
+         "refresh", "redemarrer redemarrage reboot noyau kernel notification mise jour"},
+        {"VPN et vie privée", "Mullvad VPN, OpenSnitch, coffres-forts chiffrés", "tools", "", "shield",
+         "vpn mullvad opensnitch pare-feu applicatif coffre fort chiffre vault vie privee securite"},
         {"Retirer un outil", "Désinstaller ce qu'un outil de la boîte à outils a ajouté (codecs, Wine, pilotes…)",
          "tools", "", "trash",
          "retirer desinstaller supprimer enlever outil outils codecs wine gaming pilote java podman docker "

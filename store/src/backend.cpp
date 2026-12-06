@@ -317,6 +317,14 @@ const QVector<Backend::Automation>& Backend::automations() {
         {"autotune", "Optimisation automatique au démarrage",
          "Adapte le système à votre matériel à chaque démarrage (portable, carte graphique, SSD…)"},
         {"firewall", "Pare-feu", "Bloque les connexions entrantes non sollicitées (KDE Connect et LocalSend autorisés)"},
+        {"parental-dns", "Filtre familial",
+         "Bloque les sites pour adultes et malveillants sur tout le PC (DNS Cloudflare for Families)"},
+        {"guest-session", "Session invité",
+         "Un compte « Invité » sans mot de passe sur l'écran de connexion, entièrement effacé à la déconnexion"},
+        {"rtc-local", "Horloge compatible Windows",
+         "Double démarrage : évite que Windows et Nébula OS affichent une heure différente"},
+        {"os-prober", "Windows dans le menu de démarrage",
+         "Double démarrage : les autres systèmes installés apparaissent au démarrage du PC"},
         {"auto-clean", "Nettoyage automatique",
          "Supprime régulièrement les paquets inutiles, les caches et les vieux journaux (fréquence ci-dessous)"},
     };
@@ -333,6 +341,9 @@ bool Backend::automationAvailable(const QString& id) const {
     if (isLiveSession()) return false;  // clé USB : les changements seraient perdus au redémarrage
     if (id == "snapshots") return QFileInfo::exists("/etc/snapper/configs/root");
     if (id == "nebula-repo") return QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg");
+    // double démarrage : proposé seulement si Windows est présent (ou si le réglage est déjà actif)
+    if (id == "rtc-local" || id == "os-prober")
+        return QFileInfo::exists("/boot/efi/EFI/Microsoft") || automationOn(id);
     return true;
 }
 
@@ -350,6 +361,10 @@ bool Backend::automationOn(const QString& id) const {
                !readSmall("/etc/default/snapper").contains("DISABLE_APT_SNAPSHOT=\"yes\"");
     if (id == "autotune") return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/nebula-autotune.service");
     if (id == "auto-clean") return QFileInfo::exists("/etc/systemd/system/timers.target.wants/nebula-clean.timer");
+    if (id == "parental-dns") return QFileInfo::exists("/etc/NetworkManager/conf.d/90-nebula-parental.conf");
+    if (id == "guest-session") return QFileInfo::exists("/etc/systemd/system/home-invite.mount");
+    if (id == "rtc-local") return readSmall("/etc/adjtime").contains("LOCAL");
+    if (id == "os-prober") return QFileInfo::exists("/etc/default/grub.d/90-nebula-os-prober.cfg");
     if (id == "firewall") {
         static const QRegularExpression re(R"(^\s*ENABLED\s*=\s*yes)", QRegularExpression::MultilineOption);
         return re.match(QString::fromUtf8(readSmall("/etc/ufw/ufw.conf"))).hasMatch();
@@ -444,6 +459,54 @@ void Backend::copyAppsToUsb(const QString& mountPath, const QStringList& appIds)
                           QStringList{flatpak, "create-usb", "--user", "--allow-partial", mountPath} + ids, QString(), "download"));
 }
 
+QList<Backend::ChildAccount> Backend::childAccounts() const {
+    QList<ChildAccount> out;
+    if (m_demo) {
+        out.append({"lea", "Léa", m_demoParental.value("lea")});
+        return out;
+    }
+    // administrateurs (sudo, adm, wheel) : jamais limités
+    QSet<QString> admins;
+    for (const QByteArray& l : readSmall("/etc/group").split('\n')) {
+        const QList<QByteArray> f = l.split(':');
+        if (f.size() >= 4 && (f[0] == "sudo" || f[0] == "adm" || f[0] == "wheel"))
+            for (const QByteArray& u : f[3].split(',')) admins.insert(QString::fromUtf8(u.trimmed()));
+    }
+    QHash<QString, QString> rules;
+    bool in = false;
+    for (const QByteArray& l : readSmall("/etc/security/time.conf").split('\n')) {
+        if (l.startsWith("# >>> Nébula OS")) in = true;
+        else if (l.startsWith("# <<< Nébula OS")) in = false;
+        else if (in) {
+            const QList<QByteArray> f = l.trimmed().split(';');
+            if (f.size() == 4 && f[3].startsWith("Al") && f[3].size() == 11)
+                rules.insert(QString::fromUtf8(f[2]), QString::fromUtf8(f[3].mid(2, 2) + "-" + f[3].mid(7, 2)));
+        }
+    }
+    for (const QByteArray& l : readSmall("/etc/passwd").split('\n')) {
+        const QList<QByteArray> f = l.split(':');
+        if (f.size() < 7) continue;
+        const uint uid = f[2].toUInt();
+        const QString user = QString::fromUtf8(f[0]);
+        if (uid < 1000 || uid >= 60000 || f[6].endsWith("nologin") || f[6].endsWith("false") || admins.contains(user) ||
+            user == QLatin1String("invite"))
+            continue;
+        const QString full = QString::fromUtf8(f[4]).section(',', 0, 0);
+        QString hours = rules.value(user);
+        if (hours.endsWith(QLatin1String("23"))) hours = hours.left(3) + "24";  // 23 h 59 affiché « 24 h »
+        out.append({user, full.isEmpty() ? user : full, hours});
+    }
+    return out;
+}
+
+void Backend::setChildHours(const QString& user, const QString& hours) {
+    static const QRegularExpression userRe("^[a-z_][a-z0-9_-]{0,31}$");
+    static const QRegularExpression hoursRe("^(off|([01][0-9]|2[0-4])-([01][0-9]|2[0-4]))$");
+    if (!userRe.match(user).hasMatch() || !hoursRe.match(hours).hasMatch()) return;
+    enqueue(new Operation("tool-parental", QStringLiteral("Horaires de %1").arg(user),
+                          {"pkexec", TOOLS_HELPER, "parental-hours", user, hours}, QString(), "clock"));
+}
+
 bool Backend::hasWifi() const {
     if (m_demo) return true;
     for (const QString& n : QDir("/sys/class/net").entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::System))
@@ -531,6 +594,7 @@ void Backend::runDemo(Operation* op) {
         {"tool-clean", {"Application du réglage…"}},
         {"tool-battery", {"Application du réglage…"}},
         {"hotspot", {"Configuration du Wi-Fi…"}},
+        {"tool-parental", {"Application des horaires…"}},
         {"tool-deb", {"Vérification du paquet…", "Installation des dépendances…", "Configuration…"}},
         {"usb", {"Préparation de la clé…", "Copie des applications…", "Copie des runtimes…"}},
         {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
@@ -571,6 +635,7 @@ void Backend::finish(Operation* op, bool ok) {
         if (op->kind == "tool-remove") m_demoTools.remove(op->argv.last());
         else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
         else if (op->kind == "tool-clean") m_demoClean = op->argv.last();
+        else if (op->kind == "tool-parental") m_demoParental.insert(op->argv.at(3), op->argv.last() == "off" ? QString() : op->argv.last());
         else if (op->kind == "tool-battery") m_demoBattery = op->argv.last() == "off" ? 0 : op->argv.last().toInt();
         else if (op->kind == "tool-deb" && op->argv.at(2) == "remove-deb") m_demoDebs.removeAll(op->argv.last());
         else if (op->kind == "tool-deb") m_demoDebs << QFileInfo(op->argv.last()).completeBaseName().section('_', 0, 0).toLower();

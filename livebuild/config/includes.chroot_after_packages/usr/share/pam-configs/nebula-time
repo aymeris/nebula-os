@@ -1,0 +1,6 @@
+Name: Nébula OS — horaires autorisés (contrôle parental)
+Default: no
+Priority: 0
+Account-Type: Additional
+Account:
+	required			pam_time.so

@@ -17,6 +17,7 @@
 // qu'elle a réellement ajoutés (pas ceux déjà présents) et les fichiers qu'elle a écrits. Le retrait
 // marque ces paquets « automatiques » puis lance autoremove : un paquet utilisé par autre chose
 // reste installé. Les fichiers notés sont supprimés.
+#include <algorithm>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -137,7 +138,7 @@ const QSet<QString>& removableFiles() {
         "/etc/modprobe.d/nebula-nvidia.conf",        "/etc/default/grub.d/91-nebula-amdgpu.cfg",
         "/etc/environment.d/90-nebula-rusticl.conf", "/etc/sysctl.d/80-nebula-gaming.conf",
         "/etc/systemd/zram-generator.conf",          "/etc/apt/sources.list.d/waydroid.sources",
-        "/usr/share/keyrings/waydroid.gpg"};
+        "/usr/share/keyrings/waydroid.gpg",          "/etc/apt/sources.list.d/mullvad.sources"};
     return s;
 }
 
@@ -497,6 +498,161 @@ void doInputRemapper() {
     installOpt({"input-remapper"});
     run({"systemctl", "enable", "--now", "input-remapper.service"});
     print("Ouvrez « Input Remapper » dans le menu pour réattribuer vos boutons.");
+}
+
+// ── Lot E : système ──────────────────────────────────────────────────
+// KDE Connect et Plasma Vault sont préinstallés ; le journal de retrait est créé dans l'ISO
+// (/var/lib/nebula/tools/kdeconnect.list, vault.list) : « Retirer » fonctionne dès le premier jour.
+void doKdeConnect() {
+    aptRefresh();
+    say("KDE Connect : téléphone et PC ensemble (notifications, fichiers, presse-papiers, télécommande)");
+    installOpt({"kdeconnect"});
+    if (has("ufw")) {
+        runQuiet({"ufw", "allow", "1714:1764/udp", "comment", "KDEConnect"});
+        runQuiet({"ufw", "allow", "1714:1764/tcp", "comment", "KDEConnect"});
+    }
+    print("Installez « KDE Connect » sur votre téléphone (Play Store, F-Droid ou App Store), puis associez-le.");
+}
+
+void doVault() {
+    aptRefresh();
+    say("Coffres-forts Plasma Vault : dossiers chiffrés, ouverts par mot de passe");
+    installOpt({"plasma-vault", "gocryptfs"});
+    print("Icône cadenas de la barre des tâches › « Créer un nouveau coffre ».");
+}
+
+void doOpenSnitch() {
+    aptRefresh();
+    say("OpenSnitch : pare-feu applicatif (demande l'autorisation avant qu'un programme se connecte)");
+    installOpt({"opensnitch", "python3-opensnitch-ui"});
+    print("Ouvrez « OpenSnitch » dans le menu. Pour le mettre en pause : « Retirer » ou désactivez-le dans sa fenêtre.");
+}
+
+// Mullvad VPN : dépôt officiel, signé par la clé de Mullvad embarquée dans Nébula OS
+// (empreinte A119 8702 FC3E 0A09 A9AE 5B75 D5A1 D4F2 66DE 8DDF, vérifiée à l'ajout dans le projet).
+void doMullvad() {
+    const QString key = "/usr/share/nebula/mullvad-keyring.asc";
+    if (!g_dry && !QFileInfo::exists(key)) die("Clé du dépôt Mullvad absente : réinstallez le paquet nebula-os-core.");
+    say("Ajout du dépôt officiel de Mullvad VPN (signé)");
+    writeFile("/etc/apt/sources.list.d/mullvad.sources",
+              "Types: deb\nURIs: https://repository.mullvad.net/deb/stable\nSuites: stable\nComponents: main\n"
+              "Architectures: amd64\nSigned-By: /usr/share/nebula/mullvad-keyring.asc\n");
+    g_refreshed = false;
+    aptRefresh();
+    say("Installation de Mullvad VPN");
+    recordNew({"mullvad-vpn"});
+    if (apt({"install", "mullvad-vpn"}) != 0) die("L'installation de Mullvad VPN a échoué");
+    print("Ouvrez « Mullvad VPN » dans le menu et entrez votre numéro de compte Mullvad.");
+}
+
+// Horaires autorisés (contrôle parental) : pam_time, dans un bloc géré de /etc/security/time.conf.
+// Refusé pour un compte administrateur (on ne peut pas s'enfermer dehors).
+const QString kTimeConf = "/etc/security/time.conf";
+const QByteArray kTimeBegin = "# >>> Nébula OS : contrôle parental (géré par Nébula Store)";
+const QByteArray kTimeEnd = "# <<< Nébula OS";
+
+QStringList parentalRules() {
+    QStringList rules;
+    QFile f(kTimeConf);
+    if (f.size() > 256 * 1024 || !f.open(QIODevice::ReadOnly)) return rules;
+    bool in = false;
+    for (const QByteArray& l : f.readAll().split('\n')) {
+        if (l == kTimeBegin) in = true;
+        else if (l == kTimeEnd) in = false;
+        else if (in && !l.trimmed().isEmpty()) rules << QString::fromUtf8(l.trimmed());
+    }
+    return rules;
+}
+
+int doParentalHours(const QString& user, const QString& hours) {
+    static const QRegularExpression userRe("^[a-z_][a-z0-9_-]{0,31}$");
+    static const QRegularExpression hoursRe("^([01][0-9]|2[0-4])-([01][0-9]|2[0-4])$");
+    if (!userRe.match(user).hasMatch()) die("Nom de compte invalide.");
+    const QStringList pw = capture({"getent", "passwd", user}).trimmed().split(':');
+    const uint uid = pw.value(2).toUInt();
+    if (pw.size() < 7 || uid < 1000 || uid >= 60000) die("Ce compte n'est pas un compte utilisateur ordinaire.");
+    const QStringList groups = capture({"id", "-nG", user}).split(' ', Qt::SkipEmptyParts);
+    for (const QString& g : {"sudo", "adm", "wheel", "root"})
+        if (groups.contains(g)) die("Ce compte est administrateur : les horaires ne s'appliquent qu'aux comptes enfants.");
+    QString rule;
+    if (hours != "off") {
+        const auto m = hoursRe.match(hours);
+        const int from = m.captured(1).toInt(), to = m.captured(2).toInt();
+        if (!m.hasMatch() || from >= to) die("Horaires invalides (exemple : 08-21).");
+        rule = QStringLiteral("*;*;%1;Al%2-%3").arg(user).arg(from * 100, 4, 10, QChar('0')).arg(to == 24 ? 2359 : to * 100, 4, 10, QChar('0'));
+    }
+    QStringList rules = parentalRules();
+    rules.erase(std::remove_if(rules.begin(), rules.end(), [&user](const QString& r) { return r.section(';', 2, 2) == user; }), rules.end());
+    if (!rule.isEmpty()) rules << rule;
+    // réécrit time.conf : tout ce qui est hors du bloc Nébula est conservé tel quel
+    QByteArray out;
+    QFile f(kTimeConf);
+    if (f.size() < 256 * 1024 && f.open(QIODevice::ReadOnly)) {
+        bool in = false;
+        for (const QByteArray& l : f.readAll().split('\n')) {
+            if (l == kTimeBegin) in = true;
+            else if (l == kTimeEnd) in = false;
+            else if (!in) out += l + '\n';
+        }
+        f.close();
+    }
+    while (out.endsWith("\n\n")) out.chop(1);
+    if (!rules.isEmpty()) out += kTimeBegin + '\n' + rules.join('\n').toUtf8() + '\n' + kTimeEnd + '\n';
+    writeFile(kTimeConf, out, false);
+    run({"pam-auth-update", "--package", rules.isEmpty() ? "--disable" : "--enable", "nebula-time"});
+    say(rule.isEmpty() ? QStringLiteral("%1 : plus de limite d'horaires").arg(user)
+                       : QStringLiteral("%1 : connexion autorisée de %2 h à %3 h (vérifiée à chaque connexion)")
+                             .arg(user, hours.section('-', 0, 0), hours.section('-', 1, 1)));
+    return 0;
+}
+
+// Session invité : compte « invite » sans mot de passe, dossier en mémoire (tmpfs) remis à zéro
+// à chaque déconnexion. Créé et supprimé uniquement par cet interrupteur.
+const QString kGuestMount = "/etc/systemd/system/home-invite.mount";
+
+void guestSession(bool on) {
+    const QStringList pw = capture({"getent", "passwd", "invite"}).trimmed().split(':');
+    const bool exists = pw.size() >= 7;
+    if (exists && !pw.at(4).contains("Nébula")) die("Un compte « invite » existe déjà sur ce PC : il n'a pas été créé par Nébula OS.");
+    if (!on) {
+        say("Session invité désactivée");
+        run({"systemctl", "disable", "--now", "home-invite.mount"});
+        if (exists) {
+            run({"userdel", "invite"});
+            if (!g_dry) {
+                QFile::remove(QStringLiteral("/etc/systemd/system/user@%1.service.d/nebula-guest.conf").arg(pw.at(2)));
+                QDir().rmdir(QStringLiteral("/etc/systemd/system/user@%1.service.d").arg(pw.at(2)));
+            }
+        }
+        if (!g_dry) {
+            QFile::remove(kGuestMount);
+            QFile::remove("/etc/systemd/logind.conf.d/90-nebula-guest.conf");
+            QDir().rmdir("/home/invite");
+        }
+        run({"systemctl", "daemon-reload"});
+        return;
+    }
+    say("Session invité : un compte « Invité » sans mot de passe, effacé à chaque déconnexion");
+    if (!exists) run({"useradd", "--create-home", "--comment", "Invité (Nébula)", "--shell", "/bin/bash", "invite"});
+    run({"passwd", "--delete", "invite"});
+    const QStringList now = capture({"getent", "passwd", "invite"}).trimmed().split(':');
+    const QString uid = now.value(2, g_dry ? "1999" : QString()), gid = now.value(3, g_dry ? "1999" : QString());
+    if (uid.toUInt() < 1000) die("Création du compte invité impossible.");
+    writeFile(kGuestMount, QStringLiteral("[Unit]\nDescription=Nébula OS — dossier de la session invité (effacé à chaque déconnexion)\n\n"
+                                          "[Mount]\nWhat=tmpfs\nWhere=/home/invite\nType=tmpfs\n"
+                                          "Options=mode=0700,uid=%1,gid=%2,size=25%%,nosuid,nodev\n\n"
+                                          "[Install]\nWantedBy=multi-user.target\n").arg(uid, gid).toUtf8(), false);
+    writeFile("/etc/systemd/logind.conf.d/90-nebula-guest.conf",
+              "# Nébula OS : les programmes de l'invité s'arrêtent à sa déconnexion\n[Login]\nKillUserProcesses=yes\nKillOnlyUsers=invite\n",
+              false);
+    // à l'ouverture : copie du dossier modèle ; à la fermeture : dossier en mémoire recréé à vide
+    writeFile(QStringLiteral("/etc/systemd/system/user@%1.service.d/nebula-guest.conf").arg(uid),
+              "[Service]\nExecStartPre=+/usr/bin/cp -rT /etc/skel /home/invite\n"
+              "ExecStartPre=+/usr/bin/chown -R invite:invite /home/invite\n"
+              "ExecStopPost=+/usr/bin/systemctl --no-block restart home-invite.mount\n", false);
+    run({"systemctl", "daemon-reload"});
+    run({"systemctl", "enable", "--now", "home-invite.mount"});
+    print("« Invité » apparaît sur l'écran de connexion (sans mot de passe). Tout est effacé à la déconnexion.");
 }
 
 void doCoreCtrl() {
@@ -989,6 +1145,10 @@ const QMap<QString, Action>& actions() {
         {"android-mirror", {doAndroidMirror, true}},
         {"photorec", {doPhotorec, true}},
         {"iphone", {doIphone, true}},
+        {"kdeconnect", {doKdeConnect, true}},
+        {"vault", {doVault, true}},
+        {"opensnitch", {doOpenSnitch, true}},
+        {"mullvad", {doMullvad, true}},
         {"doctor", {doDoctor, false}},
         {"health", {doHealth, false}},
         {"report", {[] { script({"/usr/lib/nebula/report"}); }, false}},
@@ -1053,6 +1213,36 @@ int doAuto(const QString& name, bool on) {
     } else if (name == "autotune") {
         say(on ? "Optimisation automatique au démarrage activée" : "Optimisation automatique au démarrage désactivée");
         run({"systemctl", on ? "enable" : "disable", "nebula-autotune.service"});
+    } else if (name == "parental-dns") {
+        // DNS familial de Cloudflare (bloque les sites adultes et malveillants) pour tout le PC
+        const QString conf = "/etc/NetworkManager/conf.d/90-nebula-parental.conf";
+        if (on) {
+            say("Filtre familial activé (DNS Cloudflare for Families : sites adultes et malveillants bloqués)");
+            writeFile(conf, "# Nébula OS : filtre familial (Nébula Store › Boîte à outils)\n[global-dns-domain-*]\n"
+                            "servers=1.1.1.3,1.0.0.3,2606:4700:4700::1113,2606:4700:4700::1003\n", false);
+        } else {
+            say("Filtre familial désactivé");
+            if (!g_dry) QFile::remove(conf);
+        }
+        run({"systemctl", "reload", "NetworkManager"});
+    } else if (name == "guest-session") {
+        guestSession(on);
+    } else if (name == "rtc-local") {
+        say(on ? "Horloge à l'heure locale (comme Windows) : plus de décalage d'heure en double démarrage"
+               : "Horloge en temps universel (réglage normal de Linux)");
+        run({"timedatectl", "set-local-rtc", on ? "1" : "0", "--adjust-system-clock"});
+    } else if (name == "os-prober") {
+        const QString conf = "/etc/default/grub.d/90-nebula-os-prober.cfg";
+        if (on) {
+            say("Recherche des autres systèmes (Windows…) dans le menu de démarrage");
+            installOpt({"os-prober"});
+            writeFile(conf, "# Nébula OS : Windows et les autres systèmes apparaissent dans le menu de démarrage\n"
+                            "GRUB_DISABLE_OS_PROBER=false\n", false);
+        } else {
+            say("Menu de démarrage : seulement Nébula OS");
+            if (!g_dry) QFile::remove(conf);
+        }
+        run({"update-grub"});
     } else if (name == "auto-clean") {
         say(on ? "Nettoyage automatique activé (paquets inutiles, caches, journaux)" : "Nettoyage automatique désactivé");
         run({"systemctl", on ? "enable" : "disable", "--now", "nebula-clean.timer"});
@@ -1075,7 +1265,7 @@ int doAuto(const QString& name, bool on) {
 }
 
 const QStringList kAutomations = {"security-updates", "flatpak-updates", "nebula-repo", "snapshots", "autotune",
-                                  "firewall", "auto-clean"};
+                                  "firewall", "auto-clean", "parental-dns", "guest-session", "rtc-local", "os-prober"};
 
 // ── journal de retrait ───────────────────────────────────────────────
 QString recordPath(const QString& action) { return kRecordDir + '/' + action + ".list"; }
@@ -1208,6 +1398,26 @@ int main(int argc, char** argv) {
         ::umask(022);
         const int code = args.first() == "battery-limit" ? doBatteryLimit(v) : doCleanFrequency(v);
         if (v != "apply") say("Terminé ✓");
+        return code;
+    }
+    // Contrôle parental : parental-hours <compte> <HH-HH|off> | --list-parental
+    if (args == QStringList{"--list-parental"}) {
+        for (const QString& r : parentalRules()) print(r);
+        return 0;
+    }
+    if (!args.isEmpty() && args.first() == "parental-hours") {
+        static const QRegularExpression hoursArg("^(off|([01][0-9]|2[0-4])-([01][0-9]|2[0-4]))$");
+        if (args.size() != 3 || !hoursArg.match(args.at(2)).hasMatch()) {
+            std::fprintf(stderr, "Usage : nebula-helper parental-hours <compte> <HH-HH|off>\n");
+            return 2;
+        }
+        if (!g_dry && ::geteuid() != 0) {
+            std::fprintf(stderr, "nebula-helper doit être lancé en administrateur (pkexec), ou avec --dry-run.\n");
+            return 3;
+        }
+        ::umask(022);
+        const int code = doParentalHours(args.at(1), args.at(2));
+        say("Terminé ✓");
         return code;
     }
     // Paquets .deb : install-deb <chemin absolu .deb> | remove-deb <paquet installé par le store> | --list-debs

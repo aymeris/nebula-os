@@ -47,6 +47,11 @@ void setRatingsEnabled(bool on);
 int updateHour();
 bool setUpdateHour(int hour);
 // .deb et AppImage ouverts par Nébula Store (double-clic dans l'explorateur)
+// Notification « redémarrage nécessaire » (noyau ou système mis à jour)
+bool rebootNotify();
+void setRebootNotify(bool on);
+// Vrai si un redémarrage est nécessaire ; « why » reçoit la raison. root = faux système (tests).
+bool rebootNeeded(QString* why = nullptr, const QString& root = {}, const QString& runningKernel = {});
 bool fileAssociations();
 bool setFileAssociations(bool on);
 

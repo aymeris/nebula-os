@@ -1,4 +1,5 @@
 #include "quicksettings.h"
+#include "library.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -444,6 +445,22 @@ QuickSettings::QuickSettings(Desktop* desktop, bool demo, QObject* parent)
         if (!m_panel->isVisible()) m_engine->refresh();
     });
     m_slow->start();
+    // « redémarrage nécessaire » : vérifié toutes les 10 minutes, notifié une fois par mise à jour
+    m_reboot = new QTimer(this);
+    m_reboot->setInterval(10 * 60 * 1000);
+    m_reboot->setTimerType(Qt::VeryCoarseTimer);
+    const auto checkReboot = [this] {
+        QString why;
+        if (!Library::rebootNotify() || !Library::rebootNeeded(&why) || why == m_rebootShown) return;
+        m_rebootShown = why;
+        m_tray->showMessage("Redémarrage nécessaire", why + " (Désactivable : Boîte à outils › Nébula Store)",
+                            QSystemTrayIcon::Information, 15000);
+    };
+    connect(m_reboot, &QTimer::timeout, this, checkReboot);
+    if (!demo) {
+        m_reboot->start();
+        QTimer::singleShot(2 * 60 * 1000, this, checkReboot);
+    }
     updateTray();
     m_tray->show();
 }
