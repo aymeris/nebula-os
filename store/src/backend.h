@@ -69,6 +69,10 @@ public:
     bool busy() const { return m_current || !m_queue.isEmpty(); }
     const QMap<QString, QString>& installed() const { return m_installed; }
     const QStringList& updates() const { return m_updates; }
+    // Nouvelle version de Nébula OS dans le dépôt (vide si à jour) et version installée.
+    const QString& systemUpdate() const { return m_systemUpdate; }
+    const QString& systemVersion() const { return m_systemVersion; }
+    int updateCount() const { return int(m_updates.size()) + (m_systemUpdate.isEmpty() ? 0 : 1); }
     int queued() const { return m_queue.size(); }
     Operation* current() const { return m_current; }
 
@@ -106,6 +110,7 @@ private:
     bool m_remoteReady = false;
     QMap<QString, QString> m_installed;  // app_id -> nom
     QStringList m_updates;
+    QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;
 };

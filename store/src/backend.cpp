@@ -208,9 +208,25 @@ void Backend::refreshInstalled() {
 
 void Backend::refreshUpdates() {
     if (m_demo) {
+        m_systemVersion = QStringLiteral("1.0.21");
+        m_systemUpdate = QStringLiteral("1.0.24");
         emit updatesChanged();
         return;
     }
+    // Nébula OS : version installée et version proposée par le dépôt (listes apt du jour)
+    capture({"env", "LC_ALL=C", "apt-cache", "policy", "nebula-os-core"}, [this](const QString& out) {
+        QString installed, candidate;
+        for (const QString& l : out.split('\n')) {
+            const QString t = l.trimmed();
+            if (t.startsWith(QLatin1String("Installed:"))) installed = t.section(':', 1).trimmed();
+            if (t.startsWith(QLatin1String("Candidate:"))) candidate = t.section(':', 1).trimmed();
+        }
+        const bool known = !installed.isEmpty() && installed != QLatin1String("(none)");
+        m_systemVersion = known ? installed : QString();
+        m_systemUpdate = known && !candidate.isEmpty() && candidate != QLatin1String("(none)") && candidate != installed
+                             ? candidate : QString();
+        emit updatesChanged();
+    });
     capture({m_flatpak, "remote-ls", "--updates", "--app", "--columns=application"}, [this](const QString& out) {
         QSet<QString> ids;
         for (const QString& l : out.split('\n'))

@@ -363,7 +363,7 @@ QWidget* MainWindow::buildSidebar() {
     auto* foot = new QHBoxLayout;
     foot->setContentsMargins(4, 0, 0, 0);
     foot->setSpacing(6);
-    QLabel* version = makeLabel("Nébula OS 1.0 « Orion »", "sideVersion");
+    QLabel* version = m_versionLabel = makeLabel("Nébula OS 1.0 « Orion »", "sideVersion");
     m_sideTexts << version;
     foot->addWidget(version, 1);
     if (m_backend->demo()) {
@@ -756,7 +756,9 @@ void MainWindow::goToSetting(const QString& key, const QString& anchor) {
 }
 
 void MainWindow::updateBadge() {
-    const int n = m_backend->updates().size();
+    const int n = m_backend->updateCount();
+    if (!m_backend->systemVersion().isEmpty())  // version réelle du paquet installé
+        m_versionLabel->setText(QStringLiteral("Nébula OS %1 « Orion »").arg(m_backend->systemVersion()));
     m_badge->setText(QString::number(n));
     m_badge->setVisible(n > 0);
     m_updChip->setText(n ? QStringLiteral(" %1 mise%2 à jour").arg(n).arg(n > 1 ? "s" : "") : QStringLiteral(" À jour"));

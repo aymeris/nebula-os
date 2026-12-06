@@ -20,6 +20,7 @@
 #include "fx.h"
 #include "icons.h"
 #include "mainwindow.h"
+#include "theme.h"
 #include "settingsindex.h"
 
 // ─────────────────────────────────────────────────────────────── bandeau Roblox
@@ -221,6 +222,30 @@ void UpdatesPage::rebuild() {
     row->addWidget(checkBtn);
     row->addStretch(1);
     lay->addLayout(row);
+    // nouvelle version de Nébula OS (store, modes de performance, outils, thème)
+    if (!b->systemUpdate().isEmpty()) {
+        auto* card = new QFrame;
+        card->setObjectName("panel");
+        auto* h = new QHBoxLayout(card);
+        h->setContentsMargins(20, 16, 20, 16);
+        h->setSpacing(16);
+        auto* logo = new QLabel;
+        logo->setPixmap(gradientTile(52, Accent::primary(), "#22d3ee", "sparkles"));
+        h->addWidget(logo);
+        auto* col = new QVBoxLayout;
+        col->setSpacing(2);
+        col->addWidget(makeLabel(QStringLiteral("Nébula OS %1 est disponible").arg(b->systemUpdate()), "cardTitle"));
+        col->addWidget(makeLabel(QStringLiteral("Vous avez la version %1. Nouveautés et corrections du store, des modes de "
+                                                "performance, des outils et du thème. Sur Btrfs, un point de "
+                                                "restauration est créé avant l'installation.").arg(b->systemVersion()),
+                                 "small", true));
+        h->addLayout(col, 1);
+        QPushButton* go = makeButton("Mettre à jour Nébula OS", "primary", "download");
+        connect(go, &QPushButton::clicked, this, [this] { m_win->runTool("update"); });
+        h->addWidget(go);
+        lay->addSpacing(8);
+        lay->addWidget(card);
+    }
     if (!ups.isEmpty()) {
         lay->addWidget(makeLabel(QStringLiteral("%1 application(s) peuvent être mises à jour").arg(ups.size()), "muted"));
         for (const QString& id : ups) {
@@ -236,7 +261,7 @@ void UpdatesPage::rebuild() {
             h->addWidget(makeLabel("Nouvelle version disponible", "chip"));
             lay->addWidget(r);
         }
-    } else {
+    } else if (b->systemUpdate().isEmpty()) {
         auto* ok = new QHBoxLayout;
         ok->setSpacing(16);
         auto* tile = new QLabel;
@@ -259,6 +284,8 @@ FlowWidget* toolGrid(MainWindow* win, const QString& group) {
     const bool live = isLiveSession();
     for (const Tool& t : tools()) {
         if (t.group != group || (t.liveOnly && !live)) continue;
+        // instantanés : seulement sur un système installé (pas sur la clé USB)
+        if (live && (t.id == QLatin1String("undo-update") || t.id == QLatin1String("restore-point"))) continue;
         const QString text = (t.action.isEmpty() ? QString() : QStringLiteral("🔒 ")) + t.summary;
         auto* card = grid->add(new FeatureCard(t.name, text, t.icon, t.color1, t.color2, "Lancer"));
         auto run = [win, id = t.id] { win->runTool(id); };

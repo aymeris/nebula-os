@@ -7,7 +7,7 @@ SCRIPT=$PWD/livebuild/config/includes.chroot_after_packages/usr/lib/nebula/repor
 sed -i 's/\r$//' "$SCRIPT"
 rm -f "$HOME"/rapport-nebula-*.txt "$HOME"/Desktop/rapport-nebula-*.txt
 sudo PKEXEC_UID="$(id -u)" bash "$SCRIPT"
-R=$(ls -1 "$HOME"/rapport-nebula-*.txt "$HOME"/Desktop/rapport-nebula-*.txt 2>/dev/null | head -1)
+R=$(find "$HOME" -maxdepth 2 -name 'rapport-nebula-*.txt' -type f 2>/dev/null | head -1 || true)
 [ -n "$R" ] || { echo "✗ rapport absent"; exit 1; }
 [ "$(stat -c %u "$R")" = "$(id -u)" ] || { echo "✗ le rapport n'appartient pas à l'utilisateur"; exit 1; }
 echo "Rapport : $R ($(wc -l <"$R") lignes)"

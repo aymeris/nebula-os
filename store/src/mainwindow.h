@@ -138,6 +138,7 @@ private:
     QPushButton* m_updChip = nullptr;
     QPushButton* m_collapseBtn = nullptr;
     QWidget* m_sheet = nullptr;
+    QLabel* m_versionLabel = nullptr;
     QVariantAnimation* m_sideAnim = nullptr;
     bool m_compact = false;
     bool m_userCompact = false;
