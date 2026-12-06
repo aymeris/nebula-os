@@ -40,6 +40,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen store/build/nebula-store --selftest /tmp/selftest.txt || code=$?
           cat /tmp/selftest.txt
           exit $code
+      - name: Performance (démarrage, mémoire, taille) comparée au budget
+        run: bash .github/scripts/bench.sh store/build
       - name: Tests des modes de performance (faux /sys)
         # sans root : en root, l'outil système ignore le faux /sys (par sécurité)
         run: |

@@ -208,6 +208,7 @@ static int runSelfTest(const QString& reportPath) {
 }
 
 int main(int argc, char* argv[]) {
+    Profile::clock();  // chronomètre démarré dès l'entrée dans main (mesures --bench)
     Profile::mark("main");
     // Sécurité : une image piégée ne peut pas réclamer plus de 64 Mo de mémoire au décodage.
     QImageReader::setAllocationLimit(64);
@@ -243,8 +244,10 @@ int main(int argc, char* argv[]) {
     QCommandLineOption step("step", "Avec --welcome : étape affichée (tests)", "n", "0");
     QCommandLineOption palette("palette", "Afficher la palette de recherche pour ce texte (tests)", "texte");
     QCommandLineOption setting("setting", "Ouvrir un réglage précis, par ex. « customize:Raccourcis clavier »", "page:carte");
+    QCommandLineOption bench("bench", "Mesures de performance (démarrage, mémoire) dans un fichier, puis quitter",
+                             "fichier");
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
-                    welcome, firstRun, step, setting, palette});
+                    welcome, firstRun, step, setting, palette, bench});
     cli.process(app);
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
@@ -317,6 +320,19 @@ int main(int argc, char* argv[]) {
     win.show();
     Profile::mark("show()");
     QTimer::singleShot(0, &win, [] { Profile::mark("premier affichage (boucle d'événements)"); });
+    // --bench : temps jusqu'à la première image, puis mémoire une fois la page d'accueil chargée
+    if (cli.isSet(bench)) {
+        QTimer::singleShot(0, &win, [&win, file = cli.value(bench)] {
+            const double firstFrame = Profile::clock().nsecsElapsed() / 1e6;
+            QTimer::singleShot(3000, &win, [file, firstFrame] {
+                QFile f(file);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+                    QTextStream(&f) << "first_frame_ms " << QString::number(firstFrame, 'f', 1) << "\n"
+                                    << "rss_kib " << Profile::residentKiB() << "\n";
+                QApplication::quit();
+            });
+        });
+    }
     auto* fade = new QPropertyAnimation(&win, "windowOpacity", &win);
     fade->setDuration(450);
     fade->setStartValue(0.0);
