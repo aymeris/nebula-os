@@ -1,0 +1,50 @@
+name: Publier une Release
+
+# Lancé à la main (Actions → « Publier une Release » → Run workflow) avec les numéros des runs
+# « Construire l'ISO » à publier. Chaque ISO est vérifiée (SHA-256), découpée en morceaux de moins
+# de 2 Go (limite de GitHub par fichier), accompagnée d'un torrent qui télécharge depuis la Release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version (ex. v1.0)"
+        required: true
+        default: v1.0
+      standard:
+        description: "Numéro du run de l'ISO Standard"
+        required: true
+      lite:
+        description: "Numéro du run de l'ISO Lite (facultatif)"
+        required: false
+      gaming:
+        description: "Numéro du run de l'ISO Gaming (facultatif)"
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      RUN_standard: ${{ inputs.standard }}
+      RUN_lite: ${{ inputs.lite }}
+      RUN_gaming: ${{ inputs.gaming }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Libérer de l'espace disque
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - name: Outils
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mktorrent
+      - name: Découper, créer les torrents et publier
+        run: bash .github/scripts/release-upload.sh

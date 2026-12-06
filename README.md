@@ -13,9 +13,10 @@ Optimisé pour une **Radeon RX 9060 XT 16 Go + Ryzen 5 4500**, mais compatible a
 |---|---|---|
 | ![Menu](docs/boot-reel-menu.png) | ![Plymouth](docs/boot-reel-plymouth.png) | ![Bureau](docs/boot-reel-bureau.png) |
 
-**Télécharger l'ISO :** onglet [Actions](https://github.com/aymeris/nebula-os/actions) → dernier
-build réussi → *Artifacts* → `nebula-os-iso` (connexion GitHub nécessaire, conservé 14 jours).
-Vérifie l'empreinte avec le fichier `SHA256SUMS` fourni.
+**Télécharger l'ISO :** [dernière version](https://github.com/aymeris/nebula-os/releases/latest)
+(éditions Standard, Lite et Gaming, en morceaux de moins de 2 Go à rassembler, ou par torrent ; la page
+explique comment faire et vérifier l'empreinte). Les builds de développement restent dans l'onglet
+[Actions](https://github.com/aymeris/nebula-os/actions) → *Artifacts* → `nebula-os-iso` (14 jours).
 
 | | |
 |---|---|
