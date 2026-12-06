@@ -564,6 +564,7 @@ void doLact() {
 const QString kConsoleSession = "/usr/share/wayland-sessions/nebula-console.desktop";
 const QString kSessionConf = "/etc/sddm.conf.d/zz-nebula-session.conf";
 void doConsole() {
+    enableBackports();
     aptRefresh();
     say("Mode console : Steam en plein écran, comme une console de salon");
     // gamescope n'existe que dans trixie-backports
