@@ -401,6 +401,32 @@ case "${1:-}" in
 			|| die "Échec de l'installation du noyau"
 		say "Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage)."
 		;;
+	distrobox)
+		apt_refresh
+		say "Installation de Distrobox (logiciels d'autres distributions, dans des conteneurs)"
+		install_opt distrobox podman
+		say "Exemple : « distrobox create -n arch -i archlinux » puis « distrobox enter arch »."
+		say "Interface graphique : BoxBuddy, dans Nébula Store."
+		;;
+	waydroid)
+		# Waydroid n'est pas dans Debian : dépôt officiel du projet (repo.waydro.id), clé vérifiée par apt.
+		say "Ajout du dépôt officiel de Waydroid"
+		install_opt curl ca-certificates >/dev/null
+		curl -fsSL --proto '=https' --tlsv1.2 https://repo.waydro.id/waydroid.gpg -o /usr/share/keyrings/waydroid.gpg \
+			|| die "Impossible de télécharger la clé du dépôt Waydroid (connexion Internet ?)"
+		printf 'Types: deb\nURIs: https://repo.waydro.id/\nSuites: %s\nComponents: main\nSigned-By: /usr/share/keyrings/waydroid.gpg\n' \
+			"$(. /etc/os-release && echo "$VERSION_CODENAME")" > /etc/apt/sources.list.d/waydroid.sources
+		REFRESHED=0
+		apt_refresh
+		say "Installation de Waydroid"
+		"${APT[@]}" install waydroid || die "L'installation de Waydroid a échoué"
+		systemctl enable --now waydroid-container.service 2>/dev/null || true
+		say "Ouvrez « Waydroid » dans le menu : au premier lancement, il télécharge Android (environ 1 Go)."
+		say "Waydroid fonctionne avec la session Wayland (celle par défaut de Nébula OS)."
+		;;
+	report)
+		/usr/lib/nebula/report || exit 1
+		;;
 	# Instantanés Btrfs (voir /usr/lib/nebula/snapshots)
 	snapshot-create) /usr/lib/nebula/snapshots create "Point de restauration manuel" || exit 1 ;;
 	snapshot-undo)   /usr/lib/nebula/snapshots undo || exit 1 ;;

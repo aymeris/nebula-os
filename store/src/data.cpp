@@ -213,6 +213,8 @@ const QVector<App>& apps() {
         {"io.gitlab.adhami3310.Impression", "Impression", "Créez des clés USB démarrables", "utilities", false},
         {"org.raspberrypi.rpi-imager", "Raspberry Pi Imager", "Installez un système sur Raspberry Pi", "utilities", false},
         {"org.gnome.Boxes", "Boxes", "Machines virtuelles en toute simplicité", "utilities", false},
+        {"org.gnome.World.PikaBackup", "Pika Backup", "Sauvegardez vos fichiers en un clic, sur disque externe ou en ligne", "utilities", true},
+        {"io.github.dvlv.boxbuddyrs", "BoxBuddy", "Gérez vos conteneurs Distrobox (logiciels d'autres distributions)", "utilities", false},
         {"com.rustdesk.RustDesk", "RustDesk", "Bureau à distance libre", "utilities", false},
         {"com.anydesk.Anydesk", "AnyDesk", "Bureau à distance", "utilities", false},
         {"io.openrct2.OpenRCT2", "OpenRCT2", "Construisez et gérez votre parc d'attractions", "games", false},
@@ -325,8 +327,9 @@ const QVector<Tool>& tools() {
     static const QVector<Tool> v = {
         {"install", "Installer Nébula OS", "Installez le système sur votre disque dur", "drive", "#8b5cf6", "#22d3ee", "system", "", "install-debian || pkexec calamares", true},
         {"update", "Tout mettre à jour", "Système, pilotes et applications en une seule fois", "refresh", "#8b5cf6", "#22d3ee", "system", "update-all", "", false},
-        {"undo-update", "Annuler la dernière mise à jour", "Revient au système d'avant la mise à jour, sans toucher à vos fichiers (Btrfs)", "history", "#f43f5e", "#f59e0b", "system", "snapshot-undo", "", false},
-        {"restore-point", "Créer un point de restauration", "Photographie le système maintenant, pour pouvoir y revenir (Btrfs)", "shield", "#22c55e", "#14b8a6", "system", "snapshot-create", "", false},
+        {"undo-update", "Annuler une mise à jour", "Revient au système d'avant la dernière mise à jour, sans toucher à vos fichiers", "history", "#f43f5e", "#f59e0b", "system", "snapshot-undo", "", false},
+        {"report", "Signaler un problème", "Rapport anonyme sur le Bureau, à joindre à une demande d'aide", "lifebuoy", "#0ea5e9", "#8b5cf6", "system", "report", "", false},
+        {"restore-point", "Créer un point de restauration", "Photographie le système maintenant, pour pouvoir y revenir", "shield", "#22c55e", "#14b8a6", "system", "snapshot-create", "", false},
         {"clean", "Nettoyer le système", "Libère de l'espace : caches, paquets et runtimes inutiles", "eraser", "#14b8a6", "#22d3ee", "system", "clean", "", false},
         {"firmware", "Mise à jour des firmwares", "BIOS, SSD, docks… via LVFS (fwupd)", "chip", "#64748b", "#22d3ee", "system", "", "fwupdmgr refresh --force; fwupdmgr get-updates; fwupdmgr update -y --no-reboot-check", false},
         {"taskmgr", "Gestionnaire des tâches", "Processus, mémoire, processeur, réseau… (Ctrl+Maj+Échap)", "activity", "#22c55e", "#0ea5e9", "system", "", "setsid -f plasma-systemmonitor >/dev/null 2>&1", false},
@@ -363,6 +366,8 @@ const QVector<Tool>& tools() {
         {"java", "Java", "Environnement Java pour les applications et jeux qui en ont besoin", "coffee", "#f97316", "#ef4444", "software", "java", "", false},
         {"docker", "Conteneurs (Podman)", "Compatible Docker, sans privilèges administrateur : plus sûr", "box", "#0ea5e9", "#2563eb", "software", "docker", "", false},
         {"virtualization", "Machines virtuelles", "KVM et virt-manager pour lancer Windows ou d'autres systèmes", "layers", "#6366f1", "#d946ef", "software", "virtualization", "", false},
+        {"waydroid", "Applications Android", "Waydroid : lancez des applications Android sur le bureau", "phone", "#22c55e", "#84cc16", "software", "waydroid", "", false},
+        {"distrobox", "Logiciels d'autres distributions", "Distrobox : Arch, Fedora, Ubuntu… dans un conteneur, sans risque pour le système", "box", "#0ea5e9", "#6366f1", "software", "distrobox", "", false},
         {"osint", "Boîte à outils OSINT", "Plus de 130 outils : bbot, sherlock, maigret, holehe, theHarvester, amass, httpx, katana, exiftool, Volatility, Tor… (versions vérifiées)", "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
         {"dev-tools", "Outils de développement", "git, compilateurs, Python, Node.js", "code", "#6366f1", "#22d3ee", "software", "dev", "", false},
     };
@@ -401,7 +406,10 @@ const QHash<QString, QString>& iconPaths() {
         {"check", "<path d=\"M20 6L9 17l-5-5\"/>"},
         {"x", "<path d=\"M18 6L6 18M6 6l12 12\"/>"},
         {"arrow-left", "<path d=\"M19 12H5M12 19l-7-7 7-7\"/>"},
-        {"arrow-right", "<path d=\"M5 12h14M12 5l7 7-7 7\"/>"},
+        {"phone", "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2.5\"/><path d=\"M11 18h2\"/>"},
+        {"lifebuoy", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6\"/>"},
+        {"accessibility", "<circle cx=\"12\" cy=\"4.5\" r=\"1.8\"/><path d=\"M4 8.5l8 1.5 8-1.5M12 10v5M12 15l-3.5 6M12 15l3.5 6\"/>"},
+        {"arrow-right","<path d=\"M5 12h14M12 5l7 7-7 7\"/>"},
         {"sidebar", "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"3\"/><path d=\"M9 4v16\"/>"},
         {"help", "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01\"/>"},
         {"terminal", "<path d=\"M4 17l6-6-6-6\"/><path d=\"M12 19h8\"/>"},
@@ -581,6 +589,10 @@ const QHash<QString, QString>& settingMessages() {
         {"night_temp", "Température de la lumière nocturne réglée"},
         {"single_click", "Ouverture des fichiers mise à jour"},
         {"hot_corner", "Coin actif mis à jour"},
+        {"screen_reader", "Lecteur d'écran mis à jour"},
+        {"high_contrast", "Contraste mis à jour"},
+        {"zoom", "Zoom de l'écran mis à jour (Meta + = / Meta + -)"},
+        {"sticky_keys", "Touches rémanentes mises à jour"},
         {"borderless_max", "Bordures des fenêtres agrandies mises à jour"},
         {"translucent_move", "Effet mis à jour"},
         {"dim_inactive", "Effet mis à jour"},
@@ -628,6 +640,11 @@ QVariantMap defaultSettings() {
     m.insert("night_temp", QVariant(4500));
     m.insert("single_click", QVariant(false));
     m.insert("hot_corner", QVariant(true));
+    // accessibilité
+    m.insert("screen_reader", QVariant(false));
+    m.insert("high_contrast", QVariant(false));
+    m.insert("zoom", QVariant(false));
+    m.insert("sticky_keys", QVariant(false));
     m.insert("borderless_max", QVariant(false));
     m.insert("switcher", QVariant(QString("thumbnail_grid")));
     m.insert("switcher_highlight", QVariant(true));

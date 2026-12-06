@@ -106,6 +106,9 @@ calamares-settings-debian
 btrfs-progs
 snapper
 
+# Accessibilité : lecteur d'écran (Personnaliser → Accessibilité)
+orca
+
 # Optimisation automatique : notifications et lecture du rapport matériel
 libnotify-bin
 python3

@@ -467,13 +467,25 @@ les plus anciens sont supprimés). Dans **Nébula Store → Boîte à outils** :
 
 | Outil | Effet |
 |---|---|
-| **Annuler la dernière mise à jour** | remet le système dans l'état d'avant la dernière mise à jour, puis demande de redémarrer. Tes fichiers (`/home`) ne bougent pas, et l'état actuel est gardé : l'annulation peut elle-même être annulée. |
+| **Annuler une mise à jour** | remet le système dans l'état d'avant la dernière mise à jour, puis demande de redémarrer. Tes fichiers (`/home`) ne bougent pas, et l'état actuel est gardé : l'annulation peut elle-même être annulée. |
 | **Créer un point de restauration** | photographie le système maintenant (avant un gros changement par exemple). |
 
 En ligne de commande : `sudo /usr/lib/nebula/snapshots status | create | undo`.
 Limite : Debian 13 ne fournit pas grub-btrfs, donc on ne choisit pas un instantané depuis le menu de
 démarrage ; l'annulation se fait depuis le système qui démarre. Si tu choisis ext4 dans l'installateur,
 tout fonctionne sauf les instantanés.
+
+## Aide, accessibilité et compatibilité
+
+- **Signaler un problème** (Boîte à outils) : crée sur le Bureau un rapport texte avec le matériel,
+  les pilotes et les erreurs récentes. Le nom de l'ordinateur, les noms d'utilisateur, les adresses
+  IP et MAC, les numéros de série, les réseaux Wi-Fi et les e-mails sont retirés automatiquement
+  ([report](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/report)). Rien n'est envoyé.
+- **Accessibilité** (Personnaliser) : lecteur d'écran Orca, contraste élevé (noir, blanc, jaune),
+  zoom de l'écran (Meta + = / Meta + -), texte jusqu'à 18 pt, grand curseur, touches rémanentes.
+- **Applications Android** (Waydroid, depuis le dépôt officiel du projet) et **logiciels d'autres
+  distributions** (Distrobox + Podman, interface BoxBuddy) en un clic dans la Boîte à outils ;
+  **Pika Backup** et **Déjà Dup** pour sauvegarder ses fichiers ; **Boxes** et virt-manager pour Windows.
 
 ## Régénérer les images
 

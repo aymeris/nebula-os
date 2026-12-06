@@ -122,7 +122,7 @@ private:
     void sync(const QString& key, const QVariant& value);
     void editShortcut(const QString& id);
 
-    QHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour
+    QMultiHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour (parfois plusieurs par réglage)
     QHash<QString, QPushButton*> m_shortcutButtons;
     QHash<QString, ImageTile*> m_switcherTiles;
 

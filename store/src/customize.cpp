@@ -1,5 +1,7 @@
 #include "customize.h"
 
+#include <QPointer>
+#include <QSignalBlocker>
 #include <QButtonGroup>
 #include <QColorDialog>
 #include <QComboBox>
@@ -520,6 +522,13 @@ QWidget* CustomizePage::slider(const QString& key, int lo, int hi, std::function
     });
     h->addWidget(s);
     h->addWidget(val);
+    QPointer<QSlider> guard(s);
+    m_syncers.insert(key, [guard, val, fmt](const QVariant& v) {
+        if (!guard || guard->isSliderDown() || guard->value() == v.toInt()) return;
+        const QSignalBlocker block(guard);  // pas de nouvel enregistrement du réglage
+        guard->setValue(v.toInt());
+        val->setText(fmt(guard->value()));
+    });
     return box;
 }
 
@@ -815,7 +824,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     combo->setCurrentText(d->str("font"));
     connect(combo, &QComboBox::currentTextChanged, this, [d](const QString& f) { d->set("font", f); });
     c->row("Police", "Utilisée par toutes les applications", combo);
-    c->row("Taille du texte", {}, slider("font_size", 8, 14, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
+    c->row("Taille du texte", {}, slider("font_size", 8, 18, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
     c->row("Curseur", {}, seg("cursor", choices(cursors())));
     c->row("Taille du curseur", {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, "Très grand"}}));
     lay->addWidget(c);
@@ -828,6 +837,19 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row("Ouvrir d'un simple clic", "Fichiers et dossiers s'ouvrent en un clic au lieu de deux", toggle("single_click"));
     c->row("Coin actif", "Pointez le coin haut-gauche pour voir toutes vos fenêtres", toggle("hot_corner"));
     c->row("Fenêtres agrandies sans bordure", "Plus de place pour le contenu", toggle("borderless_max"));
+    lay->addWidget(c);
+
+    // ── Accessibilité ──────────────────────────────────────────────
+    c = new SettingsCard("Accessibilité", "Pour voir, entendre et utiliser le clavier plus facilement",
+                         "accessibility", "#22c55e", "#0ea5e9");
+    c->row("Lecteur d'écran", "Orca lit à voix haute ce qui est à l'écran (Meta + Alt + S)", toggle("screen_reader"));
+    c->row("Contraste élevé", "Texte blanc sur fond noir, sélection jaune, sans transparence", toggle("high_contrast"));
+    c->row("Zoom de l'écran", "Meta + = pour agrandir, Meta + - pour réduire", toggle("zoom"));
+    c->row("Texte plus grand", "Taille du texte de tout le système",
+           slider("font_size", 8, 18, [](int v) { return QStringLiteral("%1 pt").arg(v); }));
+    c->row("Curseur plus grand", {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, "Très grand"}}));
+    c->row("Touches rémanentes", "Ctrl, Maj et Alt restent appuyées : les raccourcis se font d'une main",
+           toggle("sticky_keys"));
     lay->addWidget(c);
 
     // ── Alt+Tab ────────────────────────────────────────────────────
@@ -1038,7 +1060,7 @@ void CustomizePage::editShortcut(const QString& id) {
 }
 
 void CustomizePage::sync(const QString& key, const QVariant& value) {
-    if (auto it = m_syncers.constFind(key); it != m_syncers.cend()) it.value()(value);
+    for (auto it = m_syncers.constFind(key); it != m_syncers.cend() && it.key() == key; ++it) it.value()(value);
     if (key.startsWith("sc_"))
         if (QPushButton* b = m_shortcutButtons.value(key.mid(3))) b->setText(shortcutText(value.toString()));
     if (key == "switcher")

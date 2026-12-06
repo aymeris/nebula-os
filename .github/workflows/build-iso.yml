@@ -62,6 +62,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Test des instantanés
         run: bash .github/scripts/snapshots-test.sh
+      - name: Test de « Signaler un problème » (rapport anonyme)
+        run: bash .github/scripts/report-test.sh
 
   # Dépôt APT de Nébula OS (https://aymeris.github.io/nebula-os/) : les PC installés reçoivent
   # par apt les nouvelles versions du store, des modes de performance et des outils.

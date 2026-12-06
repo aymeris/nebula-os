@@ -22,6 +22,7 @@ lb config noauto \
 	--iso-volume "NEBULA_OS" \
 	--image-name "nebula-os" \
 	--cache true \
+	--apt-options "--yes -o Acquire::Retries=5 -o Dpkg::Use-Pty=0" \
 	--chroot-squashfs-compression-type zstd \
 	--chroot-squashfs-compression-level 15 \
 	"${@}"

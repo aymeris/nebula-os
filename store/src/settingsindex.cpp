@@ -38,6 +38,10 @@ const QList<SettingEntry>& settingsIndex() {
         {"Icônes, texte et curseur", "Police, taille du texte, icônes et curseur de la souris", "customize",
          "Icônes, texte et curseur", "type",
          "police texte taille gros petit lisible illisible icones curseur souris pointeur flou"},
+        {"Accessibilité", "Lecteur d'écran, contraste élevé, zoom, texte et curseur plus grands",
+         "customize", "Accessibilité", "accessibility",
+         "accessibilite handicap malvoyant aveugle lecteur ecran orca voix lire contraste zoom loupe agrandir "
+         "texte gros grand police taille curseur touches remanentes une main"},
         {"Confort et mode nuit", "Lumière nocturne, simple clic, coin actif", "customize", "Confort", "moon",
          "nuit nocturne lumiere bleue yeux fatigue soir clic coin confort"},
         {"Alt+Tab", "Animation du sélecteur de fenêtres", "customize", "Alt+Tab", "layers",

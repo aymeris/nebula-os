@@ -23,6 +23,9 @@ on_btrfs() { [ "$(findmnt -no FSTYPE "$MNT" 2>/dev/null)" = btrfs ]; }
 ready() { command -v snapper >/dev/null && [ -f /etc/snapper/configs/$CFG ]; }
 
 need_ready() {
+	if [ -d /run/live ] && [ -z "${NEBULA_SNAP_ROOT:-}" ]; then
+		die "Session live (clé USB) : les points de restauration seront disponibles après l'installation de Nébula OS."
+	fi
 	if ! on_btrfs; then
 		die "Le système n'est pas installé sur Btrfs : les instantanés ne sont pas disponibles.
   (Choisissez « btrfs » dans l'installateur pour en profiter : c'est le choix par défaut.)"

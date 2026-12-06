@@ -325,7 +325,7 @@ void Desktop::applyAll(const QString& message) {
                         "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
-             "borderless_max", "switcher", "files_view"};
+             "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast"};
     for (const QString& k : keys) cmds += commands(k);
     for (auto it = m_settings.cbegin(); it != m_settings.cend(); ++it) emit changed(it.key(), it.value());
     run(cmds, message);
@@ -495,6 +495,25 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     if (key == "single_click")
         return {kw("kdeglobals", {"KDE"}, "SingleClick", s.value("single_click").toBool() ? "true" : "false"),
                 notifyChange(3)};
+    // ── accessibilité ──
+    if (key == "screen_reader") {  // Orca, le lecteur d'écran de KDE
+        const bool on = s.value("screen_reader").toBool();
+        return {kw("kaccessrc", {"ScreenReader"}, "Enabled", on ? "true" : "false"),
+                on ? QStringList{"sh", "-c", "pgrep -x orca >/dev/null || setsid -f orca >/dev/null 2>&1"}
+                   : QStringList{"pkill", "-x", "orca"}};
+    }
+    if (key == "high_contrast") {  // couleurs très contrastées, sans transparence
+        if (s.value("high_contrast").toBool())
+            return {{"plasma-apply-colorscheme", "NebulaHighContrast"},
+                    kw("kdeglobals", {"KDE"}, "widgetStyle", "Breeze"), notifyChange(2)};
+        return commands("mode");
+    }
+    if (key == "zoom")  // loupe de KWin : Meta + = pour zoomer, Meta + - pour dézoomer
+        return effect("zoom", s.value("zoom").toBool());
+    if (key == "sticky_keys")  // Ctrl, Maj, Alt restent appuyées : raccourcis à une main
+        return {kw("kaccessrc", {"Keyboard"}, "StickyKeys", s.value("sticky_keys").toBool() ? "true" : "false"),
+                kw("kaccessrc", {"Keyboard"}, "StickyKeysLatch", "true"),
+                {"sh", "-c", "pgrep -x kaccess >/dev/null && pkill -x kaccess; setsid -f kaccess >/dev/null 2>&1 || true"}};
     if (key == "hot_corner")  // coin haut-gauche → Vue d'ensemble (7 = haut-gauche, 9 = aucun)
         return {kw("kwinrc", {"Effect-overview"}, "BorderActivate", s.value("hot_corner").toBool() ? "7" : "9"),
                 KWIN_RECONFIGURE};
