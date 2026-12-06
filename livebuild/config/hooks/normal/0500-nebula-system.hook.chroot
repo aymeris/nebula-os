@@ -55,7 +55,7 @@ else
 fi
 
 # ── Droits d'exécution des scripts livrés ──────────────────────────
-chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-helper /usr/lib/nebula/autotune /usr/lib/nebula/autotune-session
+chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-helper /usr/lib/nebula/nebula-system
 
 # ── Thème KDE par défaut (couleurs intégrées dans kdeglobals) ──────
 cat /usr/share/nebula/kdeglobals.base /usr/share/color-schemes/Nebula.colors > /etc/xdg/kdeglobals
@@ -123,7 +123,7 @@ if [ -f "$LIST" ]; then
 fi
 
 # ── Boîte à outils OSINT (préinstallée) ────────────────────────────
-chmod 755 /usr/lib/nebula/install-osint /usr/bin/osint
+chmod 755 /usr/bin/osint
 chmod 755 /usr/bin/img /usr/bin/gif /usr/bin/vid /usr/bin/qrc /usr/bin/fond /usr/bin/palette /usr/bin/titre /usr/bin/terminal-aide
 # Modes de performance : programme root (pkexec + polkit) et commande utilisateur
 chmod 755 /usr/libexec/nebula-perfmode-helper /usr/bin/nebula-perf
@@ -136,7 +136,6 @@ chmod 644 /usr/share/nebula/perf-modes.json /usr/share/polkit-1/actions/org.nebu
 # installée au premier démarrage du système installé, en arrière-plan.
 install -Dm644 /usr/share/nebula/build/flatpaks.list /usr/share/nebula/flatpaks.list
 rm -rf /usr/share/nebula/build
-chmod 755 /usr/lib/nebula/flatpak-firstboot
 systemctl enable nebula-flatpak-firstboot.service 2>/dev/null || true
 
 # ── Services utiles ────────────────────────────────────────────────
@@ -145,15 +144,13 @@ systemctl enable fstrim.timer 2>/dev/null || true
 systemctl enable earlyoom.service 2>/dev/null || true
 
 # ── Sécurité ───────────────────────────────────────────────────────
-chmod 755 /usr/lib/nebula/firstboot
 # Pare-feu actif et profil d'énergie, appliqués au premier démarrage
 systemctl enable nebula-firstboot.service 2>/dev/null || true
 # Système installé : dépôt des mises à jour Nébula + instantanés Btrfs avant chaque mise à jour
-chmod 755 /usr/lib/nebula/system-setup /usr/lib/nebula/snapshots /usr/lib/nebula/report
 systemctl enable nebula-setup.service 2>/dev/null || true
 # Le crochet apt de snapper (80snapper) ne fait rien tant que snapper n'est pas configuré,
 # c'est-à-dire dans la session live et sur un système installé sans Btrfs.
-# Optimisation automatique selon le matériel, à chaque démarrage (voir /usr/lib/nebula/autotune)
+# Optimisation automatique selon le matériel, à chaque démarrage (nebula-system autotune, store/src/nebulasystem.cpp)
 systemctl enable nebula-autotune.service 2>/dev/null || true
 systemctl enable nebula-perfmode.service 2>/dev/null || true
 # AppArmor : confinement des programmes sensibles

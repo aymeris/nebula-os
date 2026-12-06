@@ -4,8 +4,9 @@
 # avant / après, comme le crochet apt) et annulation : le fichier doit revenir à l'état d'avant,
 # et le dossier hors instantanés (comme /home) ne doit pas bouger.
 set -euo pipefail
-SCRIPT=$PWD/livebuild/config/includes.chroot_after_packages/usr/lib/nebula/snapshots
-sed -i 's/\r$//' "$SCRIPT"
+# nebula-system (C++) compilé avant : cmake --build store/build --target nebula-system
+BIN=${1:-$PWD/store/build/nebula-system}
+[ -x "$BIN" ] || { echo "✗ $BIN introuvable"; exit 1; }
 sudo apt-get update -qq
 sudo apt-get install -y -qq --no-install-recommends btrfs-progs snapper >/dev/null
 snapper --version | head -1
@@ -18,7 +19,7 @@ sudo mkdir -p "$MNT"
 sudo mount -o loop "$IMG" "$MNT"
 sudo btrfs subvolume create "$MNT/home" >/dev/null  # sous-volume à part : jamais restauré
 export NEBULA_SNAP_ROOT=$MNT NEBULA_SNAP_CONFIG=nebulatest
-run() { sudo --preserve-env=NEBULA_SNAP_ROOT,NEBULA_SNAP_CONFIG sh "$SCRIPT" "$@"; }
+run() { sudo --preserve-env=NEBULA_SNAP_ROOT,NEBULA_SNAP_CONFIG "$BIN" snapshots "$@"; }
 fail() { echo "✗ $*"; exit 1; }
 
 echo "▸ setup"
@@ -47,8 +48,8 @@ run undo
 run status | grep -q "Avant l'annulation" || fail "instantané de sécurité absent"
 
 echo "▸ système sans Btrfs : message clair, pas d'erreur"
-NEBULA_SNAP_ROOT=/ sudo --preserve-env=NEBULA_SNAP_CONFIG NEBULA_SNAP_ROOT=/ sh "$SCRIPT" status
-if NEBULA_SNAP_ROOT=/ sudo NEBULA_SNAP_ROOT=/ sh "$SCRIPT" undo; then fail "undo devrait refuser hors Btrfs"; fi
+sudo --preserve-env=NEBULA_SNAP_CONFIG "$BIN" snapshots status
+if sudo "$BIN" snapshots undo; then fail "undo devrait refuser hors Btrfs"; fi
 
 sudo umount "$MNT"
 rm -f "$IMG"

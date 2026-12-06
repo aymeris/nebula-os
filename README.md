@@ -61,7 +61,7 @@ firmware AMD de **septembre 2026**). Il les **garde à jour** grâce à `/etc/ap
 | KDE | Discover et PackageKit retirés (ils tournent en tâche de fond), après une simulation qui vérifie que Plasma n'est pas touché | hook |
 | Store | Icônes et fiches Flathub téléchargées pendant le build : Nébula Store s'affiche **sans réseau** | hook |
 | Jeux | Cache de shaders Mesa de 12 Go (au lieu de 1 Go) : moins de saccades après la première partie | `environment.d/90-nebula.conf` |
-| Processeur | Profil « performances » choisi automatiquement sur un PC fixe (équilibré sur portable) | `usr/lib/nebula/firstboot` |
+| Processeur | Profil « performances » choisi automatiquement sur un PC fixe (équilibré sur portable) | `nebula-system firstboot` |
 | Réseau | TCP Fast Open : connexions plus rapides | `sysctl.d/80-nebula-gaming.conf` |
 | APT | Pas de traductions téléchargées, téléchargements en parallèle : mises à jour plus rapides | `apt.conf.d/90-nebula` |
 
@@ -126,7 +126,7 @@ Le binaire est aussi compilé avec les protections modernes : pile protégée, s
 
 | Protection | Détail | Fichier |
 |---|---|---|
-| **Pare-feu actif** dès le premier démarrage | Tout l'entrant bloqué, sauf KDE Connect et LocalSend | `usr/lib/nebula/firstboot` |
+| **Pare-feu actif** dès le premier démarrage | Tout l'entrant bloqué, sauf KDE Connect et LocalSend | `nebula-system firstboot` |
 | **Correctifs de sécurité automatiques** | Dépôt « security » de Debian, chaque jour, sans redémarrage forcé | `apt.conf.d/20auto-upgrades` |
 | **Applis Flatpak à jour** | Mise à jour quotidienne en arrière-plan, priorité minimale | `systemd/user/nebula-flatpak-update.*` |
 | **AppArmor** | Confinement des programmes, profils supplémentaires inclus | liste des paquets |
@@ -170,7 +170,7 @@ Optimisation automatique**. Un réglage changé à la main n'est pas écrasé ta
 | Écran 120 / 144 / 165 Hz… | Fréquence maximale choisie automatiquement (même résolution), une fois par écran |
 | Machine virtuelle / pas d'accélération 3D | Flou coupé et animations accélérées pour rester fluide |
 
-Tests : `NEBULA_ROOT=/faux/système DRY_RUN=1 /usr/lib/nebula/autotune` simule un autre PC.
+Tests : `NEBULA_ROOT=/faux/système DRY_RUN=1 /usr/lib/nebula/autotune` simule un autre PC ([system-test.sh](.github/scripts/system-test.sh)).
 
 ## Modes de performance — façon « paliers de qualité »
 
@@ -458,14 +458,14 @@ dans `nebula-os-theme`, dont la version ne change que si le thème change (les d
 [packaging/build-debs.sh](packaging/build-debs.sh)).
 La CI le publie dans un dépôt APT signé, `https://aymeris.github.io/nebula-os/`
 ([packaging/make-repo.sh](packaging/make-repo.sh), job `repo`). Un PC installé active ce dépôt
-au démarrage ([system-setup](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/system-setup)),
+au démarrage ([nebula-system system-setup](store/src/nebulasystem.cpp)),
 et les nouvelles versions arrivent avec les mises à jour automatiques ou par **Mises à jour** dans le store.
 Le dépôt n'est publié que si le secret GitHub `NEBULA_REPO_KEY` (clé GPG privée) existe ;
 sa clé publique est `packaging/nebula-archive-keyring.gpg`.
 
 **Chaque mise à jour peut être annulée.** L'installateur formate le système en **Btrfs** par défaut,
 avec des sous-volumes `@` (système), `@home` (tes fichiers), `@cache` et `@log`. Au premier démarrage,
-snapper est configuré ([snapshots](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/snapshots)) :
+snapper est configuré ([nebula-system snapshots](store/src/nebulasystem.cpp)) :
 avant et après chaque mise à jour, un instantané du système est pris automatiquement (12 au maximum,
 les plus anciens sont supprimés). Dans **Nébula Store → Boîte à outils** :
 
@@ -484,7 +484,7 @@ tout fonctionne sauf les instantanés.
 - **Signaler un problème** (Boîte à outils) : crée sur le Bureau un rapport texte avec le matériel,
   les pilotes et les erreurs récentes. Le nom de l'ordinateur, les noms d'utilisateur, les adresses
   IP et MAC, les numéros de série, les réseaux Wi-Fi et les e-mails sont retirés automatiquement
-  ([report](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/report)). Rien n'est envoyé.
+  ([nebula-system report](store/src/nebulasystem.cpp)). Rien n'est envoyé.
 - **Accessibilité** (Personnaliser) : lecteur d'écran Orca, contraste élevé (noir, blanc, jaune),
   zoom de l'écran (Meta + = / Meta + -), texte jusqu'à 18 pt, grand curseur, touches rémanentes.
 - **Applications Android** (Waydroid, depuis le dépôt officiel du projet) et **logiciels d'autres

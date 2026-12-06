@@ -1,6 +1,6 @@
 #!/bin/bash
 # Construit le paquet Debian « nebula-os-core » : Nébula Store, les modes de performance,
-# la boîte à outils et les scripts du système. Grâce à ce paquet, un PC déjà installé
+# la boîte à outils et les outils du système (tous en C++). Grâce à ce paquet, un PC déjà installé
 # reçoit les nouvelles versions de Nébula OS par les mises à jour normales (apt / le store).
 #
 #   packaging/build-debs.sh [dossier_de_sortie]      (défaut : out/debs)
@@ -16,7 +16,7 @@ BUILD=$ROOT/store/build
 VERSION=${NEBULA_VERSION:-1.0.0~local$(date -u +%Y%m%d%H%M)}
 PKG=nebula-os-core
 
-for f in nebula-store nebula-perf nebula-perfmode-helper nebula-helper; do
+for f in nebula-store nebula-perf nebula-perfmode-helper nebula-helper nebula-system; do
 	[ -x "$BUILD/$f" ] || { echo "✗ $BUILD/$f introuvable : compilez d'abord Nébula Store" >&2; exit 1; }
 done
 command -v dpkg-shlibdeps >/dev/null || { echo "✗ dpkg-dev manquant (apt install dpkg-dev)" >&2; exit 1; }
@@ -31,10 +31,15 @@ install -Dm755 "$BUILD/nebula-store" "$D/usr/bin/nebula-store"
 install -Dm755 "$BUILD/nebula-perf" "$D/usr/bin/nebula-perf"
 install -Dm755 "$BUILD/nebula-perfmode-helper" "$D/usr/libexec/nebula-perfmode-helper"
 install -Dm755 "$BUILD/nebula-helper" "$D/usr/libexec/nebula-helper"
+# outils du système : un seul programme, une commande par lien (snapshots, report, autotune…)
+install -Dm755 "$BUILD/nebula-system" "$D/usr/lib/nebula/nebula-system"
+for c in snapshots system-setup report autotune autotune-session firstboot flatpak-firstboot install-osint; do
+	ln -s nebula-system "$D/usr/lib/nebula/$c"
+done
 strip --strip-unneeded "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" "$D/usr/libexec/nebula-perfmode-helper" \
-	"$D/usr/libexec/nebula-helper" 2>/dev/null || true
+	"$D/usr/libexec/nebula-helper" "$D/usr/lib/nebula/nebula-system" 2>/dev/null || true
 
-# ── scripts et données de Nébula OS (mêmes fichiers que dans l'ISO) ──
+# ── commandes, réglages et données de Nébula OS (mêmes fichiers que dans l'ISO) ──
 copy() { # copy <chemin relatif> <mode>
 	install -Dm"$2" "$INC/$1" "$D/$1"
 	sed -i 's/\r$//' "$D/$1" 2>/dev/null || true
@@ -43,7 +48,6 @@ for f in "$INC"/usr/bin/*; do
 	case "$(basename "$f")" in nebula-store | nebula-perf) continue ;; esac
 	copy "usr/bin/$(basename "$f")" 755
 done
-for f in "$INC"/usr/lib/nebula/*; do copy "usr/lib/nebula/$(basename "$f")" 755; done
 for f in "$INC"/usr/share/nebula/*; do
 	[ -f "$f" ] && copy "usr/share/nebula/$(basename "$f")" 644
 done
@@ -60,7 +64,7 @@ fi
 mkdir -p "$WORK/debian"
 printf 'Source: %s\n\nPackage: %s\nArchitecture: amd64\n' "$PKG" "$PKG" >"$WORK/debian/control"
 SHLIBS=$(cd "$WORK" && dpkg-shlibdeps -O "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" \
-	"$D/usr/libexec/nebula-perfmode-helper" "$D/usr/libexec/nebula-helper" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+	"$D/usr/libexec/nebula-perfmode-helper" "$D/usr/libexec/nebula-helper" "$D/usr/lib/nebula/nebula-system" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [ -n "$SHLIBS" ] || { echo "✗ dpkg-shlibdeps n'a trouvé aucune dépendance" >&2; exit 1; }
 
 SIZE=$(du -sk --exclude=DEBIAN "$D" | cut -f1)
@@ -77,8 +81,8 @@ Priority: optional
 Homepage: https://github.com/aymeris/nebula-os
 Description: Nébula OS — store, modes de performance et outils du système
  Nébula Store (applications Flathub, personnalisation, pilotes, boîte à outils),
- les modes de performance (nebula-perf et son outil système) et les scripts
- de Nébula OS. Mis à jour automatiquement depuis le dépôt Nébula.
+ les modes de performance (nebula-perf et son outil système) et les outils
+ du système de Nébula OS. Mis à jour automatiquement depuis le dépôt Nébula.
 EOF
 
 find "$D" -type d -exec chmod 755 {} +
