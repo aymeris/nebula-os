@@ -266,10 +266,11 @@ FeatureCard::FeatureCard(const QString& title, const QString& summary, const QSt
     text->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     lay->addWidget(text, 1);
     action = makeButton(actionText, "ghost");
-    auto* row = new QHBoxLayout;
-    row->addWidget(action);
-    row->addStretch(1);
-    lay->addLayout(row);
+    buttons = new QHBoxLayout;
+    buttons->setSpacing(8);
+    buttons->addWidget(action);
+    buttons->addStretch(1);
+    lay->addLayout(buttons);
 }
 
 CategoryTile::CategoryTile(const Category& c) : m_name(c.name), m_icon(c.icon), m_c1(c.color1), m_c2(c.color2) {

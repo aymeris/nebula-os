@@ -40,6 +40,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen store/build/nebula-store --selftest /tmp/selftest.txt || code=$?
           cat /tmp/selftest.txt
           exit $code
+      - name: Boîte à outils (nebula-helper) en simulation
+        run: bash .github/scripts/helper-test.sh store/build/nebula-helper
       - name: Performance (démarrage, mémoire, taille) comparée au budget
         run: bash .github/scripts/bench.sh store/build
       - name: Tests des modes de performance (faux /sys)
@@ -53,7 +55,8 @@ jobs:
           bash packaging/build-debs.sh out/debs
           for d in out/debs/*.deb; do dpkg-deb --info "$d"; done
           apt-get install -y --no-install-recommends ./out/debs/*.deb
-          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|lib/nebula/snapshots$"
+          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|libexec/nebula-helper$|lib/nebula/snapshots$"
+          ! dpkg -L nebula-os-core | grep -q "libexec/nebula-tools$"
           dpkg -L nebula-os-theme | grep -E "wallpapers/Nebula/metadata.json$|color-schemes/NebulaHighContrast.colors$"
           QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest2.txt
 

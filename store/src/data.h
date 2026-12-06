@@ -19,13 +19,13 @@ struct App {
 struct Pack {
     QString id, name, summary, icon, color1, color2;
     QStringList apps;
-    QString tool;  // action nebula-tools à lancer en plus (root)
+    QString tool;  // action nebula-helper à lancer en plus (root)
 };
 
 struct Tool {
     QString id, name, summary, icon, color1, color2;
     QString group;   // system | drivers | gaming | software
-    QString action;  // action pour /usr/libexec/nebula-tools (root)
+    QString action;  // action pour /usr/libexec/nebula-helper (root)
     QString shell;   // commande utilisateur (sh -c …), sans root
     bool liveOnly = false;
 };

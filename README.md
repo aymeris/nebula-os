@@ -318,8 +318,10 @@ lentement, une carte qui monte en fondu et un fondu vers le bureau.
   optimisations gaming, polices Microsoft, Java, Docker, machines virtuelles, outils de dev.
 
 Les applications s'installent **sans mot de passe** (Flatpak en mode utilisateur). Les actions
-système passent par `pkexec` et un seul script, `/usr/libexec/nebula-tools`, qui n'accepte
-qu'une liste fixe d'actions. Ce script ignore proprement un paquet absent au lieu d'échouer.
+système passent par `pkexec` et un seul programme C++, `/usr/libexec/nebula-helper`
+(`store/src/nebulahelper.cpp`), qui n'accepte qu'une liste fixe d'actions, sans commande shell.
+Il ignore proprement un paquet absent au lieu d'échouer, et note ce que chaque outil ajoute :
+le bouton **Retirer** du store enlève exactement ces paquets et fichiers.
 
 | Explorer | Boîte à outils |
 |---|---|

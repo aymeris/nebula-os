@@ -16,7 +16,7 @@ BUILD=$ROOT/store/build
 VERSION=${NEBULA_VERSION:-1.0.0~local$(date -u +%Y%m%d%H%M)}
 PKG=nebula-os-core
 
-for f in nebula-store nebula-perf nebula-perfmode-helper; do
+for f in nebula-store nebula-perf nebula-perfmode-helper nebula-helper; do
 	[ -x "$BUILD/$f" ] || { echo "✗ $BUILD/$f introuvable : compilez d'abord Nébula Store" >&2; exit 1; }
 done
 command -v dpkg-shlibdeps >/dev/null || { echo "✗ dpkg-dev manquant (apt install dpkg-dev)" >&2; exit 1; }
@@ -30,7 +30,9 @@ mkdir -p "$D/DEBIAN" "$OUT"
 install -Dm755 "$BUILD/nebula-store" "$D/usr/bin/nebula-store"
 install -Dm755 "$BUILD/nebula-perf" "$D/usr/bin/nebula-perf"
 install -Dm755 "$BUILD/nebula-perfmode-helper" "$D/usr/libexec/nebula-perfmode-helper"
-strip --strip-unneeded "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" "$D/usr/libexec/nebula-perfmode-helper" 2>/dev/null || true
+install -Dm755 "$BUILD/nebula-helper" "$D/usr/libexec/nebula-helper"
+strip --strip-unneeded "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" "$D/usr/libexec/nebula-perfmode-helper" \
+	"$D/usr/libexec/nebula-helper" 2>/dev/null || true
 
 # ── scripts et données de Nébula OS (mêmes fichiers que dans l'ISO) ──
 copy() { # copy <chemin relatif> <mode>
@@ -41,7 +43,6 @@ for f in "$INC"/usr/bin/*; do
 	case "$(basename "$f")" in nebula-store | nebula-perf) continue ;; esac
 	copy "usr/bin/$(basename "$f")" 755
 done
-copy usr/libexec/nebula-tools 755
 for f in "$INC"/usr/lib/nebula/*; do copy "usr/lib/nebula/$(basename "$f")" 755; done
 for f in "$INC"/usr/share/nebula/*; do
 	[ -f "$f" ] && copy "usr/share/nebula/$(basename "$f")" 644
@@ -59,7 +60,7 @@ fi
 mkdir -p "$WORK/debian"
 printf 'Source: %s\n\nPackage: %s\nArchitecture: amd64\n' "$PKG" "$PKG" >"$WORK/debian/control"
 SHLIBS=$(cd "$WORK" && dpkg-shlibdeps -O "$D/usr/bin/nebula-store" "$D/usr/bin/nebula-perf" \
-	"$D/usr/libexec/nebula-perfmode-helper" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+	"$D/usr/libexec/nebula-perfmode-helper" "$D/usr/libexec/nebula-helper" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [ -n "$SHLIBS" ] || { echo "✗ dpkg-shlibdeps n'a trouvé aucune dépendance" >&2; exit 1; }
 
 SIZE=$(du -sk --exclude=DEBIAN "$D" | cut -f1)

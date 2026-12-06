@@ -291,6 +291,23 @@ FlowWidget* toolGrid(MainWindow* win, const QString& group) {
         auto run = [win, id = t.id] { win->runTool(id); };
         QObject::connect(card->action, &QPushButton::clicked, card, run);
         QObject::connect(card, &ClickableFrame::clicked, card, run);
+        if (t.action.isEmpty()) continue;
+        // 100 % modifiable : un outil installé par le store affiche son état et peut être retiré
+        QPushButton* rm = makeButton("Retirer", "ghost", "trash");
+        rm->setToolTip("Retire uniquement ce que cet outil a ajouté (paquets et réglages)");
+        card->buttons->insertWidget(1, rm);
+        Backend* b = win->backend();
+        auto sync = [b, t, card, rm] {
+            const bool on = b->toolInstalled(t);
+            rm->setVisible(on);
+            card->action->setText(on ? QStringLiteral("✓ Installé") : QStringLiteral("Lancer"));
+            card->action->setToolTip(on ? QStringLiteral("Déjà installé : cliquez pour réinstaller ou mettre à jour") : QString());
+        };
+        sync();
+        QObject::connect(rm, &QPushButton::clicked, card, [b, t] { b->removeTool(t); });
+        QObject::connect(b, &Backend::operationFinished, card, [sync](Operation* op, bool) {
+            if (op->kind.startsWith(QLatin1String("tool"))) sync();
+        });
     }
     return grid;
 }

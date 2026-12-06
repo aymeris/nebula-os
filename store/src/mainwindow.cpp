@@ -153,7 +153,7 @@ void OperationsDrawer::started(Operation* op) {
         m_bar->setRange(0, 100);
         m_bar->setValue(pct);
     });
-    if (op->kind == "tool") m_log->setVisible(true);
+    if (op->kind.startsWith(QLatin1String("tool"))) m_log->setVisible(true);
     queueChanged();
     slideIn();
 }

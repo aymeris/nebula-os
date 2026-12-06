@@ -21,7 +21,7 @@
 
 static const QString FLATHUB_REPO = QStringLiteral("https://dl.flathub.org/repo/flathub.flatpakrepo");
 static const QString FLATHUB_API = QStringLiteral("https://flathub.org/api/v2");
-static const QString TOOLS_HELPER = QStringLiteral("/usr/libexec/nebula-tools");
+static const QString TOOLS_HELPER = QStringLiteral("/usr/libexec/nebula-helper");
 
 bool isLiveSession() { return QFileInfo(QStringLiteral("/run/live/medium")).isDir(); }
 
@@ -286,6 +286,18 @@ void Backend::runTool(const Tool& tool) {
     enqueue(new Operation("tool", tool.name, argv, QString(), tool.icon));
 }
 
+void Backend::removeTool(const Tool& tool) {
+    if (tool.action.isEmpty()) return;
+    enqueue(new Operation("tool-remove", QStringLiteral("Retirer : %1").arg(tool.name),
+                          {"pkexec", TOOLS_HELPER, "remove", tool.action}, QString(), tool.icon));
+}
+
+bool Backend::toolInstalled(const Tool& tool) const {
+    if (tool.action.isEmpty()) return false;
+    if (m_demo) return m_demoTools.contains(tool.action);
+    return QFileInfo::exists(QStringLiteral("/var/lib/nebula/tools/%1.list").arg(tool.action));
+}
+
 void Backend::installPack(const Pack& pack, const QHash<QString, QString>& names) {
     if (!pack.tool.isEmpty())
         enqueue(new Operation("tool", QStringLiteral("%1 : composants système").arg(pack.name),
@@ -345,6 +357,7 @@ void Backend::runDemo(Operation* op) {
         {"install", {"Recherche des dépendances…", "Téléchargement du runtime…", "Téléchargement de l'application…",
                      "Installation…"}},
         {"remove", {"Suppression des fichiers…"}},
+        {"tool-remove", {"Lecture du journal de l'outil…", "Retrait des paquets ajoutés…", "Suppression des réglages…"}},
         {"update", {"Recherche des mises à jour…", "Téléchargement…", "Application des mises à jour…"}},
         {"tool", {"Actualisation de la liste des paquets…", "Lecture des dépendances…", "Téléchargement…",
                   "Configuration…"}}};
@@ -378,6 +391,10 @@ void Backend::finish(Operation* op, bool ok) {
         }
     }
     if (m_demo && ok && op->kind == "update") m_updates.clear();
+    if (m_demo && ok && op->argv.size() >= 3 && op->argv.first() == "pkexec") {
+        if (op->kind == "tool-remove") m_demoTools.remove(op->argv.last());
+        else if (op->kind == "tool") m_demoTools.insert(op->argv.last());
+    }
     m_current = nullptr;
     emit op->finished(ok);
     emit operationFinished(op, ok);

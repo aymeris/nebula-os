@@ -75,6 +75,7 @@ public:
     FeatureCard(const QString& title, const QString& summary, const QString& icon, const QString& c1,
                 const QString& c2, const QString& actionText, int width = 300, int height = 150);
     QPushButton* action;
+    QHBoxLayout* buttons;  // rangée du bouton principal (pour ajouter « Retirer », un état…)
 };
 
 class CategoryTile : public ClickableFrame {

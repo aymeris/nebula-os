@@ -55,7 +55,7 @@ else
 fi
 
 # ── Droits d'exécution des scripts livrés ──────────────────────────
-chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-tools /usr/lib/nebula/autotune /usr/lib/nebula/autotune-session
+chmod 755 /usr/bin/nebula-store /usr/bin/nebula-live-setup /usr/libexec/nebula-helper /usr/lib/nebula/autotune /usr/lib/nebula/autotune-session
 
 # ── Thème KDE par défaut (couleurs intégrées dans kdeglobals) ──────
 cat /usr/share/nebula/kdeglobals.base /usr/share/color-schemes/Nebula.colors > /etc/xdg/kdeglobals
@@ -169,8 +169,8 @@ else
 	echo "[nebula] ATTENTION : règle sudo invalide, ignorée"
 fi
 # Polkit et outil d'administration : root uniquement en écriture
-chmod 0755 /usr/libexec/nebula-tools
-chown root:root /usr/libexec/nebula-tools /usr/share/polkit-1/actions/org.nebula.tools.policy
+chmod 0755 /usr/libexec/nebula-helper
+chown root:root /usr/libexec/nebula-helper /usr/share/polkit-1/actions/org.nebula.tools.policy
 
 # ── Démarrage plus rapide : services inutiles sur un PC de bureau ──
 # Attente du réseau au démarrage : le bureau n'en a pas besoin (gain typique : plusieurs secondes)

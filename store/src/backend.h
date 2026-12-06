@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QPixmap>
 #include <QPointer>
+#include <QSet>
 #include <QStringList>
 #include <functional>
 
@@ -86,6 +87,10 @@ public:
     void launch(const QString& appId);
     void updateApps();
     void runTool(const Tool& tool);
+    // Retire ce que l'outil a installé (journal /var/lib/nebula/tools/<action>.list)
+    void removeTool(const Tool& tool);
+    // Outil installé par le store et retirable (vrai aussi en mode démo pour quelques outils)
+    bool toolInstalled(const Tool& tool) const;
     void installPack(const Pack& pack, const QHash<QString, QString>& names);
 
 signals:
@@ -110,6 +115,7 @@ private:
     bool m_remoteReady = false;
     QMap<QString, QString> m_installed;  // app_id -> nom
     QStringList m_updates;
+    QSet<QString> m_demoTools{"codecs", "gaming", "wine"};  // mode démo : outils « installés »
     QString m_systemUpdate, m_systemVersion;
     QList<Operation*> m_queue;
     Operation* m_current = nullptr;

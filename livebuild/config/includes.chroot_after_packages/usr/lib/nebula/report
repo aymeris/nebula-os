@@ -4,7 +4,7 @@
 # personnelles : nom de l'ordinateur, noms d'utilisateur, adresses IP et MAC, numéros de
 # série, identifiants de disques, noms de réseaux Wi-Fi et adresses e-mail.
 #
-# Lancé par Nébula Store (pkexec /usr/libexec/nebula-tools report) : le rapport est enregistré
+# Lancé par Nébula Store (pkexec /usr/libexec/nebula-helper report) : le rapport est enregistré
 # sur le Bureau de l'utilisateur qui l'a demandé. Rien n'est envoyé : c'est lui qui le partage.
 set -uo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8

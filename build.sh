@@ -40,10 +40,10 @@ LB=$ROOT/livebuild
 INC=$LB/config/includes.chroot_after_packages
 
 echo "▸ Fins de ligne Unix et droits d'exécution des scripts"
-find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/libexec" "$INC/usr/lib/nebula" -type f ! -name nebula-store ! -name nebula-perf ! -name nebula-perfmode-helper \
+find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/lib/nebula" -type f ! -name nebula-store ! -name nebula-perf ! -name nebula-perfmode-helper ! -name nebula-helper \
 	-exec sed -i 's/\r$//' {} +
 chmod +x "$LB"/auto/* "$LB"/config/hooks/normal/*
-chmod 755 "$INC/usr/bin/nebula-live-setup" "$INC/usr/libexec/nebula-tools" "$ROOT"/packaging/*.sh
+chmod 755 "$INC/usr/bin/nebula-live-setup" "$ROOT"/packaging/*.sh
 sed -i 's/\r$//' "$ROOT"/packaging/*.sh
 
 echo "▸ Compilation de Nébula Store et des modes de performance (C++ / Qt 6)"
@@ -53,7 +53,8 @@ cmake --build "$ROOT/store/build"
 echo "▸ Paquet Debian nebula-os-core"
 # Installé dans l'ISO comme un vrai paquet : il pourra ensuite être mis à jour par apt
 # depuis le dépôt Nébula (voir packaging/).
-rm -f "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper"
+rm -f "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper" \
+	"$INC/usr/libexec/nebula-helper"
 rm -rf "$LB/config/packages.chroot"
 "$ROOT/packaging/build-debs.sh" "$LB/config/packages.chroot"
 

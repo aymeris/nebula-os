@@ -2,11 +2,11 @@
 # Contrôle des paquets de l'ISO sans construire l'ISO (2 min, conteneur debian:trixie) :
 #   1. toutes les listes *.list.chroot s'installent ensemble (simulation apt, dépendances comprises) ;
 #   2. les paquets de *.list.binary (copiés sur l'ISO pour l'installateur) existent ;
-#   3. les paquets proposés par les outils du store (nebula-tools) existent — avertissement
-#      seulement : install_opt ignore déjà ceux qui manquent.
+#   3. les paquets proposés par les outils du store (nebula-helper) existent — avertissement
+#      seulement : installOpt ignore déjà ceux qui manquent.
 set -euo pipefail
 LISTS=livebuild/config/package-lists
-TOOLS=livebuild/config/includes.chroot_after_packages/usr/libexec/nebula-tools
+TOOLS=store/src/nebulahelper.cpp
 
 export DEBIAN_FRONTEND=noninteractive
 cat >/etc/apt/sources.list.d/debian.sources <<'EOF'
@@ -60,9 +60,9 @@ else
 fi
 
 echo "── 3. Paquets proposés par les outils du store"
-# lignes jointes d'abord : certaines commandes continuent à la ligne suivante avec « \ »
-mapfile -t OPT < <(sed -e ':a' -e '/\\$/N; s/\\\n//; ta' "$TOOLS" | grep -oP '^\s*install_opt\s+\K[^;|&#]*' |
-	tr ' \t' '\n\n' |
+# chaînes entre guillemets des appels installOpt({…}) / aptInstallFrom(…, {…}) de nebula-helper
+mapfile -t OPT < <(tr '\n' ' ' <"$TOOLS" | grep -oP '(installOpt\(|aptInstallFrom\("[^"]*", |kFirmwareBase = )(kFirmwareBase \+ QStringList)?\{\K[^}]*' |
+	grep -oP '"\K[^"]+(?=")' |
 	grep -E '^[a-z0-9][a-z0-9.+-]+(:i386)?$' | sort -u)
 mapfile -t BAD < <(missing "${OPT[@]}")
 if [ "${#BAD[@]}" -gt 0 ] && [ -n "${BAD[0]}" ]; then
