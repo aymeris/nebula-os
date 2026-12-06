@@ -445,7 +445,7 @@ SettingsCard::SettingsCard(const QString& title, const QString& subtitle, const 
     m_v = new QVBoxLayout(this);
     m_v->setContentsMargins(24, 20, 24, 20);
     m_v->setSpacing(14);
-    auto* head = new QHBoxLayout;
+    auto* head = m_head = new QHBoxLayout;
     head->setSpacing(14);
     auto* tile = new QLabel;
     tile->setPixmap(gradientTile(40, c1, c2, icon));
@@ -457,6 +457,8 @@ SettingsCard::SettingsCard(const QString& title, const QString& subtitle, const 
     head->addLayout(col, 1);
     m_v->addLayout(head);
 }
+
+void SettingsCard::addHeaderWidget(QWidget* w) { m_head->addWidget(w, 0, Qt::AlignVCenter); }
 
 void SettingsCard::row(const QString& title, const QString& desc, QWidget* control) {
     auto* line = new QFrame;
@@ -477,6 +479,7 @@ void SettingsCard::row(const QString& title, const QString& desc, QWidget* contr
 // ─────────────────────────────────────────────────────────────── la page
 QWidget* CustomizePage::toggle(const QString& key) {
     auto* t = new ToggleSwitch(m_d->get(key).toBool());
+    t->setProperty("settingKey", key);
     connect(t, &ToggleSwitch::toggled, this, [this, key](bool on) {
         if (m_d->get(key).toBool() != on) m_d->set(key, on);
     });
@@ -491,6 +494,7 @@ QWidget* CustomizePage::seg(const QString& key, const QList<QPair<QVariant, QStr
     QVariant current = m_d->get(key);
     if (!options.isEmpty() && options.first().first.typeId() == QMetaType::Int) current = current.toInt();
     auto* s = new Segmented(options, current);
+    s->setProperty("settingKey", key);
     const bool asInt = !options.isEmpty() && options.first().first.typeId() == QMetaType::Int;
     connect(s, &Segmented::changed, this, [this, key](const QVariant& v) {
         if (m_d->get(key).toString() != v.toString()) m_d->set(key, v);
@@ -504,6 +508,7 @@ QWidget* CustomizePage::seg(const QString& key, const QList<QPair<QVariant, QStr
 
 QWidget* CustomizePage::slider(const QString& key, int lo, int hi, std::function<QString(int)> fmt, bool live) {
     auto* box = new QWidget;
+    box->setProperty("settingKey", key);
     auto* h = new QHBoxLayout(box);
     h->setContentsMargins(0, 0, 0, 0);
     h->setSpacing(12);
@@ -988,6 +993,40 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     lay->addStretch(1);
 
     connect(d, &Desktop::changed, this, &CustomizePage::sync);
+    addCardResets();
+}
+
+// 100 % modifiable : chaque carte peut revenir à ses valeurs d'origine, sans toucher au reste.
+void CustomizePage::addCardResets() {
+    const QVariantMap defs = defaultSettings();
+    for (QFrame* frame : findChildren<QFrame*>()) {
+        auto* card = dynamic_cast<SettingsCard*>(frame);
+        if (!card) continue;
+        QStringList keys;
+        for (QWidget* w : card->findChildren<QWidget*>())
+            if (const QString k = w->property("settingKey").toString(); !k.isEmpty() && defs.contains(k) && !keys.contains(k))
+                keys << k;
+        if (keys.isEmpty()) continue;
+        const QString title = card->property("anchor").toString();
+        QPushButton* b = makeButton("Réinitialiser", "ghost", "history", "#e6e8f5");
+        b->setToolTip(QStringLiteral("Remet les réglages « %1 » à leur valeur d'origine").arg(title));
+        b->setAccessibleName(QStringLiteral("Réinitialiser %1").arg(title));
+        card->addHeaderWidget(b);
+        auto refresh = [this, b, keys, defs] {
+            bool same = true;
+            for (const QString& k : keys) same = same && m_d->get(k) == defs.value(k);
+            b->setEnabled(!same);
+        };
+        refresh();
+        connect(m_d, &Desktop::changed, b, [refresh, keys](const QString& key, const QVariant&) {
+            if (keys.contains(key)) refresh();
+        });
+        connect(b, &QPushButton::clicked, this, [this, keys, defs, title] {
+            for (const QString& k : keys)
+                if (m_d->get(k) != defs.value(k)) m_d->set(k, defs.value(k));
+            m_win->toast()->showMessage(QStringLiteral("« %1 » : réglages d'origine rétablis").arg(title));
+        });
+    }
 }
 
 void CustomizePage::editShortcut(const QString& id) {

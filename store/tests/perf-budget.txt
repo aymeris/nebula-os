@@ -1,0 +1,8 @@
+# Budget de performance de Nébula Store (mesuré en CI le 2026-12-06, mode démo, sans écran).
+# Mémoire et tailles : +10 % maximum. Première image : avertissement à +10 %, échec à +50 %.
+# Une hausse justifiée (nouvelle fonction) : mettre à jour la valeur ici, avec la raison dans le commit.
+first_frame_ms 52.5
+rss_kib 73136
+size_store_bytes 2093352
+size_helper_bytes 102264
+size_nebula_helper_bytes 190680

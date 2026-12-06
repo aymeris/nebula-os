@@ -106,9 +106,11 @@ public:
     void row(const QString& title, const QString& desc, QWidget* control);
     void add(QWidget* w) { m_v->addWidget(w); }
     QVBoxLayout* vbox() const { return m_v; }
+    void addHeaderWidget(QWidget* w);
 
 private:
     QVBoxLayout* m_v;
+    QHBoxLayout* m_head;
 };
 
 class CustomizePage : public ScrollPage {
@@ -120,6 +122,7 @@ private:
     QWidget* seg(const QString& key, const QList<QPair<QVariant, QString>>& options);
     QWidget* slider(const QString& key, int lo, int hi, std::function<QString(int)> fmt, bool live = false);
     void sync(const QString& key, const QVariant& value);
+    void addCardResets();
     void editShortcut(const QString& id);
 
     QMultiHash<QString, std::function<void(const QVariant&)>> m_syncers;  // contrôles à remettre à jour (parfois plusieurs par réglage)
