@@ -116,5 +116,13 @@ Description: Nébula OS — fonds d'écran, couleurs et thèmes
  Nébula OS. Mis à jour depuis le dépôt Nébula.
 CTRL
 TOUT=$OUT/nebula-os-theme_${TVERSION}_all.deb
+# Paquet reproductible : même version → mêmes octets d'une publication à l'autre (sinon apt
+# signale « Hash Sum mismatch » à qui télécharge pendant une republication du dépôt).
+TEPOCH=${TVERSION##*.}
+if [[ $TEPOCH =~ ^[0-9]{9,}$ ]]; then
+	find "$T" -exec touch -h -d "@$TEPOCH" {} +
+	export SOURCE_DATE_EPOCH=$TEPOCH
+fi
 dpkg-deb --root-owner-group -Zxz --build "$T" "$TOUT" >/dev/null
+unset SOURCE_DATE_EPOCH
 echo "✓ $(basename "$TOUT") ($(du -h "$TOUT" | cut -f1))"
