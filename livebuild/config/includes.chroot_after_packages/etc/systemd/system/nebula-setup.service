@@ -1,0 +1,14 @@
+[Unit]
+Description=Nébula OS — dépôt des mises à jour et instantanés du système
+# seulement sur un système installé (pas sur la clé USB « live »)
+ConditionPathExists=!/run/live
+After=local-fs.target
+Before=unattended-upgrades.service apt-daily-upgrade.service packagekit.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nebula/system-setup
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

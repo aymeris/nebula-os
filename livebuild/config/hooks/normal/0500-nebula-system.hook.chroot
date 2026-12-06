@@ -148,6 +148,11 @@ systemctl enable earlyoom.service 2>/dev/null || true
 chmod 755 /usr/lib/nebula/firstboot
 # Pare-feu actif et profil d'énergie, appliqués au premier démarrage
 systemctl enable nebula-firstboot.service 2>/dev/null || true
+# Système installé : dépôt des mises à jour Nébula + instantanés Btrfs avant chaque mise à jour
+chmod 755 /usr/lib/nebula/system-setup /usr/lib/nebula/snapshots
+systemctl enable nebula-setup.service 2>/dev/null || true
+# Le crochet apt de snapper (80snapper) ne fait rien tant que snapper n'est pas configuré,
+# c'est-à-dire dans la session live et sur un système installé sans Btrfs.
 # Optimisation automatique selon le matériel, à chaque démarrage (voir /usr/lib/nebula/autotune)
 systemctl enable nebula-autotune.service 2>/dev/null || true
 systemctl enable nebula-perfmode.service 2>/dev/null || true

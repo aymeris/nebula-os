@@ -1,0 +1,100 @@
+#!/bin/sh
+# Nébula OS — instantanés du système (Btrfs + snapper), la « restauration système » de Nébula.
+#
+# L'installateur met le système sur Btrfs, en sous-volumes : @ (le système), @home (vos
+# fichiers), @cache et @log. Seul @ est photographié : revenir en arrière ne touche jamais
+# à vos documents. Avant chaque mise à jour (apt, Nébula Store, mises à jour automatiques),
+# snapper prend un instantané « avant » puis « après » (crochet /etc/apt/apt.conf.d/80snapper).
+#
+#   snapshots setup               (root) prépare snapper au premier démarrage
+#   snapshots status              état et liste des instantanés
+#   snapshots create [texte]      (root) crée un point de restauration
+#   snapshots undo                (root) annule la dernière mise à jour
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# (tests : NEBULA_SNAP_ROOT et NEBULA_SNAP_CONFIG visent un autre volume Btrfs que /)
+MNT=${NEBULA_SNAP_ROOT:-/}
+CFG=${NEBULA_SNAP_CONFIG:-root}
+
+say() { printf '\n▸ %s\n' "$*"; }
+die() { printf '✗ %s\n' "$*"; exit 1; }
+
+on_btrfs() { [ "$(findmnt -no FSTYPE "$MNT" 2>/dev/null)" = btrfs ]; }
+ready() { command -v snapper >/dev/null && [ -f /etc/snapper/configs/$CFG ]; }
+
+need_ready() {
+	if ! on_btrfs; then
+		die "Le système n'est pas installé sur Btrfs : les instantanés ne sont pas disponibles.
+  (Choisissez « btrfs » dans l'installateur pour en profiter : c'est le choix par défaut.)"
+	fi
+	ready || die "Les instantanés ne sont pas encore prêts (redémarrez l'ordinateur)."
+}
+
+list() {
+	say "Points de restauration"
+	snapper --no-dbus -c $CFG list --columns number,type,date,description 2>/dev/null ||
+		snapper --no-dbus -c $CFG list
+}
+
+case "${1:-status}" in
+setup)
+	[ -d /run/live ] && exit 0
+	on_btrfs || exit 0
+	command -v snapper >/dev/null || exit 0
+	ready && exit 0
+	# /.snapshots peut déjà exister (sous-volume laissé par une installation précédente)
+	SNAPDIR=${MNT%/}/.snapshots
+	if [ -d "$SNAPDIR" ] && [ -z "$(ls -A "$SNAPDIR" 2>/dev/null)" ]; then
+		btrfs subvolume delete "$SNAPDIR" >/dev/null 2>&1 || rmdir "$SNAPDIR" 2>/dev/null || true
+	fi
+	snapper --no-dbus -c $CFG create-config "$MNT" || die "snapper create-config a échoué"
+	# Pas d'instantané toutes les heures (le disque se remplirait) : seulement avant/après
+	# chaque mise à jour, et les plus anciens sont supprimés automatiquement.
+	snapper --no-dbus -c $CFG set-config TIMELINE_CREATE=no NUMBER_CLEANUP=yes NUMBER_LIMIT=12 \
+		NUMBER_LIMIT_IMPORTANT=4 SPACE_LIMIT=0.3 FREE_LIMIT=0.2 ||
+		true
+	snapper --no-dbus -c $CFG create -c number -u important=yes -d "Installation de Nébula OS" || true
+	systemctl enable --now snapper-cleanup.timer >/dev/null 2>&1 || true
+	systemctl disable --now snapper-timeline.timer >/dev/null 2>&1 || true
+	echo "Instantanés Btrfs prêts"
+	;;
+status)
+	if ! on_btrfs; then
+		echo "Système de fichiers : $(findmnt -no FSTYPE "$MNT") — instantanés indisponibles (Btrfs requis)."
+		exit 0
+	fi
+	ready || { echo "Instantanés : en préparation (au prochain démarrage)."; exit 0; }
+	list
+	;;
+create)
+	need_ready
+	DESC=${2:-Point de restauration manuel}
+	say "Création d'un point de restauration"
+	N=$(snapper --no-dbus -c $CFG create -c number -u important=yes -p -d "$DESC") || die "Échec de la création"
+	echo "✓ Instantané n° $N : « $DESC »"
+	list
+	;;
+undo)
+	need_ready
+	# dernier couple « avant / après » (une mise à jour) : numéro de l'instantané « avant » et « après »
+	PAIR=$(snapper --no-dbus -c $CFG --csvout list --columns number,type,pre-number 2>/dev/null |
+		awk -F, '$1 ~ /^[0-9]+$/ && $2 == "post" { pre = $3; post = $1 } END { if (post) print pre, post }')
+	[ -n "$PAIR" ] || die "Aucune mise à jour à annuler : pas encore d'instantané « avant / après »."
+	PRE=${PAIR% *}
+	POST=${PAIR#* }
+	WHAT=$(snapper --no-dbus -c $CFG --csvout list --columns number,date,description 2>/dev/null |
+		awk -F, -v n="$PRE" '$1 == n { sub(/^[^,]*,/, ""); print; exit }')
+	say "Annulation de la mise à jour : instantanés $PRE → $POST ($WHAT)"
+	# filet de sécurité : l'état actuel est gardé, l'annulation elle-même peut être annulée
+	SAFE=$(snapper --no-dbus -c $CFG create -c number -p -d "Avant l'annulation de la mise à jour $PRE..$POST") || true
+	[ -n "$SAFE" ] && echo "État actuel sauvegardé (instantané n° $SAFE)."
+	snapper --no-dbus -c $CFG undochange "$PRE..$POST" || die "L'annulation a échoué (voir le journal ci-dessus)"
+	say "Mise à jour annulée"
+	echo "Redémarrez l'ordinateur pour terminer (le noyau et les services reprennent leur version d'avant)."
+	echo "Vos fichiers personnels (dossier /home) n'ont pas été touchés."
+	;;
+*)
+	echo "usage : snapshots setup | status | create [texte] | undo" >&2
+	exit 2
+	;;
+esac

@@ -325,6 +325,8 @@ const QVector<Tool>& tools() {
     static const QVector<Tool> v = {
         {"install", "Installer Nébula OS", "Installez le système sur votre disque dur", "drive", "#8b5cf6", "#22d3ee", "system", "", "install-debian || pkexec calamares", true},
         {"update", "Tout mettre à jour", "Système, pilotes et applications en une seule fois", "refresh", "#8b5cf6", "#22d3ee", "system", "update-all", "", false},
+        {"undo-update", "Annuler la dernière mise à jour", "Revient au système d'avant la mise à jour, sans toucher à vos fichiers (Btrfs)", "history", "#f43f5e", "#f59e0b", "system", "snapshot-undo", "", false},
+        {"restore-point", "Créer un point de restauration", "Photographie le système maintenant, pour pouvoir y revenir (Btrfs)", "shield", "#22c55e", "#14b8a6", "system", "snapshot-create", "", false},
         {"clean", "Nettoyer le système", "Libère de l'espace : caches, paquets et runtimes inutiles", "eraser", "#14b8a6", "#22d3ee", "system", "clean", "", false},
         {"firmware", "Mise à jour des firmwares", "BIOS, SSD, docks… via LVFS (fwupd)", "chip", "#64748b", "#22d3ee", "system", "", "fwupdmgr refresh --force; fwupdmgr get-updates; fwupdmgr update -y --no-reboot-check", false},
         {"taskmgr", "Gestionnaire des tâches", "Processus, mémoire, processeur, réseau… (Ctrl+Maj+Échap)", "activity", "#22c55e", "#0ea5e9", "system", "", "setsid -f plasma-systemmonitor >/dev/null 2>&1", false},

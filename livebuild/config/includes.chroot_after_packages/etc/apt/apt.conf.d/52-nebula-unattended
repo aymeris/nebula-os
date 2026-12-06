@@ -1,0 +1,6 @@
+// Nébula OS — les mises à jour de Nébula OS (store, modes de performance, outils) s'installent
+// automatiquement, comme les correctifs de sécurité de Debian. Avant chaque installation,
+// snapper prend un instantané du système (voir /usr/lib/nebula/snapshots).
+Unattended-Upgrade::Origins-Pattern {
+	"origin=Nebula OS,label=Nebula OS";
+};

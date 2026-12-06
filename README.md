@@ -448,6 +448,33 @@ L'ISO arrive dans `out/nebula-os-amd64.hybrid.iso` (environ 4 Go).
   puis double-clique sur **Installer Nébula OS**. L'utilisateur live est `nebula`, sans mot de passe.
 - Après l'installation : ouvre **Nébula Store → Pilotes & matériel → Tout configurer automatiquement**.
 
+## Mises à jour et retour en arrière
+
+**Nébula OS se met à jour tout seul.** Le store, les modes de performance et les outils sont dans
+le paquet Debian `nebula-os-core` (créé par [packaging/build-debs.sh](packaging/build-debs.sh)).
+La CI le publie dans un dépôt APT signé, `https://aymeris.github.io/nebula-os/`
+([packaging/make-repo.sh](packaging/make-repo.sh), job `repo`). Un PC installé active ce dépôt
+au démarrage ([system-setup](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/system-setup)),
+et les nouvelles versions arrivent avec les mises à jour automatiques ou par **Mises à jour** dans le store.
+Le dépôt n'est publié que si le secret GitHub `NEBULA_REPO_KEY` (clé GPG privée) existe ;
+sa clé publique est `packaging/nebula-archive-keyring.gpg`.
+
+**Chaque mise à jour peut être annulée.** L'installateur formate le système en **Btrfs** par défaut,
+avec des sous-volumes `@` (système), `@home` (tes fichiers), `@cache` et `@log`. Au premier démarrage,
+snapper est configuré ([snapshots](livebuild/config/includes.chroot_after_packages/usr/lib/nebula/snapshots)) :
+avant et après chaque mise à jour, un instantané du système est pris automatiquement (12 au maximum,
+les plus anciens sont supprimés). Dans **Nébula Store → Boîte à outils** :
+
+| Outil | Effet |
+|---|---|
+| **Annuler la dernière mise à jour** | remet le système dans l'état d'avant la dernière mise à jour, puis demande de redémarrer. Tes fichiers (`/home`) ne bougent pas, et l'état actuel est gardé : l'annulation peut elle-même être annulée. |
+| **Créer un point de restauration** | photographie le système maintenant (avant un gros changement par exemple). |
+
+En ligne de commande : `sudo /usr/lib/nebula/snapshots status | create | undo`.
+Limite : Debian 13 ne fournit pas grub-btrfs, donc on ne choisit pas un instantané depuis le menu de
+démarrage ; l'annulation se fait depuis le système qui démarre. Si tu choisis ext4 dans l'installateur,
+tout fonctionne sauf les instantanés.
+
 ## Régénérer les images
 
 ```powershell

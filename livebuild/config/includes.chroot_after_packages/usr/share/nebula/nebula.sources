@@ -1,0 +1,6 @@
+# Nébula OS — dépôt des mises à jour de Nébula Store, des modes de performance et des outils.
+# Activé automatiquement par /usr/lib/nebula/system-setup quand la clé du dépôt est présente.
+Types: deb
+URIs: https://aymeris.github.io/nebula-os/
+Suites: ./
+Signed-By: /usr/share/keyrings/nebula-archive-keyring.gpg

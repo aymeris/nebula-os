@@ -21,3 +21,4 @@ store/build/
 livebuild/config/includes.chroot_after_packages/usr/bin/nebula-store
 livebuild/config/includes.chroot_after_packages/usr/bin/nebula-perf
 livebuild/config/includes.chroot_after_packages/usr/libexec/nebula-perfmode-helper
+livebuild/config/packages.chroot/

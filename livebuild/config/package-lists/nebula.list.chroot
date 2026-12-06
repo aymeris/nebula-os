@@ -102,6 +102,10 @@ live-config-systemd
 calamares
 calamares-settings-debian
 
+# Btrfs + instantanés du système avant chaque mise à jour (snapper, crochet apt 80snapper)
+btrfs-progs
+snapper
+
 # Optimisation automatique : notifications et lecture du rapport matériel
 libnotify-bin
 python3

@@ -45,10 +45,79 @@ jobs:
         run: |
           chmod -R o+rX .
           setpriv --reuid=65534 --regid=65534 --clear-groups store/build/perf-tests
+      - name: Paquet nebula-os-core (construction et installation par apt)
+        run: |
+          apt-get install -y --no-install-recommends dpkg-dev
+          bash packaging/build-debs.sh out/debs
+          dpkg-deb --info out/debs/*.deb
+          apt-get install -y --no-install-recommends ./out/debs/*.deb
+          dpkg -L nebula-os-core | grep -E "bin/nebula-store$|nebula-perfmode-helper$|lib/nebula/snapshots$"
+          QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest2.txt
+
+  # Instantanés Btrfs : préparation, point de restauration et annulation d'une mise à jour,
+  # testés sur un vrai volume Btrfs (2 min).
+  snapshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Test des instantanés
+        run: bash .github/scripts/snapshots-test.sh
+
+  # Dépôt APT de Nébula OS (https://aymeris.github.io/nebula-os/) : les PC installés reçoivent
+  # par apt les nouvelles versions du store, des modes de performance et des outils.
+  # Publié seulement si le secret NEBULA_REPO_KEY (clé GPG privée du dépôt) existe.
+  repo:
+    needs: store
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Dépendances
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build qt6-base-dev qt6-svg-dev \
+            dpkg-dev apt-utils gnupg
+      - name: Compilation
+        run: |
+          cmake -S store -B store/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build store/build
+      - name: Paquet nebula-os-core
+        env:
+          NEBULA_VERSION: 1.0.${{ github.run_number }}
+        run: |
+          bash packaging/build-debs.sh out/debs
+          dpkg-deb --contents out/debs/*.deb | awk '{print $6}' | head -60
+      - name: Dépôt signé
+        id: repo
+        env:
+          NEBULA_REPO_KEY: ${{ secrets.NEBULA_REPO_KEY }}
+        run: |
+          if [ -z "$NEBULA_REPO_KEY" ]; then
+            echo "::notice::Secret NEBULA_REPO_KEY absent : le dépôt n'est pas publié (le paquet est quand même dans l'ISO)."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bash packaging/make-repo.sh out/debs site
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Préparer la publication
+        if: steps.repo.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: site
+      - name: Publier sur GitHub Pages
+        if: steps.repo.outputs.publish == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
 
   # Construction de l'ISO (30 à 90 min) : lancée à la main (Actions → Run workflow) ou par un tag v*.
   iso:
-    needs: store
+    needs: [store, snapshots]
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -74,7 +143,10 @@ jobs:
           restore-keys: nebula-debs-v2-
 
       - name: Construire l'ISO (conteneur Debian 13)
-        run: sudo ./build.sh --docker
+        # même numéro de version que le paquet publié dans le dépôt (job « repo »)
+        env:
+          NEBULA_VERSION: 1.0.${{ github.run_number }}
+        run: sudo --preserve-env=NEBULA_VERSION ./build.sh --docker
 
       - name: Empreinte SHA-256
         run: |

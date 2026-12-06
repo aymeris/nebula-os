@@ -401,6 +401,10 @@ case "${1:-}" in
 			|| die "Échec de l'installation du noyau"
 		say "Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage)."
 		;;
+	# Instantanés Btrfs (voir /usr/lib/nebula/snapshots)
+	snapshot-create) /usr/lib/nebula/snapshots create "Point de restauration manuel" || exit 1 ;;
+	snapshot-undo)   /usr/lib/nebula/snapshots undo || exit 1 ;;
+	snapshot-list)   /usr/lib/nebula/snapshots status || exit 1 ;;
 	*)
 		echo "Action inconnue : ${1:-<vide>}" >&2
 		exit 2

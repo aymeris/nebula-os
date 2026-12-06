@@ -1,0 +1,19 @@
+#!/bin/sh
+# Nébula OS — réglages du système installé, vérifiés à chaque démarrage (rapide, sans effet
+# si tout est déjà en place) :
+#   1. active le dépôt des mises à jour de Nébula OS dès que sa clé est installée ;
+#   2. met en place les instantanés Btrfs (snapper) si le système est sur Btrfs.
+set -u
+[ -d /run/live ] && exit 0  # session « live » : rien à faire
+
+# ── 1. dépôt Nébula ───────────────────────────────────────────────────
+KEY=/usr/share/keyrings/nebula-archive-keyring.gpg
+SRC=/etc/apt/sources.list.d/nebula.sources
+if [ -s "$KEY" ] && [ -f /usr/share/nebula/nebula.sources ] && [ ! -e "$SRC" ] && [ ! -e /var/lib/nebula/repo-disabled ]; then
+	install -m644 /usr/share/nebula/nebula.sources "$SRC"
+	echo "Dépôt Nébula OS activé"
+fi
+
+# ── 2. instantanés Btrfs ──────────────────────────────────────────────
+/usr/lib/nebula/snapshots setup || true
+exit 0

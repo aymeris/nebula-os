@@ -11,11 +11,11 @@ cd "$(dirname "$(readlink -f "$0")")"
 ROOT=$PWD
 
 BUILD_DEPS="live-build apt-utils debootstrap squashfs-tools xorriso isolinux syslinux-common syslinux-utils
-	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates
+	grub-efi-amd64-bin grub-pc-bin mtools dosfstools cpio file ca-certificates dpkg-dev
 	build-essential cmake ninja-build qt6-base-dev qt6-svg-dev"
 
 if [ "${1:-}" = "--docker" ]; then
-	exec docker run --rm --privileged \
+	exec docker run --rm --privileged -e NEBULA_VERSION \
 		-v "$ROOT":/nebula -w /nebula \
 		debian:trixie bash -c "
 			set -e
@@ -28,7 +28,7 @@ if [ "$(id -u)" -ne 0 ]; then
 	echo "Ce script doit être lancé en root : sudo ./build.sh" >&2
 	exit 1
 fi
-for tool in lb apt-ftparchive cmake ninja g++; do
+for tool in lb apt-ftparchive cmake ninja g++ dpkg-deb dpkg-shlibdeps; do
 	command -v "$tool" >/dev/null || {
 		echo "Outil manquant : $tool. Installez les dépendances :" >&2
 		echo "  sudo apt install $(echo $BUILD_DEPS)" >&2
@@ -43,16 +43,19 @@ echo "▸ Fins de ligne Unix et droits d'exécution des scripts"
 find "$LB/auto" "$LB/config/hooks" "$INC/usr/bin" "$INC/usr/libexec" "$INC/usr/lib/nebula" -type f ! -name nebula-store ! -name nebula-perf ! -name nebula-perfmode-helper \
 	-exec sed -i 's/\r$//' {} +
 chmod +x "$LB"/auto/* "$LB"/config/hooks/normal/*
-chmod 755 "$INC/usr/bin/nebula-live-setup" "$INC/usr/libexec/nebula-tools"
+chmod 755 "$INC/usr/bin/nebula-live-setup" "$INC/usr/libexec/nebula-tools" "$ROOT"/packaging/*.sh
+sed -i 's/\r$//' "$ROOT"/packaging/*.sh
 
 echo "▸ Compilation de Nébula Store et des modes de performance (C++ / Qt 6)"
 cmake -S "$ROOT/store" -B "$ROOT/store/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build "$ROOT/store/build"
-install -Dm755 "$ROOT/store/build/nebula-store" "$INC/usr/bin/nebula-store"
-install -Dm755 "$ROOT/store/build/nebula-perf" "$INC/usr/bin/nebula-perf"
-install -Dm755 "$ROOT/store/build/nebula-perfmode-helper" "$INC/usr/libexec/nebula-perfmode-helper"
-strip "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper" || true
-ls -lh "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper"
+
+echo "▸ Paquet Debian nebula-os-core"
+# Installé dans l'ISO comme un vrai paquet : il pourra ensuite être mis à jour par apt
+# depuis le dépôt Nébula (voir packaging/).
+rm -f "$INC/usr/bin/nebula-store" "$INC/usr/bin/nebula-perf" "$INC/usr/libexec/nebula-perfmode-helper"
+rm -rf "$LB/config/packages.chroot"
+"$ROOT/packaging/build-debs.sh" "$LB/config/packages.chroot"
 
 echo "▸ Construction de l'ISO (cela prend 30 à 90 minutes)"
 cd "$LB"
