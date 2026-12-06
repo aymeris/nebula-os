@@ -59,7 +59,9 @@ dpkg-deb --build "$DEB/p" "$DEB/core.deb" >/dev/null
 rm -rf "$DEB"
 
 echo "── 1 quinquies. Contrôle parental (simulation)"
-id enfanttest >/dev/null 2>&1 || sudo useradd -M -s /bin/bash enfanttest
+if ! id enfanttest >/dev/null 2>&1; then
+	if [ "$(id -u)" = 0 ]; then useradd -M -s /bin/bash enfanttest; else sudo useradd -M -s /bin/bash enfanttest; fi
+fi
 for v in 08-21 07-20 09-24 off; do
 	"$H" --dry-run parental-hours enfanttest "$v" >/dev/null 2>&1 && ok "parental-hours enfanttest $v" || ko "parental-hours enfanttest $v"
 done
