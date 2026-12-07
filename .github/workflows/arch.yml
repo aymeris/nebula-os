@@ -51,6 +51,14 @@ jobs:
             done
           done
           QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest.txt || { cat /tmp/selftest.txt; exit 1; }
+      - name: Démarrage du store (étapes chronométrées, mode démo)
+        run: |
+          for i in 1 2 3; do
+            rm -f /tmp/profile.txt
+            QT_QPA_PLATFORM=offscreen NEBULA_DEMO=1 NEBULA_PROFILE=/tmp/profile.txt timeout 60 /usr/bin/nebula-store --bench /tmp/bench.txt
+          done
+          cat /tmp/profile.txt /tmp/bench.txt
+          echo "::notice title=Profil de démarrage (Arch)::$(cat /tmp/profile.txt /tmp/bench.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
       - name: Mises à jour du système vues sans toucher à la base pacman (C++)
         run: |
           before=$(stat -c %Y /var/lib/pacman/sync/core.db)

@@ -559,6 +559,7 @@ int main(int argc, char* argv[]) {
     Profile::mark("QApplication");
     I18n::init();  // langue choisie dans la carte « Nébula Store » (par défaut : celle du système)
     I18n::installFilter();
+    Profile::mark("traductions");
     QApplication::setApplicationName(L("Nébula Store"));
     QApplication::setApplicationVersion("2.0");
     QApplication::setDesktopFileName("nebula-store");
@@ -595,6 +596,7 @@ int main(int argc, char* argv[]) {
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
                     welcome, firstRun, step, setting, palette, bench, openFile});
     cli.process(app);
+    Profile::mark("ligne de commande");
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
     if (cli.isSet(welcome)) {
@@ -649,6 +651,7 @@ int main(int argc, char* argv[]) {
     }
 
     Backend backend;
+    Profile::mark("backend");
     Desktop desktop(backend.demo());
     // Hyprland : agent polkit lancé s'il manque (après l'affichage, pour ne pas retarder la première image)
     if (!backend.demo()) QTimer::singleShot(1500, &backend, [] { session::ensurePolkitAgent(); });

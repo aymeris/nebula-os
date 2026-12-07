@@ -14,7 +14,8 @@ median() { sort -n | awk '{a[NR]=$1} END {print (NR%2 ? a[(NR+1)/2] : (a[NR/2]+a
 
 T=(); M=()
 for i in 1 2 3 4 5; do
-	timeout 60 "$BUILD/nebula-store" --bench /tmp/bench.txt
+	rm -f /tmp/profile.txt
+	NEBULA_PROFILE=/tmp/profile.txt timeout 60 "$BUILD/nebula-store" --bench /tmp/bench.txt
 	T+=("$(awk '/^first_frame_ms/{print $2}' /tmp/bench.txt)")
 	M+=("$(awk '/^rss_kib/{print $2}' /tmp/bench.txt)")
 done
@@ -26,6 +27,9 @@ size_tools=$(stat -c %s "$BUILD/nebula-helper")
 size_system=$(stat -c %s "$BUILD/nebula-system")
 size_cli=$(stat -c %s "$BUILD/nebula-cli")
 
+# étapes du démarrage (dernier lancement) : dans le journal et en annotation (lisible sans le journal)
+cat /tmp/profile.txt
+echo "::notice title=Profil de démarrage::$(sed 's/%/%25/g' /tmp/profile.txt | awk '{printf "%s%%0A", $0}')"
 printf '%-28s %12s %12s\n' "Mesure" "Valeur" "Budget"
 fail=0
 check() { # check <nom> <valeur> <tolérance avertissement %> <tolérance échec %>

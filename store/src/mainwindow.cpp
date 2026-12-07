@@ -212,6 +212,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     right->setContentsMargins(0, 0, 0, 0);
     right->setSpacing(0);
     right->addWidget(buildTopbar());
+    Profile::mark("  barre du haut");
     m_stack = new AnimatedStack(m_root);
     connect(m_stack, &AnimatedStack::transitionFinished, this, [this](QWidget* p) { pageShown(p); });
     right->addWidget(m_stack, 1);
@@ -221,6 +222,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     m_toast = new Toast(m_root);
     m_popup = new SearchPopup(this, m_search, m_root);
     m_sheet = buildShortcutsSheet();
+    Profile::mark("  tiroir, recherche, raccourcis");
 
     m_factories = {{"discover", [this] { return new DiscoverPage(this); }},
                    {"explore", [this] { return new ExplorePage(this); }},
@@ -258,6 +260,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     perfTimer->start(12000);
     updatePerfStatus();
     updateBadge();
+    Profile::mark("  connexions, mode de performance");
     go("discover", false);
     Profile::mark("  page Découvrir");
     backend->refresh();
