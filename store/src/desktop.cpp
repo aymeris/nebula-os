@@ -17,6 +17,7 @@
 #include "data.h"
 #include "daylight.h"
 #include "screencolors.h"
+#include "session.h"
 
 static QString configPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nebula/settings.json";
@@ -232,6 +233,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "menu_opacity") return intIn(30, 100);
     if (key == "anim_speed") return intIn(0, int(speeds().size()) - 1);
     if (key == "blur") return intIn(1, 15);
+    if (key == "wobbly_strength") return intIn(1, 100);  // Hyprland : force de l'ondulation
     if (key == "noise") return intIn(0, 14);
     if (key == "terminal_opacity") return intIn(30, 100);
     if (key == "font_size") return intIn(6, 24);
@@ -243,7 +245,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "files_view") return intIn(0, 2);
     if (key == "auto_dark") return oneOf({"off", "hours", "sun"});
     if (key == "dark_from" || key == "dark_to") return intIn(0, 23);
-    if (key == "sound_theme") return oneOf({"nebula", "ocean", "freedesktop", "none"});
+    if (key == "sound_theme") return oneOf({"nebula", "nebula-cristal", "nebula-zen", "ocean", "freedesktop", "none"});
     if (key == "potd_provider") return oneOf({"bing", "apod", "wcpotd", "natgeo"});
     if (key.startsWith("sc_")) {
         bool ok = false;
@@ -270,7 +272,9 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
 // ─────────────────────────────────────────────────────────────── moteur
 Desktop::Desktop(bool demo, QObject* parent) : QObject(parent), m_settings(defaultSettings()) {
     m_kwrite = QStandardPaths::findExecutable("kwriteconfig6");
-    m_demo = demo || m_kwrite.isEmpty();
+    m_plasmaTools = !m_kwrite.isEmpty();
+    m_hypr = session::isHyprland() && session::has(QStringLiteral("hyprctl"));
+    m_demo = demo || (!m_plasmaTools && !m_hypr);
     if (m_kwrite.isEmpty()) m_kwrite = "kwriteconfig6";
     reload();
 }
@@ -332,6 +336,7 @@ void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
     save();
     emit changed(key, value);
     if (apply) run(commands(key), settingMessages().value(key, L("Réglage appliqué")));
+    if (apply && key == "sound_theme") run({soundPreview()}, QString());
     if (QStringList{"auto_dark", "dark_from", "dark_to", "wallpaper_cycle"}.contains(key)) evaluateAuto(QDateTime::currentDateTime());
 }
 
@@ -366,7 +371,7 @@ void Desktop::applyPack(const ThemePack& pack) {
 void Desktop::applyAll(const QString& message) {
     QList<QStringList> cmds;
     QStringList keys = {"material", "mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
-                        "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
+                        "anim_speed", "open_effect", "minimize_effect", "desktop_effect", "wobbly_strength"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
              "screen_vibrance", "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
@@ -458,7 +463,63 @@ QList<QStringList> Desktop::effect(const QString& name, bool on) const {
             kwinDbus("/Effects", on ? "org.kde.kwin.Effects.loadEffect" : "org.kde.kwin.Effects.unloadEffect", name)};
 }
 
+// Réglage → commandes : Hyprland (hyprctl) puis Plasma (kwriteconfig6, D-Bus) si ses outils sont là
 QList<QStringList> Desktop::commands(const QString& key) const {
+    QList<QStringList> c = m_hypr ? hyprCommands(key) : QList<QStringList>();
+    if (!m_hypr || m_plasmaTools) c += plasmaCommands(key);
+    return c;
+}
+
+// Réglages appliqués tout de suite sous Hyprland (hyprctl, gsettings).
+QList<QStringList> Desktop::hyprCommands(const QString& key) const {
+    // curseur : Hyprland tout de suite, et les applications GTK / Qt par gsettings
+    if (key == "cursor" || key == "cursor_size")
+        return {{"hyprctl", "setcursor", get("cursor").toString(), get("cursor_size").toString()},
+                {"gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", get("cursor").toString()},
+                {"gsettings", "set", "org.gnome.desktop.interface", "cursor-size", get("cursor_size").toString()}};
+    // sons : thème lu par les applications (libcanberra) sous Hyprland
+    if (key == "sound_theme") {
+        const QString t = get("sound_theme").toString();
+        if (t == "none") return {{"gsettings", "set", "org.gnome.desktop.sound", "event-sounds", "false"}};
+        return {{"gsettings", "set", "org.gnome.desktop.sound", "event-sounds", "true"},
+                {"gsettings", "set", "org.gnome.desktop.sound", "theme-name", t}};
+    }
+    // Hyprland 0.57+ : ondulation intégrée (decoration:wobble).
+    // Force : 1 à 100 dans le store → intensité 0,02 à 2 (10 = 0,2, la valeur d'origine de Hyprland).
+    if (key == "wobbly")
+        return {{"hyprctl", "keyword", "decoration:wobble:enabled", get("wobbly").toBool() ? "true" : "false"}};
+    if (key == "wobbly_strength")
+        return {{"hyprctl", "keyword", "decoration:wobble:intensity", QString::number(get("wobbly_strength").toInt() / 50.0, 'f', 2)}};
+    return {};
+}
+
+void Desktop::applyHyprland() {
+    // seulement si l'utilisateur les a activées : sinon, on ne touche pas à sa configuration Hyprland
+    if (!m_hypr || m_demo) return;
+    QList<QStringList> cmds;
+    if (get("wobbly").toBool()) cmds += hyprCommands("wobbly") + hyprCommands("wobbly_strength");
+    // curseur choisi dans le store (différent de celui d'origine) : remis à chaque session
+    if (get("cursor") != defaultSettings().value("cursor") || get("cursor_size") != defaultSettings().value("cursor_size"))
+        cmds += hyprCommands("cursor").mid(0, 1);
+    run(cmds, QString());
+}
+
+// Aperçu d'un thème de sons : son « message » (ou « nouveau message »), joué par PipeWire ou PulseAudio
+QStringList Desktop::soundPreview() const {
+    const QString t = get("sound_theme").toString();
+    if (t == "none") return {};
+    QString file;
+    for (const QString& dir : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, "sounds/" + t + "/stereo",
+                                                         QStandardPaths::LocateDirectory))
+        for (const char* name : {"message.wav", "message.oga", "message-new-instant.wav", "message-new-instant.oga", "bell.oga"})
+            if (file.isEmpty() && QFileInfo::exists(dir + "/" + name)) file = dir + "/" + name;
+    if (file.isEmpty()) return {};
+    for (const char* player : {"pw-play", "paplay"})
+        if (session::has(QString::fromLatin1(player))) return {QString::fromLatin1(player), file};
+    return {};
+}
+
+QList<QStringList> Desktop::plasmaCommands(const QString& key) const {
     const QVariantMap& s = m_settings;
     auto S = [&s](const char* k) { return s.value(k).toString(); };
     if (key == "accent") return {{"plasma-apply-colorscheme", "--accent-color", S("accent")}};
@@ -551,7 +612,8 @@ QList<QStringList> Desktop::commands(const QString& key) const {
                    QString::number(s.value("terminal_opacity").toInt() / 100.0, 'f', 2))};
     if (key == "icons") {
         for (const char* changer : {"/usr/lib/x86_64-linux-gnu/libexec/plasma-changeicons",
-                                       "/usr/libexec/plasma-changeicons"})
+                                       "/usr/libexec/plasma-changeicons",
+                                       "/usr/lib/plasma-changeicons"})  // Arch : libexec = /usr/lib
             if (QFileInfo::exists(changer)) return {{QString(changer), S("icons")}};
         return {kw("kdeglobals", {"Icons"}, "Theme", S("icons")), notifyChange(4)};
     }

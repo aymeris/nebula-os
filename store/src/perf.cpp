@@ -22,6 +22,7 @@
 #include "desktop.h"
 #include "fx.h"
 #include "mainwindow.h"
+#include "session.h"
 
 // ─────────────────────────────────────────────────────────────── moteur
 QString PerfEngine::modesFile() {
@@ -571,7 +572,7 @@ PerformancePage::PerformancePage(MainWindow* win) : m_win(win) {
     });
     QPushButton* monitor = makeButton(L("Gestionnaire des tâches"), "ghost", "activity", "#e6e8f5");
     connect(monitor, &QPushButton::clicked, this, [this] {
-        if (!m_engine->demo()) QProcess::startDetached("plasma-systemmonitor", {});
+        if (!m_engine->demo()) session::launch(session::taskManager());  // Plasma, Mission Center ou btop
     });
     QPushButton* wizard = makeButton(L("Assistant de démarrage"), "ghost", "sparkles", "#e6e8f5");
     wizard->setToolTip(L("Les 3 questions du premier démarrage : type de PC, mode, bascules automatiques"));

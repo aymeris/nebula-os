@@ -1,0 +1,11 @@
+[Unit]
+Description=Nébula Store — téléchargement des mises à jour du système (installées quand vous le décidez)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Base pacman séparée (/var/lib/nebula/pacman) : la base du système n'est jamais modifiée ici
+ExecStart=/usr/lib/nebula/nebula-system updates-check --download
+Nice=19
+IOSchedulingClass=idle

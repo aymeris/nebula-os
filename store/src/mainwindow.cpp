@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "distro.h"
 #include "i18n.h"
 
 #include <cstdlib>
@@ -211,6 +212,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     right->setContentsMargins(0, 0, 0, 0);
     right->setSpacing(0);
     right->addWidget(buildTopbar());
+    Profile::mark("  barre du haut");
     m_stack = new AnimatedStack(m_root);
     connect(m_stack, &AnimatedStack::transitionFinished, this, [this](QWidget* p) { pageShown(p); });
     right->addWidget(m_stack, 1);
@@ -220,6 +222,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     m_toast = new Toast(m_root);
     m_popup = new SearchPopup(this, m_search, m_root);
     m_sheet = buildShortcutsSheet();
+    Profile::mark("  tiroir, recherche, raccourcis");
 
     m_factories = {{"discover", [this] { return new DiscoverPage(this); }},
                    {"explore", [this] { return new ExplorePage(this); }},
@@ -257,6 +260,7 @@ MainWindow::MainWindow(Backend* backend, Flathub* flathub, Desktop* desktop)
     perfTimer->start(12000);
     updatePerfStatus();
     updateBadge();
+    Profile::mark("  connexions, mode de performance");
     go("discover", false);
     Profile::mark("  page Découvrir");
     backend->refresh();
@@ -768,7 +772,8 @@ void MainWindow::goToSetting(const QString& key, const QString& anchor) {
 void MainWindow::updateBadge() {
     const int n = m_backend->updateCount();
     if (!m_backend->systemVersion().isEmpty())  // version réelle du paquet installé
-        m_versionLabel->setText(L("Nébula OS %1 « Orion »").arg(m_backend->systemVersion()));
+        m_versionLabel->setText(distro::isArch() ? L("Nébula Store %1 · %2").arg(m_backend->systemVersion(), distro::name())
+                                                 : L("Nébula OS %1 « Orion »").arg(m_backend->systemVersion()));
     m_badge->setText(QString::number(n));
     m_badge->setVisible(n > 0);
     m_updChip->setText(n ? L(" %1 mise%2 à jour").arg(n).arg(n > 1 ? "s" : "") : L(" À jour"));
@@ -822,17 +827,27 @@ void MainWindow::openPackageFile(const QString& path) {
     const QFileInfo fi(path);
     QByteArray head;
     if (QFile f(fi.absoluteFilePath()); fi.isFile() && f.open(QIODevice::ReadOnly)) head = f.read(64);
-    const bool deb = head.startsWith("!<arch>\ndebian-binary");
+    // paquet de la distribution : .deb (Debian) ou .pkg.tar.zst / .xz (Arch : archive zstd ou xz)
+    const QString fname = fi.fileName();
+    const bool deb = distro::isArch()
+                         ? ((head.startsWith("\x28\xb5\x2f\xfd") && fname.endsWith(QLatin1String(".pkg.tar.zst"))) ||
+                            (head.startsWith("\xfd" "7zXZ") && fname.endsWith(QLatin1String(".pkg.tar.xz"))))
+                         : head.startsWith("!<arch>\ndebian-binary");
     const bool appimage = head.startsWith("\x7f" "ELF") && head.size() > 10 && head.at(8) == 'A' && head.at(9) == 'I';
     if (!deb && !appimage) {
-        m_toast->showMessage(L("Ce fichier n'est ni un paquet .deb ni une AppImage"), false);
+        m_toast->showMessage(distro::isArch() ? L("Ce fichier n'est ni un paquet Arch ni une AppImage")
+                                              : L("Ce fichier n'est ni un paquet .deb ni une AppImage"), false);
         return;
     }
-    const QString warning = L("Ce fichier ne vient ni de Flathub ni de Debian : Nébula OS ne peut pas vérifier "
-                                           "son contenu. Continuez seulement si vous faites confiance à son auteur.");
+    const QString warning = distro::isArch()
+                                ? L("Ce fichier ne vient ni de Flathub ni des dépôts de %1 : Nébula Store ne peut pas "
+                                    "vérifier son contenu. Continuez seulement si vous faites confiance à son auteur.")
+                                      .arg(distro::name())
+                                : L("Ce fichier ne vient ni de Flathub ni de Debian : Nébula OS ne peut pas vérifier "
+                                    "son contenu. Continuez seulement si vous faites confiance à son auteur.");
     const QString name = fi.fileName().toHtmlEscaped();
     if (deb) {
-        if (!askConfirm(this, L("Installer un paquet .deb"),
+        if (!askConfirm(this, distro::isArch() ? L("Installer un paquet Arch") : L("Installer un paquet .deb"),
                         L("%1\n\n%2\n\nVotre mot de passe sera demandé. Le paquet restera retirable dans "
                                        "« Installées ».").arg(name, warning),
                         "Installer"))

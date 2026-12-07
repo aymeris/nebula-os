@@ -1,0 +1,76 @@
+# Nébula Store pour CachyOS (et toute distribution Arch) — tout le code est en C++ :
+# ce fichier ne fait qu'appeler CMake, qui compile et installe (store/CMakeLists.txt).
+#
+#   git clone https://github.com/aymeris/nebula-os.git
+#   cd nebula-os/packaging/arch && makepkg -si
+#
+# Deux paquets : nebula-store (store, boîte à outils, modes de performance, outils du système)
+# et nebula-theme (fonds d'écran, couleurs, icônes, sons, écran de connexion).
+
+pkgbase=nebula-store
+pkgname=(nebula-store nebula-theme)
+pkgver=2.0
+pkgrel=1
+pkgdesc="Nébula Store : applications Flathub, pilotes, personnalisation et boîte à outils, en C++ / Qt 6"
+arch=(x86_64)
+url="https://github.com/aymeris/nebula-os"
+license=(custom)
+makedepends=(cmake ninja git qt6-base qt6-svg qt6-declarative)
+options=(!debug)
+
+# Compilé depuis le dépôt qui contient ce fichier (packaging/arch → racine du dépôt)
+_src() { realpath "$startdir/../.."; }
+
+pkgver() {
+  printf "2.0.r%s.%s" "$(git -C "$(_src)" rev-list --count HEAD)" "$(git -C "$(_src)" rev-parse --short HEAD)"
+}
+
+build() {
+  cmake -S "$(_src)/store" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DNEBULA_SYSTEM_FILES=ON \
+    -DNEBULA_PACKAGE_VERSION="$pkgver-$pkgrel"
+  cmake --build build
+}
+
+check() {
+  # auto-test de sécurité du store (entrées piégées), sans écran
+  QT_QPA_PLATFORM=offscreen NEBULA_DEMO=1 build/nebula-store --selftest "$srcdir/selftest.txt"
+}
+
+package_nebula-store() {
+  # KDE Plasma n'est plus obligatoire : le store marche aussi sous Hyprland (CachyOS Hyprland, Caelestia)
+  depends=(qt6-base qt6-svg qt6-declarative flatpak polkit pciutils power-profiles-daemon
+           shared-mime-info nebula-theme)
+  optdepends=('plasma-workspace: personnalisation de KDE Plasma (thème, fond, barre des tâches)'
+              'kconfig: réglages de KDE Plasma (kwriteconfig6)'
+              'hyprpolkitagent: demande du mot de passe sous Hyprland (lancée par le store si besoin)'
+              "swww: fond d'écran sous Hyprland sans Caelestia (commande fond)"
+              'btop: gestionnaire des tâches sous Hyprland (dans un terminal)'
+              'pipewire: aperçu des thèmes de sons (pw-play)'
+              'glib2: curseur et sons des applications sous Hyprland (gsettings)'
+              'pacman-contrib: nettoyage du cache des paquets (paccache)'
+              'snapper: points de restauration Btrfs'
+              'snap-pac: point de restauration avant chaque mise à jour'
+              'fwupd: mise à jour des firmwares'
+              'fastfetch: infos système'
+              'inxi: infos système'
+              'lm_sensors: températures'
+              'konsole: commandes du terminal'
+              'dolphin: explorateur de fichiers'
+              'plasma-systemmonitor: gestionnaire des tâches'
+              'ufw: pare-feu'
+              'chafa: images dans le terminal (img)'
+              'timg: vidéos dans le terminal (vid)'
+              'qrencode: QR codes dans le terminal (qrc)')
+  DESTDIR="$pkgdir" cmake --install build --component Unspecified
+  DESTDIR="$pkgdir" cmake --install build --component system
+}
+
+package_nebula-theme() {
+  pkgdesc="Nébula : fonds d'écran, couleurs, thème Plasma, icônes, sons, écran de connexion et de démarrage"
+  arch=(any)
+  depends=()
+  DESTDIR="$pkgdir" cmake --install build --component theme
+}

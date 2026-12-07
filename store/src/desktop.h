@@ -45,6 +45,10 @@ public:
     bool importFrom(const QString& path);
     void openKcm(const QString& kcm);
     QList<QStringList> commands(const QString& key) const;
+    // Hyprland : hyprctl ne garde un réglage que jusqu'à la fin de la session ; le store et l'icône des
+    // réglages rapides réappliquent donc les fenêtres gélatineuses à leur démarrage (si elles sont activées)
+    void applyHyprland();
+    bool hyprland() const { return m_hypr; }
 
 signals:
     void changed(const QString& key, const QVariant& value);
@@ -56,8 +60,13 @@ private:
     void next();
     QStringList kw(const QString& file, const QStringList& groups, const QString& key, const QString& value) const;
     QList<QStringList> effect(const QString& name, bool on) const;
+    QList<QStringList> plasmaCommands(const QString& key) const;
+    QList<QStringList> hyprCommands(const QString& key) const;
+    QStringList soundPreview() const;
 
     bool m_demo;
+    bool m_hypr = false;         // session Hyprland avec hyprctl
+    bool m_plasmaTools = false;  // kwriteconfig6 installé (réglages de Plasma)
     QVariantMap m_settings;
     QString m_kwrite;
     struct Item { QStringList cmd; QString msg; };

@@ -32,6 +32,7 @@
 #include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
+#include "session.h"
 #include "profile.h"
 #include "quicksettings.h"
 #include "screencolors.h"
@@ -558,6 +559,7 @@ int main(int argc, char* argv[]) {
     Profile::mark("QApplication");
     I18n::init();  // langue choisie dans la carte « Nébula Store » (par défaut : celle du système)
     I18n::installFilter();
+    Profile::mark("traductions");
     QApplication::setApplicationName(L("Nébula Store"));
     QApplication::setApplicationVersion("2.0");
     QApplication::setDesktopFileName("nebula-store");
@@ -594,6 +596,7 @@ int main(int argc, char* argv[]) {
     cli.addOptions({tools, drivers, customize, page, search, details, screenshot, delay, tour, selftest, scroll, tray,
                     welcome, firstRun, step, setting, palette, bench, openFile});
     cli.process(app);
+    Profile::mark("ligne de commande");
     if (cli.isSet(selftest)) return runSelfTest(cli.value(selftest));
 
     if (cli.isSet(welcome)) {
@@ -623,6 +626,9 @@ int main(int argc, char* argv[]) {
         Desktop desktop(QStandardPaths::findExecutable("flatpak").isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1");
         app.setStyleSheet(makeStyle(desktop.str("accent")));
         QuickSettings quick(&desktop, desktop.demo());
+        // Hyprland : sans agent polkit, les actions root ne pourraient pas demander le mot de passe
+        if (!cli.isSet(screenshot) && qEnvironmentVariable("NEBULA_DEMO") != "1") QTimer::singleShot(3000, &quick, [] { session::ensurePolkitAgent(); });
+        if (!cli.isSet(screenshot)) QTimer::singleShot(3000, &desktop, [&desktop] { desktop.applyHyprland(); });
         // mode sombre automatique et fond au fil de la journée : vérifiés chaque minute (quelques microsecondes)
         QTimer autoTheme;
         autoTheme.setTimerType(Qt::VeryCoarseTimer);
@@ -645,7 +651,11 @@ int main(int argc, char* argv[]) {
     }
 
     Backend backend;
+    Profile::mark("backend");
     Desktop desktop(backend.demo());
+    // Hyprland : agent polkit lancé s'il manque (après l'affichage, pour ne pas retarder la première image)
+    if (!backend.demo()) QTimer::singleShot(1500, &backend, [] { session::ensurePolkitAgent(); });
+    QTimer::singleShot(1500, &desktop, [&desktop] { desktop.applyHyprland(); });  // fenêtres gélatineuses
     Profile::mark("backend + réglages");
     app.setStyleSheet(makeStyle(desktop.str("accent")));
     Profile::mark("feuille de style");

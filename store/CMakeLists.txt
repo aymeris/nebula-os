@@ -52,6 +52,19 @@ add_executable(nebula-artwork ../tools/nebula-artwork.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(nebula-artwork PRIVATE Qt6::Gui Qt6::Svg Threads::Threads)
 target_compile_definitions(nebula-artwork PRIVATE NEBULA_DEV_DIR="${CMAKE_CURRENT_SOURCE_DIR}/..")
+# Curseurs (XCursor) et sons Nébula : générés en C++ à chaque compilation, dans build/generated
+# (rien de binaire dans le dépôt) ; installés avec le thème (paquets Arch et Debian)
+add_executable(nebula-theme-gen ../tools/nebula-theme-gen.cpp)
+target_link_libraries(nebula-theme-gen PRIVATE Qt6::Gui)
+if(UNIX)
+    set(NEBULA_GENERATED ${CMAKE_BINARY_DIR}/generated)
+    add_custom_command(OUTPUT ${NEBULA_GENERATED}/stamp
+        COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen $<TARGET_FILE:nebula-theme-gen> ${NEBULA_GENERATED}
+        COMMAND ${CMAKE_COMMAND} -E touch ${NEBULA_GENERATED}/stamp
+        DEPENDS nebula-theme-gen
+        COMMENT "Curseurs et sons Nébula")
+    add_custom_target(nebula-generated ALL DEPENDS ${NEBULA_GENERATED}/stamp)
+endif()
 add_executable(json-get tests/json_get.cpp)
 target_link_libraries(json-get PRIVATE Qt6::Core)
 find_package(PkgConfig QUIET)
@@ -125,7 +138,7 @@ endif()
 # LTO : optimisation de tout le programme à l'édition de liens
 include(CheckIPOSupported)
 check_ipo_supported(RESULT NEBULA_IPO OUTPUT NEBULA_IPO_MSG LANGUAGES CXX)
-set(NEBULA_TARGETS nebula-store nebula-perfcore nebula-perf nebula-perfmode-helper perf-tests nebula-i18n json-get nebula-artwork)
+set(NEBULA_TARGETS nebula-store nebula-perfcore nebula-perf nebula-perfmode-helper perf-tests nebula-i18n json-get nebula-artwork nebula-theme-gen)
 if(TARGET icc-check)
     list(APPEND NEBULA_TARGETS icc-check)
 endif()
@@ -168,4 +181,61 @@ if(UNIX)
     foreach(cmd img gif vid qrc fond palette titre terminal-aide osint nebula-live-setup)
         install(CODE "file(CREATE_LINK ../lib/nebula/nebula-cli \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/${cmd}\" SYMBOLIC)")
     endforeach()
+endif()
+
+# ── Fichiers du système et du thème (paquet Arch / CachyOS : « DESTDIR=… cmake --install ») ──
+# Le paquet Debian les copie avec packaging/build-debs.sh ; sur Arch, CMake installe tout, réparti en
+# composants : « Unspecified » (programmes), « system » (données, services, polkit…) et « theme ».
+option(NEBULA_SYSTEM_FILES "Installer aussi les données, services et règles du système (paquet Arch)" OFF)
+set(NEBULA_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "Version écrite dans /usr/share/nebula/package-version")
+if(UNIX AND NEBULA_SYSTEM_FILES)
+    set(INC ${CMAKE_CURRENT_SOURCE_DIR}/../livebuild/config/includes.chroot_after_packages)
+    set(ARCHF ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/arch/files)
+    set(SYS COMPONENT system)
+    # données lues par le store et les outils
+    install(FILES i18n/cli-en.json DESTINATION share/nebula/i18n ${SYS})
+    install(FILES ${INC}/usr/share/nebula/perf-modes.json ${INC}/usr/share/nebula/logo.png
+                  ${INC}/usr/share/nebula/fastfetch-logo.txt ${INC}/usr/share/nebula/kdeglobals.base
+            DESTINATION share/nebula ${SYS})
+    install(DIRECTORY ${INC}/usr/share/nebula/aide DESTINATION share/nebula ${SYS})
+    install(CODE "file(WRITE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/share/nebula/package-version\" \"version=${NEBULA_PACKAGE_VERSION}\n\")" ${SYS})
+    # widgets Nébula pour Plasma : plugin QML en C++ et widgets QML
+    if(TARGET nebulawidgets)
+        install(TARGETS nebulawidgets LIBRARY DESTINATION lib/qt6/qml/org/nebula/widgets ${SYS})
+        install(DIRECTORY ${CMAKE_BINARY_DIR}/qml/org/nebula/widgets/ DESTINATION lib/qt6/qml/org/nebula/widgets ${SYS}
+                FILES_MATCHING PATTERN "qmldir" PATTERN "*.qmltypes")
+    endif()
+    install(DIRECTORY ${INC}/usr/share/plasma/plasmoids/org.nebula.monitor ${INC}/usr/share/plasma/plasmoids/org.nebula.perfmode
+            DESTINATION share/plasma/plasmoids ${SYS})
+    # droits (polkit), lanceurs, démarrage de session
+    install(FILES ${INC}/usr/share/polkit-1/actions/org.nebula.tools.policy ${INC}/usr/share/polkit-1/actions/org.nebula.perfmode.policy
+            DESTINATION share/polkit-1/actions ${SYS})
+    install(FILES ${INC}/usr/share/applications/nebula-store.desktop ${INC}/usr/share/applications/nebula-customize.desktop
+                  ${INC}/usr/share/applications/nebula-aide.desktop ${INC}/usr/share/applications/nebula-osint.desktop
+                  ${ARCHF}/nebula-store-open.desktop
+            DESTINATION share/applications ${SYS})
+    install(FILES ${ARCHF}/nebula-alpm-package.xml DESTINATION share/mime/packages ${SYS})
+    install(FILES ${INC}/etc/xdg/autostart/nebula-quicksettings.desktop ${INC}/etc/xdg/autostart/nebula-perf.desktop
+                  ${INC}/etc/xdg/autostart/nebula-autotune-session.desktop
+            DESTINATION /etc/xdg/autostart ${SYS})
+    # services systemd : installés, jamais activés d'office (interrupteurs du store)
+    install(FILES ${INC}/usr/lib/systemd/system/nebula-battery-limit.service ${INC}/usr/lib/systemd/system/nebula-clean.service
+                  ${INC}/usr/lib/systemd/system/nebula-clean.timer ${INC}/etc/systemd/system/nebula-autotune.service
+                  ${INC}/etc/systemd/system/nebula-perfmode.service
+                  ${ARCHF}/nebula-updates-download.service ${ARCHF}/nebula-updates-download.timer
+            DESTINATION lib/systemd/system ${SYS})
+    install(FILES ${INC}/etc/systemd/user/nebula-flatpak-update.service ${INC}/etc/systemd/user/nebula-flatpak-update.timer
+            DESTINATION lib/systemd/user ${SYS})
+
+    # thème : fonds d'écran, couleurs, thème global Plasma, icônes, curseurs, sons, connexion et démarrage
+    foreach(d wallpapers color-schemes plasma/look-and-feel icons/hicolor icons/Nebula sounds/nebula
+              plymouth/themes/nebula sddm/themes/nebula)
+        if(EXISTS ${INC}/usr/share/${d})
+            get_filename_component(parent share/${d} DIRECTORY)
+            install(DIRECTORY ${INC}/usr/share/${d} DESTINATION ${parent} COMPONENT theme)
+        endif()
+    endforeach()
+    # curseurs et sons générés à la compilation (liens des noms de curseurs conservés)
+    install(DIRECTORY ${NEBULA_GENERATED}/icons/ DESTINATION share/icons COMPONENT theme)
+    install(DIRECTORY ${NEBULA_GENERATED}/sounds/ DESTINATION share/sounds COMPONENT theme)
 endif()

@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "distro.h"
 #include "i18n.h"
 #include "library.h"
 
@@ -25,6 +26,7 @@
 static const QString FLATHUB_REPO = QStringLiteral("https://dl.flathub.org/repo/flathub.flatpakrepo");
 static const QString FLATHUB_API = QStringLiteral("https://flathub.org/api/v2");
 static const QString TOOLS_HELPER = QStringLiteral("/usr/libexec/nebula-helper");
+static const QString NEBULA_SYSTEM = QStringLiteral("/usr/lib/nebula/nebula-system");
 
 bool isLiveSession() { return QFileInfo(QStringLiteral("/run/live/medium")).isDir(); }
 
@@ -174,16 +176,23 @@ void Backend::detectHardware(QObject* ctx, std::function<void(const Hardware&)> 
         QTimer::singleShot(0, ctx, [cb] { cb(demoHardware()); });
         return;
     }
-    capture({"sh", "-c", "lspci -nnk; echo =====; dpkg-query -W -f='${Version}' mesa-vulkan-drivers 2>/dev/null"},
-            [guard, cb](const QString& out) {
-                if (!guard) return;
-                Hardware hw;
-                hw.devices = parseLspci(out.section("=====", 0, 0));
-                hw.mesa = out.section("=====", 1).trimmed();
-                hw.cpu = readCpu();
-                hw.kernel = QSysInfo::kernelVersion();
-                cb(hw);
-            });
+    // version de Mesa : paquet mesa-vulkan-drivers (Debian) ou mesa (Arch, « mesa 1:26.1.0-1 » → « 26.1.0-1 »)
+    const QStringList mesaQuery = distro::isArch() ? QStringList{"pacman", "-Q", "mesa"}
+                                                   : QStringList{"dpkg-query", "-W", "-f=${Version}", "mesa-vulkan-drivers"};
+    capture({"lspci", "-nnk"}, [this, guard, cb, mesaQuery](const QString& pci) {
+        if (!guard) return;
+        capture(mesaQuery, [guard, cb, pci](const QString& out) {
+            if (!guard) return;
+            Hardware hw;
+            hw.devices = parseLspci(pci);
+            QString mesa = out.trimmed();
+            if (distro::isArch()) mesa = mesa.section(' ', 1).section(':', -1);
+            hw.mesa = mesa;
+            hw.cpu = readCpu();
+            hw.kernel = QSysInfo::kernelVersion();
+            cb(hw);
+        });
+    });
 }
 
 void Backend::refreshInstalled() {
@@ -216,6 +225,20 @@ void Backend::refreshUpdates() {
         emit updatesChanged();
         return;
     }
+    if (distro::isArch()) {
+        // Arch : version du paquet nebula-store, et mises à jour du système trouvées par
+        // « nebula-system updates-check » (service quotidien ou bouton « Vérifier »), sans root
+        capture({"pacman", "-Q", "nebula-store"}, [this](const QString& out) {
+            m_systemVersion = out.trimmed().section(' ', 1);
+            QFile f(QStringLiteral("/var/lib/nebula/updates.list"));
+            int n = 0;
+            if (f.size() < 1024 * 1024 && f.open(QIODevice::ReadOnly))
+                for (const QByteArray& l : f.readAll().split('\n'))
+                    if (!l.trimmed().isEmpty()) ++n;
+            m_systemUpdate = n > 0 ? QString::number(n) : QString();
+            emit updatesChanged();
+        });
+    } else
     // Nébula OS : version installée et version proposée par le dépôt (listes apt du jour)
     capture({"env", "LC_ALL=C", "apt-cache", "policy", "nebula-os-core"}, [this](const QString& out) {
         QString installed, candidate;
@@ -281,14 +304,25 @@ void Backend::launch(const QString& appId) {
     QProcess::startDetached(m_flatpak, {"run", appId});
 }
 
+void Backend::checkSystemUpdates() {
+    refreshUpdates();
+    if (m_demo || !distro::isArch()) return;
+    // Arch : listes fraîches demandées à pacman dans une base à part (root, mot de passe demandé)
+    enqueue(new Operation("tool", L("Recherche des mises à jour du système"), {"pkexec", TOOLS_HELPER, "check-updates"},
+                          QString(), "search"));
+}
+
 void Backend::updateApps() {
     enqueue(new Operation("update", L("Mise à jour des applications"),
                           {m_flatpak.isEmpty() ? "flatpak" : m_flatpak, "update", "-y", "--noninteractive"}));
 }
 
 void Backend::runTool(const Tool& tool) {
-    const QStringList argv = !tool.action.isEmpty() ? QStringList{"pkexec", TOOLS_HELPER, tool.action}
-                                                    : QStringList{"sh", "-c", tool.shell};
+    // Aucun shell : action root de nebula-helper, ou petit outil C++ de nebula-system (« nebula:run:<nom> »)
+    QStringList argv;
+    if (!tool.action.isEmpty()) argv = {"pkexec", TOOLS_HELPER, tool.action};
+    else if (tool.shell.startsWith(QLatin1String("nebula:run:"))) argv = {NEBULA_SYSTEM, "tool", tool.shell.mid(11)};
+    else return;
     enqueue(new Operation("tool", tool.name, argv, QString(), tool.icon));
 }
 
@@ -307,8 +341,12 @@ bool Backend::toolInstalled(const Tool& tool) const {
 // ── automatismes ──
 const QVector<Backend::Automation>& Backend::automations() {
     static const QVector<Automation> v = {
-        {"security-updates", L("Correctifs de sécurité automatiques"),
-         L("Installe chaque jour les correctifs de sécurité de Debian et les nouvelles versions de Nébula OS")},
+        distro::isArch()
+            ? Automation{"security-updates", L("Téléchargement automatique des mises à jour"),
+                         L("Télécharge chaque jour les mises à jour du système ; vous choisissez quand les installer "
+                           "(sur Arch, une mise à jour sans surveillance est déconseillée)")}
+            : Automation{"security-updates", L("Correctifs de sécurité automatiques"),
+                         L("Installe chaque jour les correctifs de sécurité de Debian et les nouvelles versions de Nébula OS")},
         {"flatpak-updates", L("Mise à jour quotidienne des applications"),
          L("Met à jour vos applications Flatpak une fois par jour, en arrière-plan")},
         {"nebula-repo", L("Dépôt des mises à jour Nébula OS"),
@@ -343,16 +381,36 @@ bool Backend::automationAvailable(const QString& id) const {
     if (m_demo) return true;
     if (isLiveSession()) return false;  // clé USB : les changements seraient perdus au redémarrage
     if (id == "snapshots") return QFileInfo::exists("/etc/snapper/configs/root");
-    if (id == "nebula-repo") return QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg");
+    if (id == "nebula-repo") return !distro::isArch() && QFileInfo::exists("/usr/share/keyrings/nebula-archive-keyring.gpg");
+    // Arch sans GRUB : Limine et systemd-boot affichent Windows tout seuls
+    if (id == "os-prober" && distro::isArch() && !QFileInfo::exists("/boot/grub/grub.cfg")) return automationOn(id);
     // double démarrage : proposé seulement si Windows est présent (ou si le réglage est déjà actif)
     if (id == "grub-snapshots") return QFileInfo::exists("/etc/snapper/configs/root") || automationOn(id);
     if (id == "rtc-local" || id == "os-prober")
-        return QFileInfo::exists("/boot/efi/EFI/Microsoft") || automationOn(id);
+        return QFileInfo::exists("/boot/efi/EFI/Microsoft") || QFileInfo::exists("/boot/EFI/Microsoft") ||
+               QFileInfo::exists("/efi/EFI/Microsoft") || automationOn(id);
     return true;
 }
 
 bool Backend::automationOn(const QString& id) const {
     if (m_demo) return m_demoAuto.contains(id);
+    if (distro::isArch()) {
+        if (id == "security-updates")
+            return QFileInfo::exists("/etc/systemd/system/timers.target.wants/nebula-updates-download.timer");
+        if (id == "snapshots")
+            return QFileInfo::exists("/etc/snapper/configs/root") &&
+                   QFileInfo::exists("/usr/share/libalpm/hooks/05-snap-pac-pre.hook") &&
+                   !readSmall("/etc/snap-pac.ini").contains("snapshot = no");
+        if (id == "grub-snapshots")
+            return QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/grub-btrfsd.service") ||
+                   QFileInfo::exists("/etc/systemd/system/multi-user.target.wants/limine-snapper-sync.service") ||
+                   QFileInfo::exists("/etc/systemd/system/default.target.wants/limine-snapper-sync.service");
+        if (id == "os-prober") {
+            static const QRegularExpression re(R"(^\s*GRUB_DISABLE_OS_PROBER\s*=\s*"?false)", QRegularExpression::MultilineOption);
+            return re.match(QString::fromUtf8(readSmall("/etc/default/grub"))).hasMatch();
+        }
+        if (id == "nebula-repo") return false;
+    }
     if (id == "security-updates") {
         static const QRegularExpression re(R"(^\s*APT::Periodic::Unattended-Upgrade\s+"1")", QRegularExpression::MultilineOption);
         return re.match(QString::fromUtf8(readSmall("/etc/apt/apt.conf.d/20auto-upgrades"))).hasMatch();
@@ -423,7 +481,10 @@ void Backend::setBatteryLimit(int pct) {
 
 void Backend::installDeb(const QString& path) {
     const QFileInfo fi(path);
-    if (!fi.isAbsolute() || !fi.isFile() || fi.isSymLink() || !path.endsWith(QLatin1String(".deb"))) return;
+    const bool kind = distro::isArch()
+                          ? path.endsWith(QLatin1String(".pkg.tar.zst")) || path.endsWith(QLatin1String(".pkg.tar.xz"))
+                          : path.endsWith(QLatin1String(".deb"));
+    if (!fi.isAbsolute() || !fi.isFile() || fi.isSymLink() || !kind) return;
     enqueue(new Operation("tool-deb", L("Installation de %1").arg(fi.fileName()),
                           {"pkexec", TOOLS_HELPER, "install-deb", fi.absoluteFilePath()}, QString(), "download"));
 }
@@ -437,7 +498,7 @@ void Backend::removeDeb(const QString& pkg) {
 QStringList Backend::debs() const {
     if (m_demo) return m_demoDebs;
     QStringList out;
-    static const QRegularExpression name("^[a-z0-9][a-z0-9+.-]{1,99}$");
+    static const QRegularExpression name("^[a-z0-9@_+][a-z0-9@_+.-]{1,99}$");  // noms Debian et Arch
     for (const QByteArray& l : readSmall("/var/lib/nebula/debs.list").split('\n'))
         if (const QString p = QString::fromUtf8(l).trimmed(); name.match(p).hasMatch()) out << p;
     return out;

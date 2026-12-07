@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QTimeZone>
 #include <QDialog>
@@ -27,6 +28,7 @@
 #include "fx.h"
 #include "mainwindow.h"
 #include "screencolors.h"
+#include "session.h"
 #include "theme.h"
 
 static QPixmap loadScaled(const QString& path, int w, int h) {
@@ -40,6 +42,19 @@ static QPixmap loadScaled(const QString& path, int w, int h) {
     }
     cache.insert(key, pm);
     return pm;
+}
+
+// Thèmes de curseurs vraiment installés (Bibata ou DMZ peuvent manquer) ; tous en mode démo
+static QList<QPair<QVariant, QString>> installedCursors(bool demo) {
+    QList<QPair<QVariant, QString>> out;
+    QStringList roots = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, "icons", QStandardPaths::LocateDirectory);
+    roots << QDir::homePath() + "/.icons";
+    for (const auto& c : cursors()) {
+        bool found = demo;
+        for (const QString& r : roots) found = found || QFileInfo::exists(r + "/" + c.value.toString() + "/cursors");
+        if (found) out.append({c.value, c.label});
+    }
+    return out;
 }
 
 static QList<QPair<QVariant, QString>> choices(const QVector<Choice>& v) {
@@ -731,6 +746,24 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     Desktop* d = m_d;
     header("Personnaliser", L("Couleurs, fond d'écran, barre des tâches, fenêtres, animations, flou… "
                             "Chaque réglage s'applique immédiatement à tout le système."));
+    if (session::isHyprland()) {  // Hyprland : ces réglages sont ceux de la session KDE Plasma
+        auto* note = new QFrame;
+        note->setObjectName("card");
+        auto* nl = new QVBoxLayout(note);
+        nl->setContentsMargins(16, 12, 16, 12);
+        nl->addWidget(makeLabel(L("Vous êtes sous Hyprland"), "h3"));
+        nl->addWidget(makeLabel(session::hasCaelestia()
+                                    ? L("Ces réglages s'appliquent à la session KDE Plasma. Sous Hyprland, c'est Caelestia qui gère "
+                                        "l'apparence : « caelestia scheme » pour les couleurs, « caelestia wallpaper » pour le fond "
+                                        "(ou la commande « fond » de Nébula), ~/.config/caelestia pour le reste.")
+                                    : L("Ces réglages s'appliquent à la session KDE Plasma. Sous Hyprland, l'apparence se règle dans "
+                                        "~/.config/hypr ; la commande « fond » de Nébula change le fond d'écran (swww ou hyprpaper)."),
+                                "muted", true));
+        if (d->hyprland())
+            nl->addWidget(makeLabel(L("Exception : « Fenêtres gélatineuses », dans Animations, marche aussi sous Hyprland."),
+                                    "muted", true));
+        lay->addWidget(note);
+    }
 
     // ── Packs de personnalisation ──────────────────────────────────
     section(L("Packs de personnalisation"));
@@ -919,6 +952,9 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Réduction des fenêtres"), {}, seg("minimize_effect", choices(minimizeEffects())));
     c->row(L("Changement de bureau virtuel"), {}, seg("desktop_effect", choices(desktopEffects())));
     c->row(L("Fenêtres gélatineuses"), L("Les fenêtres ondulent quand on les déplace"), toggle("wobbly"));
+    if (d->hyprland())  // Hyprland 0.57+ : force réglable (decoration:wobble:intensity)
+        c->row(L("Force de l'ondulation"), L("Sous Hyprland : de très léger à très mou"),
+               slider("wobbly_strength", 1, 100, [](int v) { return QStringLiteral("%1 %").arg(v); }));
     c->row(L("Transparentes en mouvement"), L("Une fenêtre déplacée devient translucide"), toggle("translucent_move"));
     c->row(L("Assombrir les fenêtres inactives"), {}, toggle("dim_inactive"));
     c->row(L("Secouer pour trouver le curseur"), L("Le curseur grossit quand vous secouez la souris"), toggle("shake_cursor"));
@@ -943,7 +979,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     connect(combo, &QComboBox::currentTextChanged, this, [d](const QString& f) { d->set("font", f); });
     c->row("Police", L("Utilisée par toutes les applications"), combo);
     c->row(L("Taille du texte"), {}, slider("font_size", 8, 18, [](int v) { return L("%1 pt").arg(v); }));
-    c->row("Curseur", {}, seg("cursor", choices(cursors())));
+    c->row("Curseur", L("Nébula : curseurs en dégradé violet → cyan"), seg("cursor", installedCursors(d->demo())));
     c->row(L("Taille du curseur"), {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, L("Très grand")}}));
     lay->addWidget(c);
 
@@ -961,8 +997,9 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
 
     // ── Sons ───────────────────────────────────────────────────────
     c = new SettingsCard("Sons", L("Notifications, branchement d'une clé USB, corbeille…"), "music", "#ec4899", "#8b5cf6");
-    c->row(L("Sons du système"), L("Nébula : sons originaux, doux et courts"),
-           seg("sound_theme", {{"nebula", "Nébula"}, {"ocean", L("Océan (KDE)")}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
+    c->row(L("Sons du système"), L("Sons originaux Nébula : doux, Cristal (clochettes de verre) ou Zen (bols chantants). Un aperçu est joué à chaque choix."),
+           seg("sound_theme", {{"nebula", "Nébula"}, {"nebula-cristal", "Cristal"}, {"nebula-zen", "Zen"},
+                               {"ocean", L("Océan (KDE)")}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
     lay->addWidget(c);
 
     // ── Widgets Nébula ─────────────────────────────────────────────
@@ -1025,7 +1062,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Rouvrir les onglets"), L("Retrouver les dossiers ouverts la dernière fois"), toggle("files_tabs"));
     QPushButton* openFiles = makeButton(L("Ouvrir l'explorateur"), "ghost", "folder", "#e6e8f5");
     connect(openFiles, &QPushButton::clicked, this, [d] {
-        if (!d->demo()) QProcess::startDetached("dolphin", {QDir::homePath()});
+        if (!d->demo()) session::launch(session::fileManager(QDir::homePath()));  // Dolphin, ou l'explorateur choisi
     });
     auto* filesRow = new QHBoxLayout;
     filesRow->addWidget(openFiles);

@@ -109,6 +109,35 @@ void chopNewlines(std::string& s) {
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
 }
 
+// Distribution de la famille Arch (CachyOS, EndeavourOS…) ? Lu dans /etc/os-release (ID, ID_LIKE).
+// Lecture POSIX directe, sans std::getline : nebula-cli reste petit (budget de taille en CI).
+bool archBase() {
+    static const bool arch = [] {
+        char buf[4096];
+        const int fd = ::open("/etc/os-release", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return false;
+        const ssize_t n = ::read(fd, buf, sizeof buf - 1);
+        ::close(fd);
+        if (n <= 0) return false;
+        buf[n] = '\0';
+        for (char* line = buf; line && *line;) {
+            char* next = std::strchr(line, '\n');
+            if (next) *next++ = '\0';
+            const char* v = !std::strncmp(line, "ID=", 3) ? line + 3 : !std::strncmp(line, "ID_LIKE=", 8) ? line + 8 : nullptr;
+            if (v) {  // valeur « arch », « "arch" » ou liste « "arch debian" » : mot entier
+                for (const char* w = v; (w = std::strstr(w, "arch")); w += 4) {
+                    const bool start = w == v || w[-1] == '"' || w[-1] == ' ';
+                    const bool stop = w[4] == '\0' || w[4] == '"' || w[4] == ' ';
+                    if (start && stop) return true;
+                }
+            }
+            line = next;
+        }
+        return false;
+    }();
+    return arch;
+}
+
 // commande disponible dans le PATH ?
 bool has(const std::string& cmd) {
     if (cmd.find('/') != std::string::npos) return ::access(cmd.c_str(), X_OK) == 0;
@@ -346,7 +375,7 @@ int img(Args args, bool gif) {
                      "Voir aussi : vid, qrc, fond, palette, titre, terminal-aide\n"),
                      n.c_str());
     };
-    if (!has("chafa")) die(T("chafa est absent (sudo apt install chafa)"));
+    if (!has("chafa")) die(archBase() ? T("chafa est absent (sudo pacman -S chafa)") : T("chafa est absent (sudo apt install chafa)"));
     std::vector<Opt> opts;
     if (!getopts(args, "l:th", opts)) {
         usage(stderr);
@@ -438,7 +467,7 @@ int vid(Args args) {
                    "Voir aussi : img, gif, qrc, fond, palette, titre, terminal-aide\n"),
                    f);
     };
-    if (!has("timg")) die(T("timg est absent (sudo apt install timg)"));
+    if (!has("timg")) die(archBase() ? T("timg est absent (sudo pacman -S timg)") : T("timg est absent (sudo apt install timg)"));
     std::vector<Opt> opts;
     if (!getopts(args, "bl:th", opts)) {
         usage(stderr);
@@ -538,7 +567,7 @@ int qrc(Args args) {
                    "Voir aussi : img, gif, vid, fond, palette, titre, terminal-aide\n"),
                    stdout);
     };
-    if (!has("qrencode")) die(T("qrencode est absent (sudo apt install qrencode)"));
+    if (!has("qrencode")) die(archBase() ? T("qrencode est absent (sudo pacman -S qrencode)") : T("qrencode est absent (sudo apt install qrencode)"));
     std::string out, text;
     if (!args.empty() && (args[0] == "-h" || args[0] == "--help")) {
         usage();
@@ -632,6 +661,20 @@ void applyWallpaper(const std::string& arg) {
     const std::string f = real;
     std::free(real);
     if (!isImageFile(f)) die(T("ce n'est pas une image PNG, JPEG, WebP ou BMP : ") + arg);
+    // Hyprland (CachyOS Hyprland, Caelestia…) : Caelestia, swww ou hyprpaper
+    const char* desk = std::getenv("XDG_CURRENT_DESKTOP");
+    if ((desk && std::strstr(desk, "Hyprland")) || std::getenv("HYPRLAND_INSTANCE_SIGNATURE")) {
+        RunOpt q;
+        q.quietOut = true;
+        const int rc = has("caelestia") ? runOrStop({"caelestia", "wallpaper", "-f", f}, q)
+                       : has("swww")    ? runOrStop({"swww", "img", f}, q)
+                       : has("hyprctl") ? runOrStop({"hyprctl", "hyprpaper", "reload", "," + f}, q)
+                                        : -1;
+        if (rc == -1) die(T("Hyprland : installez Caelestia, swww ou hyprpaper pour changer le fond d'écran"));
+        if (rc != 0) die(T("Hyprland n'a pas accepté cette image"));
+        std::printf(T("%s✓%s Fond d'écran : %s\n"), kOk, kReset, basename(f).c_str());
+        return;
+    }
     if (!has("plasma-apply-wallpaperimage")) die(T("Plasma est introuvable"));
     RunOpt q;
     q.quietOut = true;

@@ -1,5 +1,6 @@
 // Fichier GÉNÉRÉ à partir du catalogue Nébula — ne pas modifier à la main sans raison.
 #include "data.h"
+#include "distro.h"
 #include "i18n.h"
 
 #include <iterator>
@@ -366,24 +367,24 @@ const QVector<Pack>& packs() {
 
 const QVector<Tool>& tools() {
     static const QVector<Tool> v = {
-        {"install", L("Installer Nébula OS"), L("Installez le système sur votre disque dur"), "drive", "#8b5cf6", "#22d3ee", "system", "", "install-debian || pkexec calamares", true},
+        {"install", L("Installer Nébula OS"), L("Installez le système sur votre disque dur"), "drive", "#8b5cf6", "#22d3ee", "system", "", "nebula:run:install", true},
         {"update", L("Tout mettre à jour"), L("Système, pilotes et applications en une seule fois"), "refresh", "#8b5cf6", "#22d3ee", "system", "update-all", "", false},
         {"undo-update", L("Annuler une mise à jour"), L("Revient au système d'avant la dernière mise à jour, sans toucher à vos fichiers"), "history", "#f43f5e", "#f59e0b", "system", "snapshot-undo", "", false},
         {"report", L("Signaler un problème"), L("Rapport anonyme sur le Bureau, à joindre à une demande d'aide"), "lifebuoy", "#0ea5e9", "#8b5cf6", "system", "report", "", false},
         {"restore-point", L("Créer un point de restauration"), L("Photographie le système maintenant, pour pouvoir y revenir"), "shield", "#22c55e", "#14b8a6", "system", "snapshot-create", "", false},
         {"clean", L("Nettoyer le système"), L("Libère de l'espace : caches, paquets et runtimes inutiles"), "eraser", "#14b8a6", "#22d3ee", "system", "clean", "", false},
-        {"firmware", L("Mise à jour des firmwares"), L("BIOS, SSD, docks… via LVFS (fwupd)"), "chip", "#64748b", "#22d3ee", "system", "", "fwupdmgr refresh --force; fwupdmgr get-updates; fwupdmgr update -y --no-reboot-check", false},
-        {"taskmgr", L("Gestionnaire des tâches"), L("Processus, mémoire, processeur, réseau… (Ctrl+Maj+Échap)"), "activity", "#22c55e", "#0ea5e9", "system", "", "setsid -f plasma-systemmonitor >/dev/null 2>&1", false},
-        {"files", L("Explorateur de fichiers"), L("Documents, Images, Musique, Vidéos, Téléchargements (Meta+E)"), "folder", "#f59e0b", "#ef4444", "system", "", "setsid -f dolphin \"$HOME\" >/dev/null 2>&1", false},
-        {"terminal-images", L("Images dans le terminal"), L("Commandes img, gif, vid, qrc, fond et palette : le mode d'emploi"), "image", "#ec4899", "#8b5cf6", "system", "", "setsid -f konsole --hold -e terminal-aide >/dev/null 2>&1", false},
-        {"kernel", L("Noyau Linux récent"), L("Noyau des backports Debian : meilleur support du matériel récent"), "layers", "#6366f1", "#d946ef", "system", "kernel-backports", "", false},
-        {"performance", L("Mode performance"), L("Bascule le processeur en mode performances maximales"), "zap", "#f59e0b", "#ef4444", "system", "", "powerprofilesctl set performance && powerprofilesctl get", false},
-        {"battery", L("Mode économie"), L("Prolonge l'autonomie sur portable"), "battery", "#22c55e", "#14b8a6", "system", "", "powerprofilesctl set power-saver && powerprofilesctl get", false},
+        {"firmware", L("Mise à jour des firmwares"), L("BIOS, SSD, docks… via LVFS (fwupd)"), "chip", "#64748b", "#22d3ee", "system", "", "nebula:run:firmware", false},
+        {"taskmgr", L("Gestionnaire des tâches"), L("Processus, mémoire, processeur, réseau… (Ctrl+Maj+Échap)"), "activity", "#22c55e", "#0ea5e9", "system", "", "nebula:run:taskmgr", false},
+        {"files", L("Explorateur de fichiers"), L("Documents, Images, Musique, Vidéos, Téléchargements (Meta+E)"), "folder", "#f59e0b", "#ef4444", "system", "", "nebula:run:files", false},
+        {"terminal-images", L("Images dans le terminal"), L("Commandes img, gif, vid, qrc, fond et palette : le mode d'emploi"), "image", "#ec4899", "#8b5cf6", "system", "", "nebula:run:terminal-images", false},
+        {"kernel", L("Noyau Linux récent"), distro::isArch() ? L("Noyau le plus récent de votre distribution (linux-cachyos sur CachyOS)") : L("Noyau des backports Debian : meilleur support du matériel récent"), "layers", "#6366f1", "#d946ef", "system", "kernel-backports", "", false},
+        {"performance", L("Mode performance"), L("Bascule le processeur en mode performances maximales"), "zap", "#f59e0b", "#ef4444", "system", "", "nebula:run:performance", false},
+        {"battery", L("Mode économie"), L("Prolonge l'autonomie sur portable"), "battery", "#22c55e", "#14b8a6", "system", "", "nebula:run:battery", false},
         {"zram", L("Mémoire compressée"), L("Plus de RAM disponible grâce à la compression (zram)"), "cpu", "#0ea5e9", "#22c55e", "system", "zram", "", false},
         {"firewall", "Pare-feu", L("Déjà actif par défaut : réapplique les règles de protection"), "shield", "#f43f5e", "#f97316", "system", "firewall", "", false},
         {"backup", "Sauvegardes", L("Timeshift : revenez en arrière en cas de problème"), "history", "#f59e0b", "#f43f5e", "system", "backup", "", false},
-        {"theme", L("Clair / sombre"), L("Bascule entre le thème Nébula sombre et Breeze clair"), "moon", "#a78bfa", "#f472b6", "system", "", "if grep -q 'ColorScheme=Nebula' ~/.config/kdeglobals 2>/dev/null; then plasma-apply-colorscheme BreezeLight; else plasma-apply-colorscheme Nebula; fi", false},
-        {"repair", L("Réparer Flatpak"), L("Répare les installations et ajoute Flathub"), "wrench", "#64748b", "#8b5cf6", "system", "", "flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && flatpak repair --user && flatpak update --appstream --user", false},
+        {"theme", L("Clair / sombre"), L("Bascule entre le thème Nébula sombre et Breeze clair"), "moon", "#a78bfa", "#f472b6", "system", "", "nebula:run:theme", false},
+        {"repair", L("Réparer Flatpak"), L("Répare les installations et ajoute Flathub"), "wrench", "#64748b", "#8b5cf6", "system", "", "nebula:run:repair", false},
         {"vault", L("Coffres-forts chiffrés"), L("Plasma Vault : des dossiers protégés par mot de passe (préinstallé, retirable)"), "lock", "#6366f1", "#22d3ee", "system", "vault", "", false},
         {"opensnitch", "OpenSnitch", L("Pare-feu applicatif : vous décidez quel programme a le droit d'aller sur Internet"), "shield", "#ef4444", "#f59e0b", "system", "opensnitch", "", false},
         {"doctor", L("Nébula Docteur"), L("Vérifie disque, paquets, Flatpak et services, puis propose les réparations (rien n'est forcé)"), "lifebuoy", "#22c55e", "#0ea5e9", "system", "doctor", "", false},
@@ -393,7 +394,7 @@ const QVector<Tool>& tools() {
         {"migrate", L("Venir de Windows"), L("Copiez documents, images, musique, bureau, favoris et fond d'écran depuis Windows (lecture seule)"), "folder", "#0ea5e9", "#8b5cf6", "system", "", "nebula:migrate", false},
         {"deploy", L("Préparer un déploiement"), L("Installez plusieurs PC à l'identique : compte, fuseau, applications et apparence sur une clé USB"), "usb", "#0ea5e9", "#34d399", "system", "", "nebula:deploy", false},
         {"backup-files", L("Sauvegarder vos fichiers"), L("Pika Backup ou Déjà Dup : copies programmées de vos documents (disque externe ou en ligne)"), "history", "#22c55e", "#6366f1", "system", "", "nebula:search:Sauvegarde", false},
-        {"info", L("Infos système"), L("Matériel, pilotes, températures et version du système"), "info", "#22d3ee", "#6366f1", "system", "", "fastfetch --pipe; echo; inxi -Gxx 2>/dev/null; sensors 2>/dev/null || true", false},
+        {"info", L("Infos système"), L("Matériel, pilotes, températures et version du système"), "info", "#22d3ee", "#6366f1", "system", "", "nebula:run:info", false},
         {"lact", L("LACT (service système)"), L("Réglages de la carte graphique réappliqués à chaque démarrage : fréquences, ventilateurs, limite de puissance"), "cpu", "#ef4444", "#f59e0b", "drivers", "lact", "", false},
         {"drivers-auto", L("Pilotes automatiques"), L("Détecte la carte graphique et installe les bons pilotes"), "sparkles", "#8b5cf6", "#22d3ee", "drivers", "drivers-auto", "", false},
         {"nvidia", L("Pilote NVIDIA"), L("Pilote propriétaire recommandé pour votre carte (nvidia-detect)"), "monitor", "#76b900", "#22c55e", "drivers", "nvidia", "", false},
@@ -426,7 +427,7 @@ const QVector<Tool>& tools() {
         {"mullvad", L("Mullvad VPN"), L("VPN respectueux de la vie privée (dépôt officiel signé ; abonnement Mullvad nécessaire)"), "globe", "#f59e0b", "#6366f1", "software", "mullvad", "", false},
         {"android-mirror", L("Écran du téléphone Android"), L("scrcpy : affichez et pilotez votre téléphone depuis le PC (câble USB, débogage USB)"), "phone", "#22c55e", "#0ea5e9", "software", "android-mirror", "", false},
         {"iphone", L("iPhone et iPad"), L("Photos et fichiers de vos appareils Apple dans l'explorateur"), "phone", "#64748b", "#0ea5e9", "software", "iphone", "", false},
-        {"davinci", L("DaVinci Resolve (guide)"), L("Montage vidéo pro : téléchargez l'installeur officiel de Blackmagic, puis installez-le dans Distrobox"), "video", "#f97316", "#ef4444", "software", "", "xdg-open https://www.blackmagicdesign.com/products/davinciresolve", false},
+        {"davinci", L("DaVinci Resolve (guide)"), L("Montage vidéo pro : téléchargez l'installeur officiel de Blackmagic, puis installez-le dans Distrobox"), "video", "#f97316", "#ef4444", "software", "", "nebula:run:davinci", false},
         {"osint", L("Boîte à outils OSINT"), L("Plus de 130 outils : bbot, sherlock, maigret, holehe, theHarvester, amass, httpx, katana, exiftool, Volatility, Tor… (versions vérifiées)"), "scan", "#0ea5e9", "#22c55e", "software", "osint", "", false},
         {"dev-tools", L("Outils de développement"), L("git, compilateurs, Python, Node.js"), "code", "#6366f1", "#22d3ee", "software", "dev", "", false},
         {"loadtest", L("Test de charge"), L("iperf3, ab, siege et wrk : mesurez la tenue de VOS serveurs et de votre réseau"), "activity", "#0ea5e9", "#6366f1", "network", "loadtest", "", false},
@@ -553,6 +554,8 @@ const QVector<Choice>& iconThemes() {
 
 const QVector<Choice>& cursors() {
     static const QVector<Choice> v = {
+        {QVariant(QString("Nebula-cursors")), QStringLiteral("Nébula")},  // générés par nebula-theme-gen
+        {QVariant(QString("Nebula-cursors-light")), L("Nébula clair")},
         {QVariant(QString("breeze_cursors")), "Breeze"},
         {QVariant(QString("Breeze_Light")), L("Breeze clair")},
         {QVariant(QString("Bibata-Modern-Classic")), "Bibata"},
@@ -653,6 +656,7 @@ const QHash<QString, QString>& settingMessages() {
         {"cursor", L("Curseur appliqué")},
         {"cursor_size", L("Taille du curseur appliquée (prochaine session)")},
         {"wobbly", L("Effet mis à jour")},
+        {"wobbly_strength", L("Effet mis à jour")},
         {"night_light", L("Lumière nocturne mise à jour")},
         {"switcher", L("Style d'Alt+Tab appliqué")},
         {"switcher_highlight", L("Alt+Tab mis à jour")},
@@ -717,6 +721,7 @@ QVariantMap defaultSettings() {
     m.insert("minimize_effect", QVariant(QString("magiclamp")));
     m.insert("desktop_effect", QVariant(QString("slide")));
     m.insert("wobbly", QVariant(false));
+    m.insert("wobbly_strength", QVariant(10));  // Hyprland : intensité 0,2 (valeur d'origine)
     m.insert("translucent_move", QVariant(true));
     m.insert("dim_inactive", QVariant(false));
     m.insert("shake_cursor", QVariant(true));

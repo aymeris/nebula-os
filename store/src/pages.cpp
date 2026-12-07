@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "distro.h"
 #include "i18n.h"
 
 #include <algorithm>
@@ -111,7 +112,8 @@ DiscoverPage::DiscoverPage(MainWindow* win) {
     QList<App> list;
     for (const App& a : apps())
         if (a.featured) list << a;
-    fillInBatches(this, featured, list, win);
+    // sous la ligne de flottaison : créées juste après la première image (la moitié du démarrage sinon)
+    fillInBatches(this, featured, list, win, {}, 60);
     lay->addWidget(featured);
     lay->addStretch(1);
 }
@@ -150,7 +152,8 @@ void ExplorePage::setCategory(const QString& cid) {
     verticalScrollBar()->setValue(0);
 }
 
-void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid) {
+void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid,
+                   int firstDelayMs) {
     // Un minuteur rattaché à la grille : détruit avec elle, aucune fuite si la page change.
     auto* timer = new QTimer(grid);
     auto pending = std::make_shared<QList<App>>(std::move(items));
@@ -164,12 +167,15 @@ void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win
             grid->add(appCard(win, a.id, a.name, a.summary));
         }
         if (pending->isEmpty()) timer->deleteLater();
+        else timer->setInterval(0);  // lots suivants : dès que l'interface est libre
     };
-    step();
-    if (!pending->isEmpty()) {
-        QObject::connect(timer, &QTimer::timeout, grid, step);
-        timer->start(0);
+    if (firstDelayMs < 0) step();
+    if (pending->isEmpty()) {
+        if (firstDelayMs >= 0) timer->deleteLater();
+        return;
     }
+    QObject::connect(timer, &QTimer::timeout, grid, step);
+    timer->start(qMax(0, firstDelayMs));
 }
 // ─────────────────────────────────────────────────────────────── Installées
 static QFrame* appRow(MainWindow* win, const QString& id, const QString& name, const QString& subtitle) {
@@ -296,7 +302,8 @@ void InstalledPage::rebuild() {
 
     const QStringList debs = b->debs();
     if (!debs.isEmpty()) {
-        section(L("Paquets .deb"), L("Installés depuis un fichier, avec votre accord"));
+        section(distro::isArch() ? L("Paquets Arch (.pkg.tar.zst)") : L("Paquets .deb"),
+                L("Installés depuis un fichier, avec votre accord"));
         for (const QString& pkg : debs) {
             auto* row = new QFrame;
             row->setObjectName("card");
@@ -350,7 +357,7 @@ void UpdatesPage::rebuild() {
     QPushButton* fullBtn = makeButton(L("Mise à jour complète du système"), "ghost", "refresh", "#e6e8f5");
     connect(fullBtn, &QPushButton::clicked, this, [this] { m_win->runTool("update"); });
     QPushButton* checkBtn = makeButton("Vérifier", "ghost", "search", "#e6e8f5");
-    connect(checkBtn, &QPushButton::clicked, this, [b] { b->refreshUpdates(); });
+    connect(checkBtn, &QPushButton::clicked, this, [b] { b->checkSystemUpdates(); });
     row->addWidget(appsBtn);
     row->addWidget(fullBtn);
     row->addWidget(checkBtn);
@@ -368,13 +375,22 @@ void UpdatesPage::rebuild() {
         h->addWidget(logo);
         auto* col = new QVBoxLayout;
         col->setSpacing(2);
-        col->addWidget(makeLabel(L("Nébula OS %1 est disponible").arg(b->systemUpdate()), "cardTitle"));
-        col->addWidget(makeLabel(L("Vous avez la version %1. Nouveautés et corrections du store, des modes de "
-                                                "performance, des outils et du thème. Sur Btrfs, un point de "
-                                                "restauration est créé avant l'installation.").arg(b->systemVersion()),
-                                 "small", true));
+        if (distro::isArch()) {  // Arch : nombre de paquets à mettre à jour (noyau, pilotes, bureau…)
+            col->addWidget(makeLabel(L("%1 mise(s) à jour du système").arg(b->systemUpdate()), "cardTitle"));
+            col->addWidget(makeLabel(L("Paquets de %1 : noyau, pilotes, bureau et Nébula Store. Tout est mis à jour "
+                                       "ensemble, comme le demande Arch. Sur Btrfs, un point de restauration est "
+                                       "créé avant l'installation.").arg(distro::name()),
+                                     "small", true));
+        } else {
+            col->addWidget(makeLabel(L("Nébula OS %1 est disponible").arg(b->systemUpdate()), "cardTitle"));
+            col->addWidget(makeLabel(L("Vous avez la version %1. Nouveautés et corrections du store, des modes de "
+                                                    "performance, des outils et du thème. Sur Btrfs, un point de "
+                                                    "restauration est créé avant l'installation.").arg(b->systemVersion()),
+                                     "small", true));
+        }
         h->addLayout(col, 1);
-        QPushButton* go = makeButton(L("Mettre à jour Nébula OS"), "primary", "download");
+        QPushButton* go = makeButton(distro::isArch() ? L("Mettre à jour le système") : L("Mettre à jour Nébula OS"),
+                                     "primary", "download");
         connect(go, &QPushButton::clicked, this, [this] { m_win->runTool("update"); });
         h->addWidget(go);
         lay->addSpacing(8);
@@ -582,7 +598,8 @@ void ToolsPage::storeSection(MainWindow* win) {
     card->row(L("Notes publiques des applications"),
               L("Étoiles venues d'ODRS (GNOME) sur les fiches ; seul l'identifiant de l'app est envoyé"), notes);
     auto* assoc = new ToggleSwitch(Library::fileAssociations());
-    assoc->setAccessibleName(L("Ouvrir les .deb et AppImage avec Nébula Store"));
+    assoc->setAccessibleName(distro::isArch() ? L("Ouvrir les paquets Arch et AppImage avec Nébula Store")
+                                              : L("Ouvrir les .deb et AppImage avec Nébula Store"));
     connect(assoc, &ToggleSwitch::toggled, this, [win, assoc](bool on) {
         if (Library::setFileAssociations(on)) return;
         const QSignalBlocker block(assoc);
@@ -599,8 +616,13 @@ void ToolsPage::storeSection(MainWindow* win) {
     card->row(L("Proposer un rapport après un plantage"),
               L("Désactivé par défaut. Une notification propose de créer un rapport anonyme ; rien n'est envoyé sans vous"),
               crash);
-    card->row(L("Ouvrir les .deb et AppImage"), L("Double-clic dans l'explorateur : le store explique, demande confirmation, "
-                                             "puis installe (.deb) ou lance (AppImage)"), assoc);
+    if (distro::isArch())
+        card->row(L("Ouvrir les paquets Arch et AppImage"),
+                  L("Double-clic dans l'explorateur : le store explique, demande confirmation, "
+                    "puis installe (.pkg.tar.zst) ou lance (AppImage)"), assoc);
+    else
+        card->row(L("Ouvrir les .deb et AppImage"), L("Double-clic dans l'explorateur : le store explique, demande confirmation, "
+                                                 "puis installe (.deb) ou lance (AppImage)"), assoc);
     lay->addSpacing(28);
     lay->addWidget(card);
 }

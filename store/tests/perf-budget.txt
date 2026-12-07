@@ -5,8 +5,14 @@ first_frame_ms 52.5
 rss_kib 73136
 size_store_bytes 2719592
 size_helper_bytes 102264
-size_nebula_helper_bytes 296656
-size_nebula_system_bytes 307448
-size_nebula_cli_bytes 158608
+size_nebula_helper_bytes 368432
+size_nebula_system_bytes 352144
+size_nebula_cli_bytes 176368
 # 2026-12-06 (CI 47698591021) : nebula-helper (outils traduits en anglais) et nebula-system
 # (+ commande screen-colors, profils ICC).
+# 2026-12-07 (CI 47904343941) : nebula-helper (+24 %) : prise en charge d'Arch / CachyOS (pacman, multilib,
+# noyaux, mkinitcpio, Limine, snap-pac, paquets .pkg.tar.zst), à côté de Debian.
+# 2026-12-07 (CI 47905717270) : nebula-cli (171840 sur main, déjà +8 %) : messages pacman et détection
+# d'Arch ; fond d'écran sous Hyprland (Caelestia, swww, hyprpaper).
+# 2026-12-07 (CI 47907836915) : nebula-system (+14,5 %) : updates-check (mises à jour Arch sans toucher à
+# pacman), « tool » (outils du store sans shell), Plasma ou Hyprland (session.h).

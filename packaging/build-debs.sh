@@ -129,6 +129,12 @@ for p in usr/share/wallpapers usr/share/color-schemes usr/share/plasma/look-and-
 	mkdir -p "$T/$(dirname "$p")"
 	cp -a "$INC/$p" "$T/$p"
 done
+# curseurs et sons Nébula, générés en C++ à la compilation (store/build/generated, nebula-theme-gen)
+for p in icons sounds; do
+	[ -d "$BUILD/generated/$p" ] || { echo "✗ $BUILD/generated/$p introuvable : compilez d'abord Nébula Store" >&2; exit 1; }
+	mkdir -p "$T/usr/share/$p"
+	cp -a "$BUILD/generated/$p/." "$T/usr/share/$p/"
+done
 find "$T" -path "$T/DEBIAN" -prune -o -type f -exec chmod 644 {} + -o -type d -exec chmod 755 {} +
 TSIZE=$(du -sk --exclude=DEBIAN "$T" | cut -f1)
 cat >"$T/DEBIAN/control" <<CTRL

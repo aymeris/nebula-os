@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Nébula Store (paquet ou AppImage)
+Comment=Installer un paquet Arch (.pkg.tar.zst) ou lancer une AppImage, après confirmation
+Exec=nebula-store --open-file %f
+Icon=nebula-store
+Terminal=false
+NoDisplay=true
+MimeType=application/x-alpm-package;application/vnd.appimage;application/x-iso9660-appimage;

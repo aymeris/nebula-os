@@ -25,6 +25,7 @@
 
 #include "library.h"
 #include "widgets.h"
+#include "session.h"
 
 namespace Migration {
 
@@ -459,8 +460,12 @@ void MigrationDialog::startCopy() {
                 continue;
             }
             files += Migration::copyTree(it.source, it.dest, *cancel, onBytes, &errors);
-            if (it.id == QLatin1String("wallpaper") && QFileInfo::exists(it.dest))
-                QProcess::startDetached("plasma-apply-wallpaperimage", {it.dest});
+            if (it.id == QLatin1String("wallpaper") && QFileInfo::exists(it.dest)) {
+                // Hyprland : Caelestia, swww ou hyprpaper ; Plasma : son outil officiel
+                const QStringList hypr = session::hyprWallpaper(it.dest);
+                if (!hypr.isEmpty()) session::launch(hypr);
+                else QProcess::startDetached("plasma-apply-wallpaperimage", {it.dest});
+            }
         }
         QMetaObject::invokeMethod(qApp, [self, files, errors, cancelled = bool(*cancel)] {
             if (!self) return;

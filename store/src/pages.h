@@ -111,4 +111,7 @@ FlowWidget* toolGrid(MainWindow* win, const QString& group);
 QString sanitizeDescription(QString desc);
 
 // Remplit une grille par lots (24 cartes par image) pour ne jamais bloquer l'interface.
-void fillInBatches(QObject* ctx, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid = {});
+// Cartes créées par lots de 24 sans bloquer l'interface. firstDelayMs < 0 : premier lot tout de suite ;
+// sinon, premier lot après ce délai (contenu hors écran, qui ne doit pas retarder la première image).
+void fillInBatches(QObject* ctx, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid = {},
+                   int firstDelayMs = -1);
