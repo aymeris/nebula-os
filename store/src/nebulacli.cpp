@@ -110,16 +110,28 @@ void chopNewlines(std::string& s) {
 }
 
 // Distribution de la famille Arch (CachyOS, EndeavourOS…) ? Lu dans /etc/os-release (ID, ID_LIKE).
+// Lecture POSIX directe, sans std::getline : nebula-cli reste petit (budget de taille en CI).
 bool archBase() {
     static const bool arch = [] {
-        std::ifstream f("/etc/os-release");
-        std::string line;
-        while (std::getline(f, line)) {
-            if (line.rfind("ID=", 0) != 0 && line.rfind("ID_LIKE=", 0) != 0) continue;
-            const std::string v = line.substr(line.find('=') + 1);
-            if (v == "arch" || v == "\"arch\"" || v.find("arch ") != std::string::npos ||
-                (v.size() >= 5 && v.compare(v.size() - 5, 5, " arch") == 0) || v.find(" arch\"") != std::string::npos)
-                return true;
+        char buf[4096];
+        const int fd = ::open("/etc/os-release", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return false;
+        const ssize_t n = ::read(fd, buf, sizeof buf - 1);
+        ::close(fd);
+        if (n <= 0) return false;
+        buf[n] = '\0';
+        for (char* line = buf; line && *line;) {
+            char* next = std::strchr(line, '\n');
+            if (next) *next++ = '\0';
+            const char* v = !std::strncmp(line, "ID=", 3) ? line + 3 : !std::strncmp(line, "ID_LIKE=", 8) ? line + 8 : nullptr;
+            if (v) {  // valeur « arch », « "arch" » ou liste « "arch debian" » : mot entier
+                for (const char* w = v; (w = std::strstr(w, "arch")); w += 4) {
+                    const bool start = w == v || w[-1] == '"' || w[-1] == ' ';
+                    const bool stop = w[4] == '\0' || w[4] == '"' || w[4] == ' ';
+                    if (start && stop) return true;
+                }
+            }
+            line = next;
         }
         return false;
     }();

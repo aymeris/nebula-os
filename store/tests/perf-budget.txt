@@ -5,8 +5,10 @@ first_frame_ms 52.5
 rss_kib 73136
 size_store_bytes 2719592
 size_helper_bytes 102264
-size_nebula_helper_bytes 296656
+size_nebula_helper_bytes 368432
 size_nebula_system_bytes 307448
 size_nebula_cli_bytes 158608
 # 2026-12-06 (CI 47698591021) : nebula-helper (outils traduits en anglais) et nebula-system
 # (+ commande screen-colors, profils ICC).
+# 2026-12-07 (CI 47904343941) : nebula-helper (+24 %) : prise en charge d'Arch / CachyOS (pacman, multilib,
+# noyaux, mkinitcpio, Limine, snap-pac, paquets .pkg.tar.zst), à côté de Debian.
