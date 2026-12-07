@@ -112,7 +112,8 @@ DiscoverPage::DiscoverPage(MainWindow* win) {
     QList<App> list;
     for (const App& a : apps())
         if (a.featured) list << a;
-    fillInBatches(this, featured, list, win);
+    // sous la ligne de flottaison : créées juste après la première image (la moitié du démarrage sinon)
+    fillInBatches(this, featured, list, win, {}, 60);
     lay->addWidget(featured);
     lay->addStretch(1);
 }
@@ -151,7 +152,8 @@ void ExplorePage::setCategory(const QString& cid) {
     verticalScrollBar()->setValue(0);
 }
 
-void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid) {
+void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win, std::function<bool()> stillValid,
+                   int firstDelayMs) {
     // Un minuteur rattaché à la grille : détruit avec elle, aucune fuite si la page change.
     auto* timer = new QTimer(grid);
     auto pending = std::make_shared<QList<App>>(std::move(items));
@@ -165,12 +167,15 @@ void fillInBatches(QObject*, FlowWidget* grid, QList<App> items, MainWindow* win
             grid->add(appCard(win, a.id, a.name, a.summary));
         }
         if (pending->isEmpty()) timer->deleteLater();
+        else timer->setInterval(0);  // lots suivants : dès que l'interface est libre
     };
-    step();
-    if (!pending->isEmpty()) {
-        QObject::connect(timer, &QTimer::timeout, grid, step);
-        timer->start(0);
+    if (firstDelayMs < 0) step();
+    if (pending->isEmpty()) {
+        if (firstDelayMs >= 0) timer->deleteLater();
+        return;
     }
+    QObject::connect(timer, &QTimer::timeout, grid, step);
+    timer->start(qMax(0, firstDelayMs));
 }
 // ─────────────────────────────────────────────────────────────── Installées
 static QFrame* appRow(MainWindow* win, const QString& id, const QString& name, const QString& subtitle) {
