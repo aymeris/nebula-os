@@ -40,9 +40,15 @@ check() {
 }
 
 package_nebula-store() {
+  # KDE Plasma n'est plus obligatoire : le store marche aussi sous Hyprland (CachyOS Hyprland, Caelestia)
   depends=(qt6-base qt6-svg qt6-declarative flatpak polkit pciutils power-profiles-daemon
-           kconfig plasma-workspace shared-mime-info nebula-theme)
-  optdepends=('pacman-contrib: nettoyage du cache des paquets (paccache)'
+           shared-mime-info nebula-theme)
+  optdepends=('plasma-workspace: personnalisation de KDE Plasma (thème, fond, barre des tâches)'
+              'kconfig: réglages de KDE Plasma (kwriteconfig6)'
+              'hyprpolkitagent: demande du mot de passe sous Hyprland (lancée par le store si besoin)'
+              "swww: fond d'écran sous Hyprland sans Caelestia (commande fond)"
+              'btop: gestionnaire des tâches sous Hyprland (dans un terminal)'
+              'pacman-contrib: nettoyage du cache des paquets (paccache)'
               'snapper: points de restauration Btrfs'
               'snap-pac: point de restauration avant chaque mise à jour'
               'fwupd: mise à jour des firmwares'

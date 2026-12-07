@@ -53,6 +53,7 @@
 #include "screencolors.h"
 #include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
 #include "distro.h"
+#include "session.h"  // Plasma ou Hyprland : terminal, explorateur, gestionnaire des tâches
 
 namespace {
 
@@ -1335,6 +1336,7 @@ struct Command {
 // ── tool <nom> : petits outils de la boîte à outils de Nébula Store (sans root, sans shell).
 // Remplacent les anciennes lignes « sh -c » du catalogue ; la sortie s'affiche dans le store.
 int startDetached(const QStringList& argv) {
+    if (argv.isEmpty()) return fail(T("Aucun programme adapté n'est installé pour cet outil."));
     if (QProcess::startDetached(argv.first(), argv.mid(1))) return 0;  // Qt : nouvelle session, comme setsid
     return fail(QString::fromUtf8(T("Impossible de lancer : ")) + argv.first());
 }
@@ -1348,14 +1350,20 @@ int userTool(const QStringList& args) {
         run({"fwupdmgr", "get-updates"});
         return run({"fwupdmgr", "update", "-y", "--no-reboot-check"});
     }
-    if (k == "taskmgr") return startDetached({"plasma-systemmonitor"});
-    if (k == "files") return startDetached({"dolphin", QDir::homePath()});
-    if (k == "terminal-images") return startDetached({"konsole", "--hold", "-e", "terminal-aide"});
+    // Plasma ou Hyprland : programmes choisis par session.h (Konsole / foot / kitty, Dolphin / xdg-open…)
+    if (k == "taskmgr") return startDetached(session::taskManager());
+    if (k == "files") return startDetached(session::fileManager(QDir::homePath()));
+    if (k == "terminal-images") return startDetached(session::terminal({"terminal-aide"}));
     if (k == "performance" || k == "battery") {
         if (const int c = run({"powerprofilesctl", "set", k == "performance" ? "performance" : "power-saver"}); c != 0) return c;
         return run({"powerprofilesctl", "get"});
     }
     if (k == "theme") {  // bascule entre le thème Nébula sombre et Breeze clair
+        if (session::isHyprland()) {  // Hyprland : mode sombre / clair de Caelestia
+            if (!session::hasCaelestia()) return fail(T("Sous Hyprland, cet outil demande Caelestia (paru -S caelestia-cli)."));
+            const bool dark = exec({"caelestia", "scheme", "get", "-m"}, Ch::Capture, Ch::Quiet).out.trimmed() != "light";
+            return run({"caelestia", "scheme", "set", "-m", dark ? "light" : "dark"});
+        }
         const bool nebula = readFile(QDir::homePath() + "/.config/kdeglobals").contains("ColorScheme=Nebula");
         return run({"plasma-apply-colorscheme", nebula ? "BreezeLight" : "Nebula"});
     }

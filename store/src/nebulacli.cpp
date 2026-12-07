@@ -661,6 +661,20 @@ void applyWallpaper(const std::string& arg) {
     const std::string f = real;
     std::free(real);
     if (!isImageFile(f)) die(T("ce n'est pas une image PNG, JPEG, WebP ou BMP : ") + arg);
+    // Hyprland (CachyOS Hyprland, Caelestia…) : Caelestia, swww ou hyprpaper
+    const char* desk = std::getenv("XDG_CURRENT_DESKTOP");
+    if ((desk && std::strstr(desk, "Hyprland")) || std::getenv("HYPRLAND_INSTANCE_SIGNATURE")) {
+        RunOpt q;
+        q.quietOut = true;
+        const int rc = has("caelestia") ? runOrStop({"caelestia", "wallpaper", "-f", f}, q)
+                       : has("swww")    ? runOrStop({"swww", "img", f}, q)
+                       : has("hyprctl") ? runOrStop({"hyprctl", "hyprpaper", "reload", "," + f}, q)
+                                        : -1;
+        if (rc == -1) die(T("Hyprland : installez Caelestia, swww ou hyprpaper pour changer le fond d'écran"));
+        if (rc != 0) die(T("Hyprland n'a pas accepté cette image"));
+        std::printf(T("%s✓%s Fond d'écran : %s\n"), kOk, kReset, basename(f).c_str());
+        return;
+    }
     if (!has("plasma-apply-wallpaperimage")) die(T("Plasma est introuvable"));
     RunOpt q;
     q.quietOut = true;

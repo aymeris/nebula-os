@@ -51,3 +51,12 @@ jobs:
           ! /usr/lib/nebula/nebula-system tool inconnu
           ! /usr/lib/nebula/nebula-system tool "x; reboot"
           /usr/lib/nebula/nebula-system tool info || true
+      - name: Session Hyprland (CachyOS Hyprland, Caelestia)
+        env:
+          XDG_CURRENT_DESKTOP: Hyprland
+        run: |
+          # sans Caelestia ni terminal installés : refus propres (code 1), jamais de plantage
+          ! /usr/lib/nebula/nebula-system tool theme
+          ! /usr/lib/nebula/nebula-system tool terminal-images
+          ! fond /usr/share/nebula/logo.png
+          QT_QPA_PLATFORM=offscreen NEBULA_DEMO=1 /usr/bin/nebula-store --selftest /tmp/selftest-hypr.txt || { cat /tmp/selftest-hypr.txt; exit 1; }

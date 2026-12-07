@@ -4,5 +4,5 @@ Name=Nébula — modes de performance
 Comment=Bascules automatiques secteur / batterie / jeux
 Exec=nebula-perf daemon
 NoDisplay=true
-OnlyShowIn=KDE;
+OnlyShowIn=KDE;Hyprland;
 X-KDE-autostart-phase=2

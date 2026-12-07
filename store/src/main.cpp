@@ -32,6 +32,7 @@
 #include "daylight.h"
 #include "mainwindow.h"
 #include "pages.h"
+#include "session.h"
 #include "profile.h"
 #include "quicksettings.h"
 #include "screencolors.h"
@@ -623,6 +624,8 @@ int main(int argc, char* argv[]) {
         Desktop desktop(QStandardPaths::findExecutable("flatpak").isEmpty() || qEnvironmentVariable("NEBULA_DEMO") == "1");
         app.setStyleSheet(makeStyle(desktop.str("accent")));
         QuickSettings quick(&desktop, desktop.demo());
+        // Hyprland : sans agent polkit, les actions root ne pourraient pas demander le mot de passe
+        if (!cli.isSet(screenshot) && qEnvironmentVariable("NEBULA_DEMO") != "1") QTimer::singleShot(3000, &quick, [] { session::ensurePolkitAgent(); });
         // mode sombre automatique et fond au fil de la journée : vérifiés chaque minute (quelques microsecondes)
         QTimer autoTheme;
         autoTheme.setTimerType(Qt::VeryCoarseTimer);
@@ -646,6 +649,8 @@ int main(int argc, char* argv[]) {
 
     Backend backend;
     Desktop desktop(backend.demo());
+    // Hyprland : agent polkit lancé s'il manque (après l'affichage, pour ne pas retarder la première image)
+    if (!backend.demo()) QTimer::singleShot(1500, &backend, [] { session::ensurePolkitAgent(); });
     Profile::mark("backend + réglages");
     app.setStyleSheet(makeStyle(desktop.str("accent")));
     Profile::mark("feuille de style");

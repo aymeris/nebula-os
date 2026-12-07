@@ -5,5 +5,5 @@ Comment=Mode de performance, Wi-Fi, Bluetooth, son, luminosité et mode nuit en 
 Exec=nebula-store --tray
 Icon=nebula-store
 NoDisplay=true
-OnlyShowIn=KDE;
+OnlyShowIn=KDE;Hyprland;
 X-KDE-autostart-phase=2

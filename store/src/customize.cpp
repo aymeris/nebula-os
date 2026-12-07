@@ -27,6 +27,7 @@
 #include "fx.h"
 #include "mainwindow.h"
 #include "screencolors.h"
+#include "session.h"
 #include "theme.h"
 
 static QPixmap loadScaled(const QString& path, int w, int h) {
@@ -731,6 +732,21 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     Desktop* d = m_d;
     header("Personnaliser", L("Couleurs, fond d'écran, barre des tâches, fenêtres, animations, flou… "
                             "Chaque réglage s'applique immédiatement à tout le système."));
+    if (session::isHyprland()) {  // Hyprland : ces réglages sont ceux de la session KDE Plasma
+        auto* note = new QFrame;
+        note->setObjectName("card");
+        auto* nl = new QVBoxLayout(note);
+        nl->setContentsMargins(16, 12, 16, 12);
+        nl->addWidget(makeLabel(L("Vous êtes sous Hyprland"), "h3"));
+        nl->addWidget(makeLabel(session::hasCaelestia()
+                                    ? L("Ces réglages s'appliquent à la session KDE Plasma. Sous Hyprland, c'est Caelestia qui gère "
+                                        "l'apparence : « caelestia scheme » pour les couleurs, « caelestia wallpaper » pour le fond "
+                                        "(ou la commande « fond » de Nébula), ~/.config/caelestia pour le reste.")
+                                    : L("Ces réglages s'appliquent à la session KDE Plasma. Sous Hyprland, l'apparence se règle dans "
+                                        "~/.config/hypr ; la commande « fond » de Nébula change le fond d'écran (swww ou hyprpaper)."),
+                                "muted", true));
+        lay->addWidget(note);
+    }
 
     // ── Packs de personnalisation ──────────────────────────────────
     section(L("Packs de personnalisation"));
@@ -1025,7 +1041,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Rouvrir les onglets"), L("Retrouver les dossiers ouverts la dernière fois"), toggle("files_tabs"));
     QPushButton* openFiles = makeButton(L("Ouvrir l'explorateur"), "ghost", "folder", "#e6e8f5");
     connect(openFiles, &QPushButton::clicked, this, [d] {
-        if (!d->demo()) QProcess::startDetached("dolphin", {QDir::homePath()});
+        if (!d->demo()) session::launch(session::fileManager(QDir::homePath()));  // Dolphin, ou l'explorateur choisi
     });
     auto* filesRow = new QHBoxLayout;
     filesRow->addWidget(openFiles);
