@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nébula Store : reconnaît les paquets Arch (pacman) pour les ouvrir d'un double-clic -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-alpm-package">
+    <comment>Arch Linux package</comment>
+    <comment xml:lang="fr">Paquet Arch Linux</comment>
+    <generic-icon name="package-x-generic"/>
+    <glob pattern="*.pkg.tar.zst" weight="60"/>
+    <glob pattern="*.pkg.tar.xz" weight="60"/>
+  </mime-type>
+</mime-info>

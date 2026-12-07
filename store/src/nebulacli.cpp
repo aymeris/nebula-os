@@ -109,6 +109,23 @@ void chopNewlines(std::string& s) {
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
 }
 
+// Distribution de la famille Arch (CachyOS, EndeavourOS…) ? Lu dans /etc/os-release (ID, ID_LIKE).
+bool archBase() {
+    static const bool arch = [] {
+        std::ifstream f("/etc/os-release");
+        std::string line;
+        while (std::getline(f, line)) {
+            if (line.rfind("ID=", 0) != 0 && line.rfind("ID_LIKE=", 0) != 0) continue;
+            const std::string v = line.substr(line.find('=') + 1);
+            if (v == "arch" || v == "\"arch\"" || v.find("arch ") != std::string::npos ||
+                (v.size() >= 5 && v.compare(v.size() - 5, 5, " arch") == 0) || v.find(" arch\"") != std::string::npos)
+                return true;
+        }
+        return false;
+    }();
+    return arch;
+}
+
 // commande disponible dans le PATH ?
 bool has(const std::string& cmd) {
     if (cmd.find('/') != std::string::npos) return ::access(cmd.c_str(), X_OK) == 0;
@@ -346,7 +363,7 @@ int img(Args args, bool gif) {
                      "Voir aussi : vid, qrc, fond, palette, titre, terminal-aide\n"),
                      n.c_str());
     };
-    if (!has("chafa")) die(T("chafa est absent (sudo apt install chafa)"));
+    if (!has("chafa")) die(archBase() ? T("chafa est absent (sudo pacman -S chafa)") : T("chafa est absent (sudo apt install chafa)"));
     std::vector<Opt> opts;
     if (!getopts(args, "l:th", opts)) {
         usage(stderr);
@@ -438,7 +455,7 @@ int vid(Args args) {
                    "Voir aussi : img, gif, qrc, fond, palette, titre, terminal-aide\n"),
                    f);
     };
-    if (!has("timg")) die(T("timg est absent (sudo apt install timg)"));
+    if (!has("timg")) die(archBase() ? T("timg est absent (sudo pacman -S timg)") : T("timg est absent (sudo apt install timg)"));
     std::vector<Opt> opts;
     if (!getopts(args, "bl:th", opts)) {
         usage(stderr);
@@ -538,7 +555,7 @@ int qrc(Args args) {
                    "Voir aussi : img, gif, vid, fond, palette, titre, terminal-aide\n"),
                    stdout);
     };
-    if (!has("qrencode")) die(T("qrencode est absent (sudo apt install qrencode)"));
+    if (!has("qrencode")) die(archBase() ? T("qrencode est absent (sudo pacman -S qrencode)") : T("qrencode est absent (sudo apt install qrencode)"));
     std::string out, text;
     if (!args.empty() && (args[0] == "-h" || args[0] == "--help")) {
         usage();

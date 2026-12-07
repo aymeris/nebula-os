@@ -42,6 +42,26 @@ code=0; "$H" --dry-run battery-limit 80 >/dev/null 2>&1 || code=$?
 [ "$code" = 0 ] || [ "$code" = 1 ] && ok "battery-limit 80 (code $code : 1 = pas de batterie compatible)" || ko "battery-limit 80 (code $code)"
 "$H" --dry-run battery-limit apply >/dev/null && ok "battery-limit apply (silencieux sans réglage)" || ko "battery-limit apply"
 
+if command -v pacman >/dev/null; then
+echo "── 1 quater. Paquets Arch .pkg.tar.zst (simulation)"
+PKG=$(mktemp -d)
+mkpkg() { # mkpkg <nom> <fichier>
+	mkdir -p "$PKG/p"
+	printf 'pkgname = %s\npkgbase = %s\npkgver = 1.0-1\npkgdesc = test\narch = any\nsize = 0\n' "$1" "$1" >"$PKG/p/.PKGINFO"
+	bsdtar --zstd -cf "$2" -C "$PKG/p" .PKGINFO
+}
+mkpkg nebula-test-paquet "$PKG/test.pkg.tar.zst"
+out=$("$H" --dry-run install-deb "$PKG/test.pkg.tar.zst" 2>&1) && grep -q "nebula-test-paquet (any)" <<<"$out" && ok "paquet Arch vérifié" || { ko "paquet Arch"; tail -5 <<<"$out"; }
+ln -s "$PKG/test.pkg.tar.zst" "$PKG/lien.pkg.tar.zst"
+"$H" --dry-run install-deb "$PKG/lien.pkg.tar.zst" >/dev/null 2>&1 && ko "lien symbolique accepté" || ok "lien symbolique refusé"
+head -c 200 /dev/urandom >"$PKG/faux.pkg.tar.zst"
+"$H" --dry-run install-deb "$PKG/faux.pkg.tar.zst" >/dev/null 2>&1 && ko "faux paquet accepté" || ok "faux paquet refusé"
+mkpkg nebula-store "$PKG/store.pkg.tar.zst"
+"$H" --dry-run install-deb "$PKG/store.pkg.tar.zst" >/dev/null 2>&1 && ko "paquet nebula-store accepté" || ok "paquet nebula-store refusé"
+"$H" --dry-run install-deb /tmp/x.deb >/dev/null 2>&1 && ko ".deb accepté sur Arch" || ok ".deb refusé sur Arch"
+"$H" --dry-run remove-deb nebula-test-paquet >/dev/null 2>&1 && ko "remove-deb hors liste accepté" || ok "remove-deb hors liste refusé"
+rm -rf "$PKG"
+else
 echo "── 1 quater. Paquets .deb (simulation)"
 DEB=$(mktemp -d)
 mkdir -p "$DEB/p/DEBIAN"
@@ -57,6 +77,7 @@ dpkg-deb --build "$DEB/p" "$DEB/core.deb" >/dev/null
 "$H" --dry-run install-deb "$DEB/core.deb" >/dev/null 2>&1 && ko "paquet nebula-os accepté" || ok "paquet nebula-os refusé"
 "$H" --dry-run remove-deb nebula-test-paquet >/dev/null 2>&1 && ko "remove-deb hors liste accepté" || ok "remove-deb hors liste refusé"
 rm -rf "$DEB"
+fi
 
 echo "── 1 quinquies. Contrôle parental (simulation)"
 if ! id enfanttest >/dev/null 2>&1; then

@@ -17,6 +17,11 @@
 // qu'elle a réellement ajoutés (pas ceux déjà présents) et les fichiers qu'elle a écrits. Le retrait
 // marque ces paquets « automatiques » puis lance autoremove : un paquet utilisé par autre chose
 // reste installé. Les fichiers notés sont supprimés.
+//
+// Deux familles de distributions (distro.h) : Debian (apt, l'ISO Nébula OS) et Arch (pacman :
+// CachyOS, EndeavourOS, Arch…). Sur Arch, le retrait marque les paquets « dépendances » puis retire
+// ceux devenus orphelins : même garantie qu'apt (un paquet utilisé par autre chose reste installé).
+// Arch interdit les mises à jour partielles : la première installation d'une action fait « pacman -Syu ».
 #include <algorithm>
 #include <QCoreApplication>
 #include <QDir>
@@ -36,6 +41,7 @@
 #include <unistd.h>
 
 #include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
+#include "distro.h"
 
 namespace {
 
@@ -45,6 +51,11 @@ const QString kRecordDir = QStringLiteral("/var/lib/nebula/tools");
 const QStringList kSysPath = {"/usr/sbin", "/usr/bin", "/sbin", "/bin"};
 const QStringList kApt = {"apt-get", "-y", "-o", "Dpkg::Progress-Fancy=0", "-o", "APT::Color=0",
                           "-o", "Dpkg::Options::=--force-confold"};
+const QStringList kPacman = {"pacman", "--noconfirm", "--noprogressbar", "--color", "never"};
+
+bool arch() { return distro::isArch(); }
+// Liste de paquets selon la distribution : pk({Debian…}, {Arch…})
+QStringList pk(const QStringList& debian, const QStringList& archLinux) { return arch() ? archLinux : debian; }
 
 bool g_dry = false;        // --dry-run : rien n'est modifié
 bool g_refreshed = false;  // apt-get update déjà fait
@@ -139,6 +150,7 @@ QString capture(const QStringList& argv, int* code = nullptr) {
 bool has(const QString& program) { return !QStandardPaths::findExecutable(program, kSysPath).isEmpty(); }
 
 int apt(const QStringList& args) { return run(kApt + args); }
+int pacman(const QStringList& args) { return run(kPacman + args); }
 
 // ── fichiers ─────────────────────────────────────────────────────────
 // Fichiers que les actions écrivent : les seuls que « Retirer » a le droit de supprimer.
@@ -148,7 +160,8 @@ const QSet<QString>& removableFiles() {
         "/etc/environment.d/90-nebula-rusticl.conf", "/etc/sysctl.d/80-nebula-gaming.conf",
         "/etc/systemd/zram-generator.conf",          "/etc/apt/sources.list.d/waydroid.sources",
         "/usr/share/keyrings/waydroid.gpg",          "/etc/apt/sources.list.d/mullvad.sources",
-        "/usr/share/wayland-sessions/nebula-console.desktop", "/etc/fail2ban/jail.d/nebula.local"};
+        "/usr/share/wayland-sessions/nebula-console.desktop", "/etc/fail2ban/jail.d/nebula.local",
+        "/etc/modprobe.d/nebula-amdgpu.conf"};
     return s;
 }
 
@@ -168,26 +181,63 @@ bool writeFile(const QString& path, const QByteArray& content, bool record = tru
 // ── paquets ──────────────────────────────────────────────────────────
 bool installed(const QString& pkg) {
     int code = 0;
+    if (arch()) {
+        capture({"pacman", "-Q", "--", pkg}, &code);
+        return code == 0;
+    }
     const QString st = capture({"dpkg-query", "-W", "--showformat=${db:Status-Abbrev}", pkg}, &code);
     return code == 0 && st.startsWith(QLatin1String("ii"));
 }
+
+// Arch : noms de tous les paquets des dépôts activés (un seul appel à pacman, relu après -Sy)
+QSet<QString> g_repoNames;
+bool g_repoLoaded = false;
+const QSet<QString>& repoNames() {
+    if (!g_repoLoaded) {
+        g_repoLoaded = true;
+        for (const QString& n : capture({"pacman", "-Slq"}).split('\n', Qt::SkipEmptyParts)) g_repoNames.insert(n.trimmed());
+    }
+    return g_repoNames;
+}
+
 bool available(const QString& pkg) {
     int code = 0;
+    if (arch()) {
+        if (repoNames().contains(pkg)) return true;
+        // nom virtuel (« provides ») ou groupe : pacman sait le résoudre
+        capture({"pacman", "-Sp", "--print-format", "%n", "--", pkg}, &code);
+        return code == 0;
+    }
     capture({"apt-cache", "show", "--no-all-versions", pkg}, &code);
     return code == 0;
 }
 
+int pkgInstall(const QStringList& pkgs) {
+    return arch() ? pacman(QStringList{"-S", "--needed", "--"} + pkgs) : apt(QStringList{"install"} + pkgs);
+}
+
 void aptRefresh() {
     if (g_refreshed) return;
-    say(T("Actualisation de la liste des paquets"));
-    if (apt({"update"}) != 0) die(T("Impossible de contacter les dépôts (connexion Internet ?)"));
+    if (arch()) {
+        // Arch : jamais « pacman -Sy » seul (mise à jour partielle) : liste ET système à jour ensemble
+        say(T("Mise à jour du système avant l'installation (règle d'Arch : jamais de mise à jour partielle)"));
+        if (pacman({"-Syu"}) != 0) die(T("Impossible de mettre à jour le système (connexion Internet ? conflit de paquets ?)"));
+        g_repoLoaded = false;
+        g_repoNames.clear();
+    } else {
+        say(T("Actualisation de la liste des paquets"));
+        if (apt({"update"}) != 0) die(T("Impossible de contacter les dépôts (connexion Internet ?)"));
+    }
     g_refreshed = true;
 }
 
 // Paquets ajoutés par l'action : notés pour pouvoir les retirer ensuite.
+// Arch : seuls les vrais noms de paquets sont notés (un nom virtuel ne peut pas être retiré tel quel).
 void recordNew(const QStringList& pkgs) {
-    for (const QString& p : pkgs)
+    for (const QString& p : pkgs) {
+        if (arch() && !repoNames().contains(p)) continue;
         if (!g_recPkgs.contains(p) && !installed(p)) g_recPkgs << p;
+    }
 }
 
 // Installe les paquets disponibles et signale ceux qui n'existent pas, au lieu d'échouer.
@@ -197,7 +247,84 @@ void installOpt(const QStringList& pkgs) {
     if (!missing.isEmpty()) warn(TQ("Indisponible(s), ignoré(s) : %1").arg(missing.join(' ')));
     if (ok.isEmpty()) return;
     recordNew(ok);
-    if (apt(QStringList{"install"} + ok) != 0) die(T("L'installation a échoué"));
+    if (pkgInstall(ok) != 0) die(T("L'installation a échoué"));
+}
+
+// Paquet indispensable à l'action : absent des dépôts de cette distribution → arrêt clair.
+void requirePkg(const QString& pkg, const QString& hint = {}) {
+    if (g_dry || installed(pkg)) return;
+    die(TQ("%1 n'est pas disponible dans les dépôts de %2.").arg(pkg, distro::name()) + (hint.isEmpty() ? QString() : QStringLiteral(" ") + hint));
+}
+
+// ── Arch : dépôt multilib (32 bits), noyaux installés ────────────────
+bool multilibOn() {
+    QFile f("/etc/pacman.conf");
+    if (f.size() > 256 * 1024 || !f.open(QIODevice::ReadOnly | QIODevice::Text)) return false;
+    static const QRegularExpression re("^\\s*\\[multilib\\]\\s*$", QRegularExpression::MultilineOption);
+    return re.match(QString::fromUtf8(f.readAll())).hasMatch();
+}
+
+void enableMultilib() {
+    if (multilibOn()) return;
+    say(T("Activation du dépôt multilib (jeux et programmes Windows 32 bits)"));
+    QStringList lines;
+    QFile f("/etc/pacman.conf");
+    if (f.size() < 256 * 1024 && f.open(QIODevice::ReadOnly | QIODevice::Text)) lines = QString::fromUtf8(f.readAll()).split('\n');
+    f.close();
+    bool done = false;
+    for (qsizetype i = 0; i < lines.size(); ++i)
+        if (lines[i].trimmed() == QLatin1String("#[multilib]")) {
+            lines[i] = "[multilib]";
+            if (i + 1 < lines.size() && lines[i + 1].trimmed().startsWith(QLatin1String("#Include")))
+                lines[i + 1] = lines[i + 1].trimmed().mid(1);
+            done = true;
+            break;
+        }
+    if (!done) lines << "" << "[multilib]" << "Include = /etc/pacman.d/mirrorlist" << "";
+    writeFile("/etc/pacman.conf", lines.join('\n').toUtf8(), false);
+    g_refreshed = false;
+}
+
+// Noyaux installés (pkgbase : linux, linux-cachyos, linux-zen…), lus dans /usr/lib/modules/*/pkgbase
+QStringList archKernels() {
+    QStringList out;
+    static const QRegularExpression ok("^[a-z0-9][a-z0-9._+-]{0,63}$");
+    for (const QString& d : QDir("/usr/lib/modules").entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile f("/usr/lib/modules/" + d + "/pkgbase");
+        if (!f.open(QIODevice::ReadOnly)) continue;
+        const QString k = QString::fromUtf8(f.read(128)).trimmed();
+        if (ok.match(k).hasMatch() && !out.contains(k)) out << k;
+    }
+    if (out.isEmpty()) out << (distro::isCachyOS() ? "linux-cachyos" : "linux");
+    return out;
+}
+
+// Arch : rootless Podman demande des plages d'identifiants (/etc/subuid, /etc/subgid) pour chaque
+// compte ; Debian les crée à l'ajout du compte, Arch non. Plages de 65 536, sans chevauchement.
+void archSubIds() {
+    for (const QString& file : {QStringLiteral("/etc/subuid"), QStringLiteral("/etc/subgid")}) {
+        QFile f(file);
+        QStringList have;
+        qint64 next = 100000;
+        if (f.size() < 1024 * 1024 && f.open(QIODevice::ReadOnly | QIODevice::Text))
+            for (const QString& l : QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts)) {
+                const QStringList p = l.split(':');
+                if (p.size() != 3) continue;
+                have << p[0];
+                next = std::max(next, p[1].toLongLong() + p[2].toLongLong());
+            }
+        f.close();
+        for (const QString& l : capture({"getent", "passwd"}).split('\n', Qt::SkipEmptyParts)) {
+            const QStringList pw = l.split(':');
+            const uint uid = pw.value(2).toUInt();
+            if (pw.size() < 7 || uid < 1000 || uid >= 60000 || have.contains(pw[0]) || pw[0] == QLatin1String("invite")) continue;
+            const QString range = QStringLiteral("%1-%2").arg(next).arg(next + 65535);
+            say(TQ("Plage d'identifiants des conteneurs pour %1").arg(pw[0]));
+            run({"usermod", file.endsWith("subuid") ? "--add-subuids" : "--add-subgids", range, pw[0]});
+            have << pw[0];
+            next += 65536;
+        }
+    }
 }
 
 // Installation depuis une version précise (ex. trixie-backports) ; renvoie le code d'apt.
@@ -209,6 +336,7 @@ int aptInstallFrom(const QString& release, const QStringList& pkgs) {
 // ── dépôts ───────────────────────────────────────────────────────────
 // Ajoute contrib, non-free et non-free-firmware à chaque source Debian.
 void enableNonfree() {
+    if (arch()) return;  // Arch : pilotes et firmwares sont dans les dépôts officiels
     say(T("Activation des dépôts contrib / non-free"));
     static const QSet<QString> extra = {"contrib", "non-free", "non-free-firmware"};
     auto fix = [](const QString& path, bool deb822) {
@@ -249,14 +377,16 @@ void enableNonfree() {
 }
 
 void enableI386() {
+    if (arch()) return enableMultilib();
     if (capture({"dpkg", "--print-foreign-architectures"}).split('\n').contains("i386")) return;
     say(T("Activation de l'architecture 32 bits (jeux et programmes Windows)"));
     run({"dpkg", "--add-architecture", "i386"});
     g_refreshed = false;
 }
-bool hasI386() { return capture({"dpkg", "--print-foreign-architectures"}).split('\n').contains("i386"); }
+bool hasI386() { return arch() ? multilibOn() : capture({"dpkg", "--print-foreign-architectures"}).split('\n').contains("i386"); }
 
 void enableBackports() {
+    if (arch()) return;  // Arch est « rolling » : noyau, Mesa et firmwares sont déjà les plus récents
     const QString src = "/etc/apt/sources.list.d/nebula-backports.sources";
     if (!QFileInfo::exists(src)) {
         say(T("Ajout du dépôt officiel Debian « backports » (noyau, Mesa et firmwares récents)"));
@@ -288,6 +418,12 @@ bool hasGpu(const QString& vendor) {
 }
 
 void kernelHeaders() {
+    if (arch()) {  // en-têtes de chaque noyau installé (modules DKMS)
+        QStringList pkgs;
+        for (const QString& k : archKernels()) pkgs << k + "-headers";
+        installOpt(pkgs);
+        return;
+    }
     const QString rel = capture({"uname", "-r"}).trimmed();
     static const QRegularExpression ok("^[A-Za-z0-9._+-]+$");
     QStringList pkgs;
@@ -301,12 +437,72 @@ void secureBootNotice() {
         warn(T("Secure Boot est actif : au redémarrage, choisissez « Enroll MOK » et saisissez le mot de passe demandé."));
 }
 
+// Menu de démarrage GRUB ? (CachyOS installe souvent Limine ou systemd-boot)
+bool hasGrub() {
+    if (arch()) return has("grub-mkconfig") && QFileInfo::exists("/boot/grub/grub.cfg");
+    return has("update-grub");
+}
+
 void updateGrub() {
+    if (arch()) {
+        if (hasGrub()) run({"grub-mkconfig", "-o", "/boot/grub/grub.cfg"});
+        return;  // Limine / systemd-boot : rien à régénérer ici
+    }
     if (has("update-grub")) run({"update-grub"});
 }
 
+// Image de démarrage (initramfs) régénérée : modules et réglages de /etc/modprobe.d pris en compte
+void rebuildInitramfs() {
+    if (!arch()) {
+        run({"update-initramfs", "-u"});
+        return;
+    }
+    if (has("mkinitcpio")) run({"mkinitcpio", "-P"});
+    else if (has("dracut-rebuild")) run({"dracut-rebuild"});
+    else if (has("dracut")) run({"dracut", "--regenerate-all", "--force"});
+    else if (g_dry) print(QStringLiteral("  [simulation] mkinitcpio -P"));
+}
+
 // ── pilotes graphiques ───────────────────────────────────────────────
+// Arch : pilote NVIDIA à modules noyau ouverts (GTX 16, RTX 20 → RTX 50). Modules précompilés pour
+// les noyaux qui en ont (linux-cachyos-nvidia-open…), sinon DKMS avec les en-têtes du noyau.
+void nvidiaArch() {
+    if (!hasGpu("10de")) warn(T("Aucune carte NVIDIA détectée : installation quand même."));
+    aptRefresh();
+    say(T("Pilote NVIDIA avec modules noyau ouverts (RTX 20, 30, 40 et 50)"));
+    QStringList mods;
+    for (const QString& k : archKernels())
+        if (available(k + "-nvidia-open")) mods << k + "-nvidia-open";
+    if (mods.isEmpty()) {
+        kernelHeaders();
+        mods << "nvidia-open-dkms";
+    }
+    installOpt(mods + QStringList{"nvidia-utils", "nvidia-settings", "libva-nvidia-driver", "egl-wayland", "nvtop"});
+    if (hasI386()) installOpt({"lib32-nvidia-utils"});
+    say(T("Activation du mode noyau (indispensable pour Wayland)"));
+    writeFile("/etc/modprobe.d/nebula-nvidia.conf", "options nvidia-drm modeset=1 fbdev=1\n");
+    rebuildInitramfs();
+    secureBootNotice();
+    warn(T("Cartes GTX 10xx et plus anciennes : ce pilote ne les prend plus en charge (pilote « nvidia-580xx » de l'AUR)."));
+    say(T("Redémarrez l'ordinateur pour activer le pilote NVIDIA."));
+}
+
+// Arch : pilotes Vulkan 64 et 32 bits adaptés aux cartes présentes
+QStringList archVulkan() {
+    QStringList v{"vulkan-icd-loader", "vulkan-tools", "mesa"};
+    const bool multi = hasI386();
+    if (multi) v << "lib32-vulkan-icd-loader" << "lib32-mesa";
+    const bool amd = hasGpu("1002"), intel = hasGpu("8086"), nv = hasGpu("10de");
+    if (amd || (!intel && !nv)) v << "vulkan-radeon" << (multi ? "lib32-vulkan-radeon" : "");
+    if (intel) v << "vulkan-intel" << (multi ? "lib32-vulkan-intel" : "");
+    if (nv && installed("nvidia-utils") && multi) v << "lib32-nvidia-utils";
+    if (!amd && !intel && !nv) v << "vulkan-swrast";  // machine virtuelle : Vulkan logiciel
+    v.removeAll(QString());
+    return v;
+}
+
 void doNvidia() {
+    if (arch()) return nvidiaArch();
     if (!hasGpu("10de")) warn(T("Aucune carte NVIDIA détectée : installation quand même."));
     enableNonfree();
     aptRefresh();
@@ -331,7 +527,7 @@ void doNvidia() {
                 "nvidia-suspend-common", "libnvidia-egl-wayland1", "nvtop"});
     say(T("Activation du mode noyau (indispensable pour Wayland)"));
     writeFile("/etc/modprobe.d/nebula-nvidia.conf", "options nvidia-drm modeset=1 fbdev=1\n");
-    run({"update-initramfs", "-u"});
+    rebuildInitramfs();
     secureBootNotice();
     say(T("Redémarrez l'ordinateur pour activer le pilote NVIDIA."));
     say(T("Après le redémarrage, lancez « Tout mettre à jour » pour que les applications Flatpak utilisent aussi le pilote."));
@@ -344,6 +540,25 @@ void doAmd() {
     static const QRegularExpression rdna4("Navi 4[0-9]|RX 90[0-9]0", QRegularExpression::CaseInsensitiveOption);
     if (rdna4.match(gpuLines().join('\n')).hasMatch())
         say(T("Carte Radeon RDNA 4 détectée (RX 9060 / 9070) : noyau, firmware et Mesa les plus récents"));
+    if (arch()) {
+        say(T("Pilotes AMD Radeon (Mesa / RADV) et outils"));
+        installOpt({"mesa", "vulkan-radeon", "libva-utils", "vulkan-tools", "mesa-utils", "radeontop", "nvtop", "corectrl",
+                    "lm_sensors", "amd-ucode", "linux-firmware"});
+        if (hasI386()) installOpt({"lib32-mesa", "lib32-vulkan-radeon"});
+        // Arch : réglage passé au module amdgpu (/etc/modprobe.d), valable avec tous les menus de démarrage
+        bool masked = false;
+        if (QFile c("/proc/cmdline"); c.open(QIODevice::ReadOnly) && c.read(8192).contains("amdgpu.ppfeaturemask")) masked = true;
+        for (const QFileInfo& fi : QDir("/etc/modprobe.d").entryInfoList({"*.conf"}, QDir::Files))
+            if (QFile m(fi.absoluteFilePath()); m.size() < 64 * 1024 && m.open(QIODevice::ReadOnly) && m.readAll().contains("ppfeaturemask"))
+                masked = true;
+        if (!masked) {
+            say(T("Déblocage du contrôle fréquence / tension / ventilateurs (CoreCtrl)"));
+            writeFile("/etc/modprobe.d/nebula-amdgpu.conf", "options amdgpu ppfeaturemask=0xffffffff\n");
+            rebuildInitramfs();
+        }
+        say(T("Redémarrez pour appliquer les réglages de la carte graphique."));
+        return;
+    }
     say(T("Noyau Linux et firmware AMD récents (backports)"));
     if (aptInstallFrom("trixie-backports", {"linux-image-amd64", "linux-headers-amd64", "firmware-amd-graphics"}) != 0)
         warn(T("Backports indisponibles, on garde le noyau actuel."));
@@ -372,9 +587,12 @@ void doIntel() {
     enableNonfree();
     aptRefresh();
     say(T("Pilotes Intel (accélération vidéo et Vulkan)"));
-    installOpt({"firmware-intel-graphics", "firmware-misc-nonfree", "intel-media-va-driver-non-free",
-                "i965-va-driver-shaders", "mesa-vulkan-drivers", "mesa-va-drivers", "libvulkan1", "vulkan-tools",
-                "mesa-utils", "intel-gpu-tools", "vainfo"});
+    installOpt(pk({"firmware-intel-graphics", "firmware-misc-nonfree", "intel-media-va-driver-non-free",
+                   "i965-va-driver-shaders", "mesa-vulkan-drivers", "mesa-va-drivers", "libvulkan1", "vulkan-tools",
+                   "mesa-utils", "intel-gpu-tools", "vainfo"},
+                  {"linux-firmware", "mesa", "vulkan-intel", "intel-media-driver", "libva-intel-driver", "vulkan-tools",
+                   "mesa-utils", "intel-gpu-tools", "libva-utils"}));
+    if (arch() && hasI386()) installOpt({"lib32-mesa", "lib32-vulkan-intel"});
 }
 
 void doBroadcom() {
@@ -382,13 +600,14 @@ void doBroadcom() {
     aptRefresh();
     kernelHeaders();
     say(T("Pilote Wi-Fi Broadcom (wl)"));
-    installOpt({"broadcom-sta-dkms", "firmware-brcm80211"});
+    installOpt(pk({"broadcom-sta-dkms", "firmware-brcm80211"}, {"broadcom-wl-dkms", "linux-firmware"}));
     runQuiet({"modprobe", "-r", "b44", "b43", "b43legacy", "ssb", "brcmsmac", "bcma"});
     if (runQuiet({"modprobe", "wl"}) != 0) warn(T("Le module sera chargé au prochain redémarrage."));
 }
 
 // NVIDIA RTX 20 → RTX 50 : modules noyau ouverts (obligatoires pour Blackwell / RTX 50).
 void doNvidiaOpen() {
+    if (arch()) return nvidiaArch();
     if (!hasGpu("10de")) warn(T("Aucune carte NVIDIA détectée : installation quand même."));
     enableNonfree();
     enableBackports();
@@ -401,7 +620,7 @@ void doNvidiaOpen() {
                 "libnvidia-egl-wayland1", "nvtop"});
     if (hasI386()) installOpt({"nvidia-driver-libs:i386"});
     writeFile("/etc/modprobe.d/nebula-nvidia.conf", "options nvidia-drm modeset=1 fbdev=1\n");
-    run({"update-initramfs", "-u"});
+    rebuildInitramfs();
     secureBootNotice();
     say(T("Redémarrez pour activer le pilote. Les cartes GTX 10xx et plus anciennes utilisent « Pilote NVIDIA »."));
 }
@@ -410,7 +629,8 @@ void doNvidiaCuda() {
     enableNonfree();
     aptRefresh();
     say(T("CUDA et OpenCL NVIDIA (Blender, IA locale, montage)"));
-    installOpt({"nvidia-cuda-toolkit", "nvidia-opencl-icd", "libcuda1", "libnvidia-encode1", "clinfo"});
+    installOpt(pk({"nvidia-cuda-toolkit", "nvidia-opencl-icd", "libcuda1", "libnvidia-encode1", "clinfo"},
+                  {"cuda", "opencl-nvidia", "clinfo"}));
     say(T("Vérifiez avec « nvidia-smi » et « clinfo » après le redémarrage."));
 }
 
@@ -418,7 +638,8 @@ void doAmdCompute() {
     enableNonfree();
     aptRefresh();
     say(T("Calcul GPU AMD : OpenCL (rusticl), ROCm et outils"));
-    installOpt({"mesa-opencl-icd", "clinfo", "rocminfo", "rocm-smi", "libamdhip64-6", "hipcc", "radeontop"});
+    installOpt(pk({"mesa-opencl-icd", "clinfo", "rocminfo", "rocm-smi", "libamdhip64-6", "hipcc", "radeontop"},
+                  {"opencl-mesa", "clinfo", "rocminfo", "rocm-smi-lib", "hip-runtime-amd", "radeontop"}));
     writeFile("/etc/environment.d/90-nebula-rusticl.conf", "RUSTICL_ENABLE=radeonsi\n");
     say(T("OpenCL Radeon activé (rusticl). Reconnectez-vous pour l'appliquer."));
 }
@@ -427,8 +648,10 @@ void doIntelCompute() {
     enableNonfree();
     aptRefresh();
     say(T("Intel Arc / Xe / iGPU : OpenCL, Level Zero et encodage vidéo"));
-    installOpt({"firmware-intel-graphics", "intel-opencl-icd", "libze1", "libze-intel-gpu1",
-                "intel-media-va-driver-non-free", "libvpl2", "libmfx-gen1.2", "intel-gpu-tools", "clinfo", "vainfo"});
+    installOpt(pk({"firmware-intel-graphics", "intel-opencl-icd", "libze1", "libze-intel-gpu1",
+                   "intel-media-va-driver-non-free", "libvpl2", "libmfx-gen1.2", "intel-gpu-tools", "clinfo", "vainfo"},
+                  {"linux-firmware", "intel-compute-runtime", "level-zero-loader", "intel-media-driver", "vpl-gpu-rt",
+                   "intel-gpu-tools", "clinfo", "libva-utils"}));
 }
 
 void doVulkan() {
@@ -436,12 +659,14 @@ void doVulkan() {
     enableI386();
     aptRefresh();
     say(T("Vulkan 64 et 32 bits pour toutes les cartes (Proton, Wine, jeux natifs)"));
+    if (arch()) return installOpt(archVulkan());
     installOpt({"libvulkan1", "libvulkan1:i386", "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "vulkan-tools",
                 "libgl1-mesa-dri:i386", "libglx-mesa0:i386"});
     if (hasGpu("10de") && installed("nvidia-driver"))
         installOpt({"nvidia-driver-libs:i386", "nvidia-vulkan-icd", "nvidia-vulkan-icd:i386"});
 }
 
+const QStringList kFirmwareArch = {"linux-firmware", "sof-firmware", "amd-ucode", "intel-ucode"};
 const QStringList kFirmwareBase = {"firmware-linux",  "firmware-linux-nonfree", "firmware-misc-nonfree",
                                    "firmware-realtek", "firmware-iwlwifi",       "firmware-atheros",
                                    "firmware-mediatek"};
@@ -450,11 +675,12 @@ void doFirmwareAll() {
     enableNonfree();
     aptRefresh();
     say(T("Tous les firmwares : Wi-Fi, Bluetooth, son, cartes graphiques, microcode"));
-    installOpt(kFirmwareBase + QStringList{"firmware-brcm80211", "firmware-libertas", "firmware-sof-signed",
-                                           "firmware-amd-graphics", "firmware-intel-graphics",
-                                           "firmware-nvidia-graphics", "firmware-intel-sound", "bluez-firmware",
-                                           "amd64-microcode", "intel-microcode"});
-    run({"update-initramfs", "-u"});
+    installOpt(pk(kFirmwareBase + QStringList{"firmware-brcm80211", "firmware-libertas", "firmware-sof-signed",
+                                              "firmware-amd-graphics", "firmware-intel-graphics",
+                                              "firmware-nvidia-graphics", "firmware-intel-sound", "bluez-firmware",
+                                              "amd64-microcode", "intel-microcode"},
+                  kFirmwareArch + QStringList{"alsa-firmware", "linux-firmware-marvell"}));
+    rebuildInitramfs();
     say(T("Redémarrez pour charger les nouveaux firmwares."));
 }
 
@@ -475,26 +701,53 @@ void doDriversAuto() {
     enableNonfree();
     aptRefresh();
     say(T("Firmwares génériques"));
-    installOpt(kFirmwareBase + QStringList{"firmware-sof-signed", "bluez-firmware", "amd64-microcode", "intel-microcode"});
+    installOpt(pk(kFirmwareBase + QStringList{"firmware-sof-signed", "bluez-firmware", "amd64-microcode", "intel-microcode"},
+                  kFirmwareArch));
     if (!done) say(T("Carte graphique virtuelle ou inconnue : les pilotes libres intégrés suffisent."));
 }
 
 // ── autres actions ───────────────────────────────────────────────────
 void doUpdateAll() {
-    aptRefresh();
-    say(T("Mise à jour du système"));
-    if (apt({"full-upgrade"}) != 0) die(T("La mise à jour a échoué"));
+    if (arch()) {
+        say(T("Mise à jour du système"));
+        if (pacman({"-Syu"}) != 0) die(T("La mise à jour a échoué"));
+        g_refreshed = true;
+    } else {
+        aptRefresh();
+        say(T("Mise à jour du système"));
+        if (apt({"full-upgrade"}) != 0) die(T("La mise à jour a échoué"));
+    }
     if (has("flatpak")) {
         say(T("Mise à jour des applications Flatpak (système)"));
         run({"flatpak", "update", "-y", "--noninteractive", "--system"});
     }
 }
 
+// Arch : paquets orphelins (installés comme dépendances, plus utilisés par rien)
+QStringList archOrphans() {
+    static const QRegularExpression ok("^[a-z0-9@_+][a-z0-9@._+-]*$");
+    QStringList out;
+    for (const QString& l : capture({"pacman", "-Qdtq"}).split('\n', Qt::SkipEmptyParts))
+        if (ok.match(l.trimmed()).hasMatch()) out << l.trimmed();
+    return out;
+}
+
 void doClean() {
     say(T("Suppression des paquets inutiles"));
-    apt({"autoremove", "--purge"});
-    say(T("Vidage du cache APT"));
-    run({"apt-get", "clean"});
+    if (arch()) {
+        if (const QStringList orphans = archOrphans(); !orphans.isEmpty()) pacman(QStringList{"-Rns", "--"} + orphans);
+        say(T("Vidage du cache des paquets (les 2 dernières versions sont gardées)"));
+        if (has("paccache")) {
+            run({"paccache", "-rk2"});
+            run({"paccache", "-ruk0"});
+        } else {
+            pacman({"-Sc"});
+        }
+    } else {
+        apt({"autoremove", "--purge"});
+        say(T("Vidage du cache APT"));
+        run({"apt-get", "clean"});
+    }
     say(T("Suppression des runtimes Flatpak inutilisés"));
     run({"flatpak", "uninstall", "-y", "--noninteractive", "--unused", "--system"});
     say(T("Réduction des journaux système (7 jours)"));
@@ -506,6 +759,7 @@ void doInputRemapper() {
     aptRefresh();
     say(T("Installation d'Input Remapper (boutons de souris, touches et manettes)"));
     installOpt({"input-remapper"});
+    requirePkg("input-remapper");
     run({"systemctl", "enable", "--now", "input-remapper.service"});
     print(T("Ouvrez « Input Remapper » dans le menu pour réattribuer vos boutons."));
 }
@@ -534,7 +788,11 @@ void doVault() {
 void doOpenSnitch() {
     aptRefresh();
     say(T("OpenSnitch : pare-feu applicatif (demande l'autorisation avant qu'un programme se connecte)"));
-    installOpt({"opensnitch", "python3-opensnitch-ui"});
+    installOpt(pk({"opensnitch", "python3-opensnitch-ui"}, {"opensnitch"}));
+    if (arch()) {  // Arch n'active pas les services à l'installation
+        requirePkg("opensnitch");
+        run({"systemctl", "enable", "--now", "opensnitchd.service"});
+    }
     print(T("Ouvrez « OpenSnitch » dans le menu. Pour le mettre en pause : « Retirer » ou désactivez-le dans sa fenêtre."));
 }
 
@@ -542,7 +800,7 @@ void doOpenSnitch() {
 void doLoadTest() {
     aptRefresh();
     say(T("Test de charge : mesurez la tenue de VOS serveurs et de votre réseau"));
-    installOpt({"iperf3", "apache2-utils", "siege", "wrk"});
+    installOpt(pk({"iperf3", "apache2-utils", "siege", "wrk"}, {"iperf3", "apache", "siege", "wrk"}));
     print(T("Débit entre deux de vos PC : « iperf3 -s » sur l'un, « iperf3 -c <adresse> » sur l'autre."));
     print(T("Site web : « ab -n 1000 -c 20 http://votre-serveur/ », « siege -c 20 -t 30S URL » ou « wrk -d 30s URL »."));
     warn(T("Testez uniquement vos propres serveurs, ou ceux pour lesquels vous avez une autorisation écrite : "
@@ -552,7 +810,9 @@ void doLoadTest() {
 void doNetDefense() {
     aptRefresh();
     say(T("Défense réseau : blocage des essais de mots de passe (fail2ban) et suivi du trafic"));
-    installOpt({"fail2ban", "python3-systemd", "iftop", "nload", "bmon", "nethogs", "vnstat"});
+    installOpt(pk({"fail2ban", "python3-systemd", "iftop", "nload", "bmon", "nethogs", "vnstat"},
+                  {"fail2ban", "python-systemd", "iftop", "nload", "bmon", "nethogs", "vnstat"}));
+    requirePkg("fail2ban");
     // fail2ban lit le journal systemd (Debian n'a plus de /var/log/auth.log par défaut)
     writeFile("/etc/fail2ban/jail.d/nebula.local",
               "# Nébula OS : protection contre les essais de mots de passe (Nébula Store › Boîte à outils)\n"
@@ -567,7 +827,8 @@ void doNetDefense() {
 void doIds() {
     aptRefresh();
     say(T("Détection d'intrusion (Suricata) : analyse le trafic de ce PC et note les attaques connues"));
-    installOpt({"suricata", "suricata-update"});
+    installOpt(pk({"suricata", "suricata-update"}, {"suricata"}));
+    requirePkg("suricata", TQ("Elle est dans l'AUR : « paru -S suricata »."));
     // interface surveillée = celle de la route par défaut (eth0 dans la configuration d'origine)
     static const QRegularExpression dev(QStringLiteral("\\bdev ([A-Za-z0-9._-]{1,15})\\b"));
     const QString iface = dev.match(capture({"ip", "-o", "route", "show", "default"})).captured(1);
@@ -597,6 +858,16 @@ void doIds() {
 // Mullvad VPN : dépôt officiel, signé par la clé de Mullvad embarquée dans Nébula OS
 // (empreinte A119 8702 FC3E 0A09 A9AE 5B75 D5A1 D4F2 66DE 8DDF, vérifiée à l'ajout dans le projet).
 void doMullvad() {
+    if (arch()) {  // Arch : paquet des dépôts s'il existe (CachyOS…), sinon l'AUR
+        aptRefresh();
+        say(T("Installation de Mullvad VPN"));
+        const QString pkg = available("mullvad-vpn") ? "mullvad-vpn" : "mullvad-vpn-bin";
+        installOpt({pkg});
+        requirePkg(pkg, TQ("Elle est dans l'AUR : « paru -S mullvad-vpn-bin »."));
+        run({"systemctl", "enable", "--now", "mullvad-daemon.service"});
+        print(T("Ouvrez « Mullvad VPN » dans le menu et entrez votre numéro de compte Mullvad."));
+        return;
+    }
     const QString key = "/usr/share/nebula/mullvad-keyring.asc";
     if (!g_dry && !QFileInfo::exists(key)) die(T("Clé du dépôt Mullvad absente : réinstallez le paquet nebula-os-core."));
     say(T("Ajout du dépôt officiel de Mullvad VPN (signé)"));
@@ -618,9 +889,10 @@ void setLineValue(const QString& path, const QString& key, const QString& line);
 void doLact() {
     aptRefresh();
     say(T("LACT : réglages de la carte graphique (fréquences, ventilateurs, limite de puissance)"));
-    if (!g_dry && !available("lact"))
+    if (!g_dry && !arch() && !available("lact"))
         die(T("LACT vient du dépôt Nébula : activez « Mises à jour de Nébula OS » dans Automatismes, puis réessayez."));
     installOpt({"lact"});
+    requirePkg("lact");
     run({"systemctl", "enable", "--now", "lactd.service"});
     print(T("Ouvrez « LACT » dans le menu : vos réglages seront réappliqués à chaque démarrage."));
 }
@@ -633,7 +905,8 @@ void doConsole() {
     aptRefresh();
     say(T("Mode console : Steam en plein écran, comme une console de salon"));
     // gamescope n'existe que dans trixie-backports
-    if (!installed("gamescope") && aptInstallFrom("trixie-backports", {"gamescope"}) != 0) installOpt({"gamescope"});
+    if (arch()) installOpt({"gamescope"});
+    else if (!installed("gamescope") && aptInstallFrom("trixie-backports", {"gamescope"}) != 0) installOpt({"gamescope"});
     if (!g_dry && !has("gamescope")) die(T("gamescope n'a pas pu être installé."));
     writeFile(kConsoleSession,
               "[Desktop Entry]\nType=Application\nName=Nébula Console\n"
@@ -686,6 +959,33 @@ QStringList parentalRules() {
     return rules;
 }
 
+// Arch : pas de pam-auth-update ; une ligne pam_time gérée (précédée d'un repère) dans system-login
+const QString kPamLogin = "/etc/pam.d/system-login";
+const QString kPamMark = "# Nébula OS : contrôle parental (géré par Nébula Store)";
+void archPamTime(bool on) {
+    QFile f(kPamLogin);
+    if (f.size() > 64 * 1024 || !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (!g_dry) die(TQ("Fichier PAM introuvable : %1").arg(kPamLogin));
+        print(TQ("  [simulation] pam_time %1 dans %2").arg(on ? QStringLiteral("on") : QStringLiteral("off"), kPamLogin));
+        return;
+    }
+    QStringList lines = QString::fromUtf8(f.readAll()).split('\n');
+    f.close();
+    const qsizetype mark = lines.indexOf(kPamMark);
+    if (on == (mark >= 0)) return;
+    if (on) {
+        qsizetype at = 0;
+        for (; at < lines.size(); ++at)
+            if (lines[at].trimmed().startsWith(QLatin1String("account"))) break;
+        lines.insert(at, QStringLiteral("account    required   pam_time.so"));
+        lines.insert(at, kPamMark);
+    } else {
+        lines.removeAt(mark);
+        if (mark < lines.size() && lines[mark].contains(QLatin1String("pam_time.so"))) lines.removeAt(mark);
+    }
+    writeFile(kPamLogin, lines.join('\n').toUtf8(), false);
+}
+
 int doParentalHours(const QString& user, const QString& hours) {
     static const QRegularExpression userRe("^[a-z_][a-z0-9_-]{0,31}$");
     static const QRegularExpression hoursRe("^([01][0-9]|2[0-4])-([01][0-9]|2[0-4])$");
@@ -721,7 +1021,8 @@ int doParentalHours(const QString& user, const QString& hours) {
     while (out.endsWith("\n\n")) out.chop(1);
     if (!rules.isEmpty()) out += kTimeBegin + '\n' + rules.join('\n').toUtf8() + '\n' + kTimeEnd + '\n';
     writeFile(kTimeConf, out, false);
-    run({"pam-auth-update", "--package", rules.isEmpty() ? "--disable" : "--enable", "nebula-time"});
+    if (arch()) archPamTime(!rules.isEmpty());
+    else run({"pam-auth-update", "--package", rules.isEmpty() ? "--disable" : "--enable", "nebula-time"});
     say(rule.isEmpty() ? TQ("%1 : plus de limite d'horaires").arg(user)
                        : TQ("%1 : connexion autorisée de %2 h à %3 h (vérifiée à chaque connexion)")
                              .arg(user, hours.section('-', 0, 0), hours.section('-', 1, 1)));
@@ -786,7 +1087,7 @@ void doCoreCtrl() {
 void doAndroidMirror() {
     aptRefresh();
     say(T("Installation de scrcpy et adb (écran du téléphone Android sur le PC)"));
-    installOpt({"scrcpy", "adb"});
+    installOpt(pk({"scrcpy", "adb"}, {"scrcpy", "android-tools"}));
     print(T("Sur le téléphone : Paramètres → À propos → touchez 7 fois « Numéro de build »,"));
     print(T("puis Options pour les développeurs → activez « Débogage USB »."));
     print(T("Branchez le câble, acceptez la demande sur le téléphone, puis tapez « scrcpy » dans un terminal."));
@@ -803,7 +1104,7 @@ void doPhotorec() {
 void doIphone() {
     aptRefresh();
     say(T("Installation de la prise en charge des iPhone et iPad"));
-    installOpt({"libimobiledevice-utils", "ifuse", "usbmuxd"});
+    installOpt(pk({"libimobiledevice-utils", "ifuse", "usbmuxd"}, {"libimobiledevice", "ifuse", "usbmuxd"}));
     print(T("Branchez l'appareil, déverrouillez-le et touchez « Se fier à cet ordinateur » :"));
     print(T("ses photos apparaissent dans l'explorateur de fichiers."));
 }
@@ -827,11 +1128,19 @@ void doDoctor() {
     }
     say(T("Paquets du système"));
     const int beforePkgs = issues;
-    if (!capture({"dpkg", "--audit"}).trimmed().isEmpty())
-        problem(T("Des paquets sont à moitié installés"), T("Dans un terminal : sudo dpkg --configure -a"));
     int code = 0;
-    capture({"apt-get", "check"}, &code);
-    if (code != 0) problem(T("Des dépendances sont cassées"), T("Dans un terminal : sudo apt --fix-broken install"));
+    if (arch()) {
+        if (QFileInfo::exists("/var/lib/pacman/db.lck") && capture({"pgrep", "-x", "pacman"}).trimmed().isEmpty())
+            problem(T("La base des paquets est restée verrouillée (mise à jour interrompue)"),
+                    T("Si aucune mise à jour n'est en cours : sudo rm /var/lib/pacman/db.lck"));
+        capture({"pacman", "-Dk"}, &code);
+        if (code != 0) problem(T("Des dépendances sont cassées"), T("Dans un terminal : sudo pacman -Dk, puis sudo pacman -Syu"));
+    } else {
+        if (!capture({"dpkg", "--audit"}).trimmed().isEmpty())
+            problem(T("Des paquets sont à moitié installés"), T("Dans un terminal : sudo dpkg --configure -a"));
+        capture({"apt-get", "check"}, &code);
+        if (code != 0) problem(T("Des dépendances sont cassées"), T("Dans un terminal : sudo apt --fix-broken install"));
+    }
     if (issues == beforePkgs) print(T("  ✓ Paquets en bon état"));
     say(T("Applications Flatpak"));
     if (!has("flatpak")) {
@@ -888,11 +1197,18 @@ void doHealth() {
     }
 }
 
-// ── Paquets .deb ouverts depuis l'explorateur (double-clic → Nébula Store → confirmation) ──
-// Le fichier est d'abord recopié dans un dossier réservé à root : il ne peut plus être échangé
-// entre la vérification et l'installation. Les paquets installés ainsi restent retirables.
+// ── Paquets .deb (Debian) ou .pkg.tar.zst (Arch) ouverts depuis l'explorateur (double-clic →
+// Nébula Store → confirmation). Le fichier est d'abord recopié dans un dossier réservé à root : il ne
+// peut plus être échangé entre la vérification et l'installation. Les paquets installés ainsi restent
+// retirables. Le nom « debs » est gardé pour les deux familles (même liste, même interface).
 const QString kDebList = "/var/lib/nebula/debs.list";
-const QRegularExpression kPkgName("^[a-z0-9][a-z0-9+.-]{1,99}$");
+// noms Debian (a-z0-9+.-) et Arch (en plus @ et _), sans tiret initial
+const QRegularExpression kPkgName("^[a-z0-9@_+][a-z0-9@_+.-]{1,99}$");
+// Fichier de paquet attendu selon la distribution
+bool packageFileName(const QString& path) {
+    if (!arch()) return path.endsWith(QLatin1String(".deb"));
+    return path.endsWith(QLatin1String(".pkg.tar.zst")) || path.endsWith(QLatin1String(".pkg.tar.xz"));
+}
 
 QStringList installedDebs() {
     QStringList out;
@@ -915,18 +1231,20 @@ void saveDebs(const QStringList& pkgs) {
 }
 
 int doInstallDeb(const QString& path) {
-    say(TQ("Installation d'un paquet .deb (source inconnue : vérifiée, puis installée)"));
+    say(arch() ? TQ("Installation d'un paquet Arch (source inconnue : vérifié, puis installé)")
+               : TQ("Installation d'un paquet .deb (source inconnue : vérifiée, puis installée)"));
     const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) die(T("Fichier introuvable ou lien symbolique refusé."));
     struct stat st {};
     if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 64 || st.st_size > (2LL << 30)) {
         ::close(fd);
-        die(T("Ce n'est pas un paquet .deb valide (fichier ordinaire de 2 Go au plus)."));
+        die(arch() ? T("Ce n'est pas un paquet Arch valide (fichier ordinaire de 2 Go au plus).")
+                   : T("Ce n'est pas un paquet .deb valide (fichier ordinaire de 2 Go au plus)."));
     }
     const QString dir = g_dry ? QDir::tempPath() + "/nebula-deb-" + QString::number(::getpid()) : "/var/cache/nebula/deb";
     QDir().mkpath(dir);
     ::chmod(QFile::encodeName(dir).constData(), 0700);
-    const QString copy = dir + "/paquet.deb";
+    const QString copy = dir + (!arch() ? "/paquet.deb" : path.endsWith(".xz") ? "/paquet.pkg.tar.xz" : "/paquet.pkg.tar.zst");
     QFile::remove(copy);
     QFile in, out(copy);
     if (!in.open(fd, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle) || !out.open(QIODevice::WriteOnly)) die(T("Copie impossible."));
@@ -937,29 +1255,45 @@ int doInstallDeb(const QString& path) {
     out.close();
     in.close();
     QFile head(copy);
-    if (!head.open(QIODevice::ReadOnly) || !head.read(21).startsWith("!<arch>\ndebian-binary")) {
-        QFile::remove(copy);
-        die(T("Ce fichier n'est pas un paquet Debian."));
-    }
+    const QByteArray magic = head.open(QIODevice::ReadOnly) ? head.read(21) : QByteArray();
     head.close();
+    // Arch : archive zstd (28 B5 2F FD) ou xz (FD 37 7A 58 5A 00)
+    const bool goodMagic = arch() ? (magic.startsWith("\x28\xb5\x2f\xfd") || magic.startsWith("\xfd" "7zXZ"))
+                                  : magic.startsWith("!<arch>\ndebian-binary");
+    if (!goodMagic) {
+        QFile::remove(copy);
+        die(arch() ? T("Ce fichier n'est pas un paquet Arch.") : T("Ce fichier n'est pas un paquet Debian."));
+    }
     int code = 0;
-    const QString pkg = capture({"dpkg-deb", "-f", copy, "Package"}, &code).trimmed();
-    const QString arch = capture({"dpkg-deb", "-f", copy, "Architecture"}).trimmed();
+    QString pkg, cpu;
+    if (arch()) {  // « pacman -Qip » lit les métadonnées sans rien installer (LANG=C.UTF-8 : champs en anglais)
+        for (const QString& l : capture({"pacman", "-Qip", "--", copy}, &code).split('\n')) {
+            if (l.startsWith(QLatin1String("Name "))) pkg = l.section(':', 1).trimmed();
+            if (l.startsWith(QLatin1String("Architecture "))) cpu = l.section(':', 1).trimmed();
+        }
+    } else {
+        pkg = capture({"dpkg-deb", "-f", copy, "Package"}, &code).trimmed();
+        cpu = capture({"dpkg-deb", "-f", copy, "Architecture"}).trimmed();
+    }
     if (code != 0 || !kPkgName.match(pkg).hasMatch()) {
         QFile::remove(copy);
         die(T("Paquet illisible."));
     }
-    if (arch != "amd64" && arch != "all") {
+    if (arch() ? (cpu != "x86_64" && cpu != "any") : (cpu != "amd64" && cpu != "all")) {
         QFile::remove(copy);
-        die(TQ("Ce paquet est prévu pour un autre type de processeur (%1).").arg(arch.left(20)));
+        die(TQ("Ce paquet est prévu pour un autre type de processeur (%1).").arg(cpu.left(20)));
     }
     if (pkg.startsWith("nebula-os")) {
         QFile::remove(copy);
         die(T("Les paquets de Nébula OS arrivent par les mises à jour, pas par un fichier."));
     }
-    print(QStringLiteral("  Paquet : %1 (%2)").arg(pkg, arch));
+    if (arch() && pkg == "nebula-store") {
+        QFile::remove(copy);
+        die(T("Nébula Store se met à jour dans un terminal : sudo pacman -U <fichier>"));
+    }
+    print(QStringLiteral("  Paquet : %1 (%2)").arg(pkg, cpu));
     aptRefresh();
-    const int rc = apt({"install", copy});
+    const int rc = arch() ? pacman({"-U", "--", copy}) : apt({"install", copy});
     QFile::remove(copy);
     if (g_dry) QDir(dir).removeRecursively();
     if (rc != 0) die(T("L'installation a échoué (dépendances manquantes ?)."));
@@ -974,7 +1308,7 @@ int doRemoveDeb(const QString& pkg) {
     QStringList debs = installedDebs();
     if (!debs.contains(pkg)) die(T("Ce paquet n'a pas été installé par Nébula Store."));
     say(TQ("Retrait de %1").arg(pkg));
-    if (apt({"remove", pkg}) != 0) die(T("Le retrait a échoué."));
+    if ((arch() ? pacman({"-Rns", "--", pkg}) : apt({"remove", pkg})) != 0) die(T("Le retrait a échoué."));
     debs.removeAll(pkg);
     saveDebs(debs);
     return 0;
@@ -1038,8 +1372,10 @@ void doCodecs() {
     enableNonfree();
     aptRefresh();
     say(T("Installation des codecs audio / vidéo"));
-    installOpt({"ffmpeg", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly",
-                "gstreamer1.0-libav", "gstreamer1.0-vaapi", "libavcodec-extra", "unrar", "7zip"});
+    installOpt(pk({"ffmpeg", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly",
+                   "gstreamer1.0-libav", "gstreamer1.0-vaapi", "libavcodec-extra", "unrar", "7zip"},
+                  {"ffmpeg", "gst-plugins-good", "gst-plugins-bad", "gst-plugins-ugly", "gst-libav", "gst-plugin-va",
+                   "unrar", "7zip"}));
 }
 
 void reloadUdev() {
@@ -1050,7 +1386,8 @@ void doControllers() {
     enableNonfree();
     aptRefresh();
     say(T("Manettes : Xbox, PlayStation, Switch, Steam Controller"));
-    installOpt({"steam-devices", "game-devices-udev", "joystick", "jstest-gtk"});
+    installOpt(pk({"steam-devices", "game-devices-udev", "joystick", "jstest-gtk"},
+                  {"game-devices-udev", "linuxconsoletools", "jstest-gtk"}));
     reloadUdev();
     say(T("Les manettes Bluetooth s'associent depuis l'icône Bluetooth de la barre des tâches."));
 }
@@ -1060,8 +1397,11 @@ void doGaming() {
     enableI386();
     aptRefresh();
     say(T("GameMode, MangoHud, Vulkan 32 bits et manettes"));
-    installOpt({"gamemode", "mangohud", "steam-devices", "game-devices-udev", "libvulkan1", "libvulkan1:i386",
-                "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "libgl1-mesa-dri:i386", "vulkan-tools"});
+    if (arch())
+        installOpt(QStringList{"gamemode", "lib32-gamemode", "mangohud", "lib32-mangohud", "game-devices-udev"} + archVulkan());
+    else
+        installOpt({"gamemode", "mangohud", "steam-devices", "game-devices-udev", "libvulkan1", "libvulkan1:i386",
+                    "mesa-vulkan-drivers", "mesa-vulkan-drivers:i386", "libgl1-mesa-dri:i386", "vulkan-tools"});
     say(T("Réglage du noyau pour les jeux récents (vm.max_map_count)"));
     writeFile("/etc/sysctl.d/80-nebula-gaming.conf", "vm.max_map_count = 2147483642\n");
     runQuiet({"sysctl", "--system"});
@@ -1072,13 +1412,17 @@ void doWine() {
     enableI386();
     aptRefresh();
     say(T("Installation de Wine (programmes Windows)"));
-    installOpt({"wine", "wine32:i386", "wine64", "winetricks", "fonts-wine"});
+    installOpt(pk({"wine", "wine32:i386", "wine64", "winetricks", "fonts-wine"}, {"wine", "winetricks", "wine-mono", "wine-gecko"}));
 }
 
 void doMsFonts() {
     enableNonfree();
     aptRefresh();
     say(T("Installation des polices Microsoft (Arial, Times New Roman…)"));
+    if (arch()) {  // les polices Microsoft elles-mêmes sont dans l'AUR (ttf-ms-fonts) : équivalents libres sinon
+        installOpt({"ttf-ms-fonts", "ttf-carlito", "ttf-caladea", "ttf-liberation"});
+        return;
+    }
     run({"debconf-set-selections"}, "ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true\n");
     installOpt({"ttf-mscorefonts-installer", "fonts-crosextra-carlito", "fonts-crosextra-caladea"});
 }
@@ -1086,21 +1430,25 @@ void doMsFonts() {
 void doJava() {
     aptRefresh();
     say(T("Installation de Java"));
-    installOpt({"default-jre"});
+    installOpt(pk({"default-jre"}, {"jre-openjdk"}));
 }
 
 void doDev() {
     aptRefresh();
     say(T("Installation des outils de développement"));
-    installOpt({"git", "build-essential", "cmake", "pkg-config", "python3-pip", "python3-venv", "pipx", "nodejs", "npm",
-                "default-jdk", "curl", "wget", "jq"});
+    installOpt(pk({"git", "build-essential", "cmake", "pkg-config", "python3-pip", "python3-venv", "pipx", "nodejs", "npm",
+                   "default-jdk", "curl", "wget", "jq"},
+                  {"git", "base-devel", "cmake", "pkgconf", "python-pip", "python-pipx", "nodejs", "npm", "jdk-openjdk", "curl",
+                   "wget", "jq"}));
 }
 
 void doDocker() {
     aptRefresh();
     // Podman : conteneurs SANS démon root ni groupe « docker » (qui donnerait un accès root).
     say(T("Installation de Podman (conteneurs sans privilèges, compatibles Docker)"));
-    installOpt({"podman", "podman-docker", "podman-compose", "uidmap", "slirp4netns", "passt"});
+    installOpt(pk({"podman", "podman-docker", "podman-compose", "uidmap", "slirp4netns", "passt"},
+                  {"podman", "podman-docker", "podman-compose", "slirp4netns", "passt"}));
+    if (arch()) archSubIds();
     say(T("Utilisez « docker » ou « podman » sans sudo : les conteneurs tournent avec vos propres droits."));
 }
 
@@ -1112,7 +1460,9 @@ void doOsint() {
 void doVirtualization() {
     aptRefresh();
     say(T("Installation de la virtualisation (KVM / virt-manager)"));
-    installOpt({"qemu-system-x86", "libvirt-daemon-system", "virt-manager", "ovmf", "swtpm"});
+    installOpt(pk({"qemu-system-x86", "libvirt-daemon-system", "virt-manager", "ovmf", "swtpm"},
+                  {"qemu-desktop", "libvirt", "virt-manager", "edk2-ovmf", "swtpm", "dnsmasq"}));
+    if (arch()) run({"systemctl", "enable", "--now", "libvirtd.socket"});
     say(T("virt-manager demandera votre mot de passe pour gérer les machines (aucun groupe spécial ajouté)."));
 }
 
@@ -1126,6 +1476,7 @@ void doFirewall() {
     runQuiet({"ufw", "allow", "1714:1764/tcp", "comment", "KDEConnect"});
     runQuiet({"ufw", "allow", "53317", "comment", "LocalSend"});
     run({"ufw", "--force", "enable"});
+    if (arch()) run({"systemctl", "enable", "--now", "ufw.service"});  // Arch : actif aussi après redémarrage
     run({"ufw", "status", "verbose"});
 }
 
@@ -1133,8 +1484,10 @@ void doPrinters() {
     enableNonfree();
     aptRefresh();
     say(T("Installation de la prise en charge des imprimantes"));
-    installOpt({"cups", "cups-browsed", "ipp-usb", "printer-driver-all", "printer-driver-escpr", "hplip",
-                "system-config-printer", "print-manager"});
+    installOpt(pk({"cups", "cups-browsed", "ipp-usb", "printer-driver-all", "printer-driver-escpr", "hplip",
+                   "system-config-printer", "print-manager"},
+                  {"cups", "cups-browsed", "cups-filters", "ipp-usb", "gutenprint", "foomatic-db-engine", "foomatic-db",
+                   "epson-inkjet-printer-escpr", "hplip", "system-config-printer", "print-manager"}));
     run({"systemctl", "enable", "--now", "cups"});
     say(T("La gestion des imprimantes demandera votre mot de passe (aucun groupe spécial ajouté)."));
 }
@@ -1142,14 +1495,16 @@ void doPrinters() {
 void doScanner() {
     aptRefresh();
     say(T("Installation de la prise en charge des scanners"));
-    installOpt({"sane-utils", "sane-airscan", "ipp-usb", "skanlite", "libsane-hpaio"});
+    installOpt(pk({"sane-utils", "sane-airscan", "ipp-usb", "skanlite", "libsane-hpaio"},
+                  {"sane", "sane-airscan", "ipp-usb", "skanlite", "hplip"}));
 }
 
 void doFingerprint() {
     aptRefresh();
     say(T("Installation du lecteur d'empreintes"));
-    installOpt({"fprintd", "libpam-fprintd"});
-    run({"pam-auth-update", "--enable", "fprintd"});
+    installOpt(pk({"fprintd", "libpam-fprintd"}, {"fprintd"}));
+    // Arch : l'écran de verrouillage de Plasma utilise le lecteur tout seul (fichier PAM kde-fingerprint)
+    if (!arch()) run({"pam-auth-update", "--enable", "fprintd"});
     say(T("Enregistrez votre doigt dans Configuration du système → Utilisateurs."));
 }
 
@@ -1161,7 +1516,7 @@ void doBackup() {
 
 void doZram() {
     say(T("Activation de la mémoire compressée (zram)"));
-    installOpt({"systemd-zram-generator"});
+    installOpt(pk({"systemd-zram-generator"}, {"zram-generator"}));
     writeFile("/etc/systemd/zram-generator.conf",
               "[zram0]\nzram-size = min(ram / 2, 8192)\ncompression-algorithm = zstd\n");
     run({"systemctl", "daemon-reload"});
@@ -1170,6 +1525,15 @@ void doZram() {
 }
 
 void doKernelBackports() {
+    if (arch()) {
+        aptRefresh();  // pacman -Syu : les noyaux installés passent déjà à leur dernière version
+        const QString k = available("linux-cachyos") ? "linux-cachyos" : "linux";
+        say(TQ("Installation du noyau Linux le plus récent (%1)").arg(k));
+        installOpt({k, k + "-headers"});
+        updateGrub();
+        say(T("Redémarrez pour utiliser le nouveau noyau (l'ancien reste disponible dans le menu de démarrage)."));
+        return;
+    }
     enableBackports();
     aptRefresh();
     say(T("Installation du noyau Linux le plus récent"));
@@ -1182,6 +1546,7 @@ void doDistrobox() {
     aptRefresh();
     say(T("Installation de Distrobox (logiciels d'autres distributions, dans des conteneurs)"));
     installOpt({"distrobox", "podman"});
+    if (arch()) archSubIds();
     say(T("Exemple : « distrobox create -n arch -i archlinux » puis « distrobox enter arch »."));
     say(T("Interface graphique : BoxBuddy, dans Nébula Store."));
 }
@@ -1199,6 +1564,16 @@ QString osCodename() {
 }
 
 void doWaydroid() {
+    if (arch()) {
+        aptRefresh();
+        say(T("Installation de Waydroid"));
+        installOpt({"waydroid"});
+        requirePkg("waydroid", TQ("Il est dans l'AUR : « paru -S waydroid »."));
+        run({"systemctl", "enable", "--now", "waydroid-container.service"});
+        say(T("Ouvrez « Waydroid » dans le menu : au premier lancement, il télécharge Android (environ 1 Go)."));
+        say(T("Waydroid demande un noyau avec « binder » : c'est le cas des noyaux CachyOS et linux-zen."));
+        return;
+    }
     // Waydroid n'est pas dans Debian : dépôt officiel du projet (repo.waydro.id), clé vérifiée par apt.
     say(T("Ajout du dépôt officiel de Waydroid"));
     installOpt({"curl", "ca-certificates"});
@@ -1279,6 +1654,8 @@ const QMap<QString, Action>& actions() {
         {"doctor", {doDoctor, false}},
         {"health", {doHealth, false}},
         {"report", {[] { script({"/usr/lib/nebula/report"}); }, false}},
+        // Arch : recherche des mises à jour sans toucher à la base de pacman (bouton « Vérifier » du store)
+        {"check-updates", {[] { script({"/usr/lib/nebula/nebula-system", "updates-check"}); }, false}},
         // Instantanés Btrfs (voir /usr/lib/nebula/snapshots)
         {"snapshot-create", {[] { script({"/usr/lib/nebula/snapshots", "create", T("Point de restauration manuel")}); }, false}},
         {"snapshot-undo", {[] { script({"/usr/lib/nebula/snapshots", "undo"}); }, false}},
@@ -1307,14 +1684,28 @@ void setLineValue(const QString& path, const QString& key, const QString& line) 
     writeFile(path, lines.join('\n').toUtf8(), false);
 }
 
+// Arch : snap-pac prend les instantanés avant / après chaque transaction pacman ; on ne touche qu'à
+// un /etc/snap-pac.ini créé par Nébula (jamais à celui de l'utilisateur).
+const QString kSnapPacIni = "/etc/snap-pac.ini";
+const QByteArray kSnapPacMark = "# Nébula OS : instantanés pacman (Nébula Store › Automatismes)";
+
 int doAuto(const QString& name, bool on) {
-    if (name == "security-updates") {
+    if (name == "security-updates" && arch()) {
+        // Arch déconseille les mises à jour sans surveillance : les paquets sont seulement TÉLÉCHARGÉS
+        // chaque jour (checkupdates -d, sans toucher à la base pacman), l'installation reste votre choix.
+        say(on ? T("Mises à jour téléchargées chaque jour en arrière-plan (installées quand vous le décidez)")
+               : T("Mises à jour : plus de téléchargement automatique"));
+        if (on) installOpt({"pacman-contrib"});
+        run({"systemctl", on ? "enable" : "disable", "--now", "nebula-updates-download.timer"});
+    } else if (name == "security-updates") {
         say(on ? T("Correctifs de sécurité installés automatiquement") : T("Correctifs de sécurité : installation manuelle"));
         setLineValue("/etc/apt/apt.conf.d/20auto-upgrades", "APT::Periodic::Unattended-Upgrade",
                      QStringLiteral("APT::Periodic::Unattended-Upgrade \"%1\";").arg(on ? 1 : 0));
     } else if (name == "flatpak-updates") {
         say(on ? T("Applications mises à jour chaque jour") : T("Applications : mises à jour à la main"));
         run({"systemctl", "--global", on ? "enable" : "disable", "nebula-flatpak-update.timer"});
+    } else if (name == "nebula-repo" && arch()) {
+        die(T("Pas de dépôt Nébula pour Arch : Nébula Store se met à jour avec son paquet (PKGBUILD)."));
     } else if (name == "nebula-repo") {
         const QString src = "/etc/apt/sources.list.d/nebula.sources", flag = "/var/lib/nebula/repo-disabled";
         if (on) {
@@ -1335,8 +1726,17 @@ int doAuto(const QString& name, bool on) {
             die(T("Les instantanés demandent un système installé sur Btrfs."));
         say(on ? T("Point de restauration automatique avant chaque mise à jour")
                : T("Plus de point de restauration automatique avant les mises à jour"));
-        setLineValue("/etc/default/snapper", "DISABLE_APT_SNAPSHOT",
-                     QStringLiteral("DISABLE_APT_SNAPSHOT=\"%1\"").arg(on ? "no" : "yes"));
+        if (arch()) {
+            QFile ini(kSnapPacIni);
+            const QByteArray cur = ini.size() < 64 * 1024 && ini.open(QIODevice::ReadOnly) ? ini.readAll() : QByteArray();
+            if (!cur.isEmpty() && !cur.startsWith(kSnapPacMark))
+                die(TQ("%1 a été modifié à la main : changez-y « snapshot » dans la section [root].").arg(kSnapPacIni));
+            if (on) installOpt({"snap-pac"});
+            writeFile(kSnapPacIni, kSnapPacMark + "\n[root]\nsnapshot = " + (on ? "yes" : "no") + "\n", false);
+        } else {
+            setLineValue("/etc/default/snapper", "DISABLE_APT_SNAPSHOT",
+                         QStringLiteral("DISABLE_APT_SNAPSHOT=\"%1\"").arg(on ? "no" : "yes"));
+        }
     } else if (name == "autotune") {
         say(on ? T("Optimisation automatique au démarrage activée") : T("Optimisation automatique au démarrage désactivée"));
         run({"systemctl", on ? "enable" : "disable", "nebula-autotune.service"});
@@ -1357,10 +1757,26 @@ int doAuto(const QString& name, bool on) {
         if (!QFileInfo::exists("/etc/snapper/configs/root"))
             die(T("La restauration au démarrage demande un système installé sur Btrfs."));
         const QString conf = "/etc/default/grub-btrfs/config";
+        // Arch sans GRUB : Limine (CachyOS) a son propre outil, limine-snapper-sync
+        if (arch() && !hasGrub()) {
+            if (!g_dry && !QFileInfo::exists("/boot/limine.conf") && !QFileInfo::exists("/boot/EFI/limine/limine.conf") &&
+                !has("limine"))
+                die(T("Votre menu de démarrage n'est ni GRUB ni Limine : cette option n'est pas disponible."));
+            if (on) {
+                say(T("Instantanés dans le menu de démarrage : revenir en arrière même si le système ne démarre plus"));
+                installOpt({"limine-snapper-sync"});
+                requirePkg("limine-snapper-sync");
+                run({"systemctl", "enable", "--now", "limine-snapper-sync.service"});
+            } else {
+                say(T("Menu de démarrage : plus d'instantanés"));
+                runQuiet({"systemctl", "disable", "--now", "limine-snapper-sync.service"});
+            }
+            return 0;
+        }
         if (on) {
             say(T("Instantanés dans le menu de démarrage : revenir en arrière même si le système ne démarre plus"));
             installOpt({"grub-btrfs", "inotify-tools"});
-            if (!g_dry && !QFileInfo::exists(conf))
+            if (!g_dry && !arch() && !QFileInfo::exists(conf))
                 die(T("grub-btrfs vient du dépôt Nébula : activez « Mises à jour de Nébula OS », puis réessayez."));
             setLineValue(conf, "GRUB_BTRFS_DISABLE=", "GRUB_BTRFS_DISABLE=\"false\"");
             run({"systemctl", "enable", "--now", "grub-btrfsd.service"});
@@ -1376,6 +1792,13 @@ int doAuto(const QString& name, bool on) {
         say(on ? T("Horloge à l'heure locale (comme Windows) : plus de décalage d'heure en double démarrage")
                : T("Horloge en temps universel (réglage normal de Linux)"));
         run({"timedatectl", "set-local-rtc", on ? "1" : "0", "--adjust-system-clock"});
+    } else if (name == "os-prober" && arch()) {
+        // Arch : pas de /etc/default/grub.d ; Limine et systemd-boot trouvent Windows tout seuls
+        if (!g_dry && !hasGrub()) die(T("Votre menu de démarrage n'est pas GRUB : il affiche déjà Windows tout seul."));
+        say(on ? T("Recherche des autres systèmes (Windows…) dans le menu de démarrage") : T("Menu de démarrage : seulement Nébula OS"));
+        if (on) installOpt({"os-prober"});
+        setLineValue("/etc/default/grub", "GRUB_DISABLE_OS_PROBER=", on ? "GRUB_DISABLE_OS_PROBER=false" : "GRUB_DISABLE_OS_PROBER=true");
+        updateGrub();
     } else if (name == "os-prober") {
         const QString conf = "/etc/default/grub.d/90-nebula-os-prober.cfg";
         if (on) {
@@ -1399,9 +1822,11 @@ int doAuto(const QString& name, bool on) {
             }
             say(T("Pare-feu activé"));
             run({"ufw", "--force", "enable"});
+            if (arch()) run({"systemctl", "enable", "--now", "ufw.service"});
         } else {
             say(T("Pare-feu désactivé : votre PC accepte de nouveau les connexions entrantes"));
             run({"ufw", "disable"});
+            if (arch()) runQuiet({"systemctl", "disable", "ufw.service"});
         }
     } else {
         return 2;
@@ -1450,13 +1875,16 @@ int doRemove(const QString& action) {
         say(T("Rien à retirer : cet outil n'a pas été installé par Nébula Store."));
         return 0;
     }
-    static const QRegularExpression pkgOk("^[a-z0-9][a-z0-9.+-]+(:i386)?$");
+    static const QRegularExpression pkgOk("^[a-z0-9@_+][a-z0-9@_.+-]+(:i386)?$");
     QStringList pkgs;
     for (const QString& p : readRecord(action, "pkg"))
         if (pkgOk.match(p).hasMatch() && installed(p)) pkgs << p;
     const QStringList files = readRecord(action, "file");
 
-    if (action == "fingerprint") run({"pam-auth-update", "--disable", "fprintd"});
+    if (action == "fingerprint" && !arch()) run({"pam-auth-update", "--disable", "fprintd"});
+    if (action == "opensnitch" && arch()) runQuiet({"systemctl", "disable", "--now", "opensnitchd.service"});
+    if (action == "mullvad" && arch()) runQuiet({"systemctl", "disable", "--now", "mullvad-daemon.service"});
+    if (action == "input-remapper") runQuiet({"systemctl", "disable", "--now", "input-remapper.service"});
     if (action == "waydroid") run({"systemctl", "disable", "--now", "waydroid-container.service"});
     if (action == "lact") runQuiet({"systemctl", "disable", "--now", "lactd.service"});
     if (action == "console") doDefaultSession("desktop");
@@ -1466,9 +1894,19 @@ int doRemove(const QString& action) {
     if (!pkgs.isEmpty()) {
         say(TQ("Retrait de %1 paquet(s) ajouté(s) par cet outil").arg(pkgs.size()));
         print(pkgs.join(' '));
-        // « automatique » + autoremove : un paquet dont autre chose a besoin reste installé
-        if (run(QStringList{"apt-mark", "auto"} + pkgs) != 0) die(T("Impossible de modifier l'état des paquets"));
-        if (apt({"autoremove", "--purge"}) != 0) die(T("Le retrait a échoué"));
+        if (arch()) {
+            // « dépendance » + orphelins : un paquet dont autre chose a besoin reste installé
+            if (pacman(QStringList{"-D", "--asdeps", "--"} + pkgs) != 0) die(T("Impossible de modifier l'état des paquets"));
+            QStringList gone;
+            const QStringList orphans = archOrphans();
+            for (const QString& p : pkgs)
+                if (orphans.contains(p) || g_dry) gone << p;
+            if (!gone.isEmpty() && pacman(QStringList{"-Rns", "--"} + gone) != 0) die(T("Le retrait a échoué"));
+        } else {
+            // « automatique » + autoremove : un paquet dont autre chose a besoin reste installé
+            if (run(QStringList{"apt-mark", "auto"} + pkgs) != 0) die(T("Impossible de modifier l'état des paquets"));
+            if (apt({"autoremove", "--purge"}) != 0) die(T("Le retrait a échoué"));
+        }
     } else {
         say(T("Aucun paquet à retirer : ils faisaient déjà partie du système."));
     }
@@ -1484,11 +1922,11 @@ int doRemove(const QString& action) {
         systemd |= f.startsWith("/etc/systemd/");
         sources |= f.startsWith("/etc/apt/");
     }
-    if (initramfs) run({"update-initramfs", "-u"});
+    if (initramfs) rebuildInitramfs();
     if (grub) updateGrub();
     if (sysctl) runQuiet({"sysctl", "--system"});
     if (systemd) run({"systemctl", "daemon-reload"});
-    if (sources) apt({"update"});
+    if (sources && !arch()) apt({"update"});
     if (g_dry) print(TQ("  [simulation] suppression de %1").arg(rec));
     else QFile::remove(rec);
     return 0;
@@ -1595,7 +2033,7 @@ int main(int argc, char** argv) {
         const QString v = args.value(1);
         const bool inst = args.first() == "install-deb";
         const bool valid = args.size() == 2 &&
-                           (inst ? v.startsWith('/') && v.endsWith(".deb") && v.size() < 4096 && !v.contains('\n') &&
+                           (inst ? v.startsWith('/') && packageFileName(v) && v.size() < 4096 && !v.contains('\n') &&
                                        !v.contains("/../") && !v.contains("/./")
                                  : kPkgName.match(v).hasMatch());
         if (!valid) {

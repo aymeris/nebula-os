@@ -1,0 +1,53 @@
+# Nébula Store sur Arch (CachyOS, EndeavourOS, Arch Linux) : paquet construit par makepkg, installé
+# par pacman, puis testé (boîte à outils en simulation, auto-test de sécurité, recherche de mises à jour).
+name: Arch / CachyOS
+
+on:
+  push:
+    paths: ["store/**", "packaging/arch/**", ".github/workflows/arch.yml", ".github/scripts/helper-test.sh",
+            "livebuild/config/includes.chroot_after_packages/**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Dépendances
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git cmake ninja qt6-base qt6-svg qt6-declarative \
+            pciutils libarchive zstd sudo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # pkgver : nombre de commits
+      - name: Paquets nebula-store et nebula-theme (makepkg)
+        run: |
+          git config --global --add safe.directory "$PWD"
+          useradd -m builder
+          chown -R builder: .
+          # -d : les dépendances d'exécution sont installées à l'étape suivante, par pacman
+          sudo -u builder bash -c 'git config --global --add safe.directory "$0" && cd packaging/arch && makepkg -d --noconfirm' "$PWD"
+          ls -l packaging/arch/*.pkg.tar.zst
+      - name: Boîte à outils (nebula-helper) en simulation, version Arch
+        run: bash .github/scripts/helper-test.sh packaging/arch/src/build/nebula-helper
+      - name: Traduction anglaise des outils en ligne de commande
+        run: packaging/arch/src/build/nebula-i18n --cli --check
+      - name: Installation par pacman (avec ses dépendances)
+        run: |
+          pacman -U --noconfirm packaging/arch/nebula-store-*.pkg.tar.zst packaging/arch/nebula-theme-*.pkg.tar.zst
+          pacman -Ql nebula-store | grep -E "bin/nebula-store$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$|bin/img$|qt6/qml/org/nebula/widgets/qmldir$|plasmoids/org.nebula.monitor/metadata.json$|polkit-1/actions/org.nebula.tools.policy$|nebula-updates-download.timer$"
+          pacman -Ql nebula-theme | grep -E "wallpapers/Nebula/metadata.json$|color-schemes/NebulaHighContrast.colors$"
+          QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest.txt || { cat /tmp/selftest.txt; exit 1; }
+      - name: Mises à jour du système vues sans toucher à la base pacman (C++)
+        run: |
+          before=$(stat -c %Y /var/lib/pacman/sync/core.db)
+          /usr/lib/nebula/nebula-system updates-check
+          cat /var/lib/nebula/updates.list
+          [ "$(stat -c %Y /var/lib/pacman/sync/core.db)" = "$before" ] || { echo "✗ base pacman du système modifiée"; exit 1; }
+          /usr/libexec/nebula-helper --dry-run check-updates | grep -q "Terminé"
+      - name: Outils du store sans shell (nebula-system tool)
+        run: |
+          ! /usr/lib/nebula/nebula-system tool inconnu
+          ! /usr/lib/nebula/nebula-system tool "x; reboot"
+          /usr/lib/nebula/nebula-system tool info || true

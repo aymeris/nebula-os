@@ -551,7 +551,8 @@ QList<QStringList> Desktop::commands(const QString& key) const {
                    QString::number(s.value("terminal_opacity").toInt() / 100.0, 'f', 2))};
     if (key == "icons") {
         for (const char* changer : {"/usr/lib/x86_64-linux-gnu/libexec/plasma-changeicons",
-                                       "/usr/libexec/plasma-changeicons"})
+                                       "/usr/libexec/plasma-changeicons",
+                                       "/usr/lib/plasma-changeicons"})  // Arch : libexec = /usr/lib
             if (QFileInfo::exists(changer)) return {{QString(changer), S("icons")}};
         return {kw("kdeglobals", {"Icons"}, "Theme", S("icons")), notifyChange(4)};
     }

@@ -52,6 +52,7 @@
 #include "deploy.h"
 #include "screencolors.h"
 #include "clitr.h"  // messages en anglais : T("…"), dictionnaire /usr/share/nebula/i18n/cli-en.json
+#include "distro.h"
 
 namespace {
 
@@ -186,7 +187,7 @@ QString grep(const QString& text, const QRegularExpression& re, int after = 0) {
 // L'installateur met le système sur Btrfs, en sous-volumes : @ (le système), @home (vos
 // fichiers), @cache et @log. Seul @ est photographié : revenir en arrière ne touche jamais à
 // vos documents. Avant chaque mise à jour, snapper prend un instantané « avant » puis
-// « après » (crochet /etc/apt/apt.conf.d/80snapper).
+// « après » (crochet /etc/apt/apt.conf.d/80snapper sur Debian, paquet snap-pac sur Arch).
 
 struct Snap {
     QString mnt = envOr("NEBULA_SNAP_ROOT", "/");
@@ -452,6 +453,14 @@ int report(const QStringList&) {
     r.block(T("Plantages d'applications"), crashes.trimmed().isEmpty() ? T("(aucun)\n") : crashes);
 
     r.section(T("Mises à jour et paquets"));
+    if (distro::isArch()) {
+        static const QRegularExpression secRe("^\\[[A-Za-z0-9_-]+\\]");
+        r.block(T("Distribution"), distro::info().pretty + '\n');
+        r.block(T("Dépôts"), grep(QString::fromUtf8(readFile("/etc/pacman.conf")), secRe));
+        r.block(T("Paquets cassés"), tail(r.cmd({"pacman", "-Dk"}, Ch::Quiet), 10));
+        static const QRegularExpression pacRe("\\[ALPM\\] (installed|upgraded|removed) ");
+        r.block(T("Dernières installations"), tail(grep(QString::fromUtf8(readFile("/var/log/pacman.log")), pacRe), 25));
+    } else {
     QStringList sources{"/etc/apt/sources.list"};
     QDirIterator it("/etc/apt/sources.list.d", QDir::Files, QDirIterator::Subdirectories);
     QStringList more;
@@ -465,6 +474,7 @@ int report(const QStringList&) {
     r.block(T("Paquets cassés"), r.cmd({"dpkg", "--audit"}) + tail(r.cmd({"apt-get", "check"}), 5));
     static const QRegularExpression dpkgRe(" install | upgrade ");
     r.block(T("Dernières installations"), tail(grep(QString::fromUtf8(readFile("/var/log/dpkg.log")), dpkgRe), 25));
+    }
     r.block("Flatpak", head(r.cmd({"flatpak", "list", "--app", "--columns=application,version"}, Ch::Quiet), 80));
 
     const QByteArray data = anonymize(r.text).toUtf8();
@@ -1059,9 +1069,41 @@ bool fetchBin(const GithubBin& b) {
     return ok;
 }
 
+// Arch : mêmes outils sous leurs noms Arch (dépôts officiels et, sur CachyOS, ceux de CachyOS).
+// Ceux qui n'existent que dans l'AUR sont signalés et ignorés : rien n'est compilé en root.
+QStringList archOsintPackages() {
+    return QStringLiteral(
+        "nmap whois bind dnsrecon dnsenum fierce sublist3r whatweb recon-ng sherlock "
+        "perl-image-exiftool exifprobe mat2 steghide binwalk foremost sleuthkit testdisk yara "
+        "tor torsocks proxychains-ng onionshare wireshark-cli httrack traceroute mtr "
+        "openbsd-netcat socat curl jq httpie ripgrep git unzip xz python-pipx "
+        "wafw00f testssl.sh sslscan massdns hashid libpcap arp-scan netdiscover p0f tcpdump nbtscan smbclient "
+        "exiv2 mediainfo poppler qpdf ffmpeg imagemagick tesseract tesseract-data-fra tesseract-data-eng zbar "
+        "outguess stegsnow bulk_extractor dc3dd libewf sqlite xmlstarlet python-csvkit gpsbabel hexyl radare2 gdb strace "
+        "ltrace nyx obfs4proxy wireguard-tools openvpn chkrootkit rkhunter lynis clamav "
+        "nikto sqlmap gobuster ffuf wfuzz dirb masscan hashcat john hydra medusa aircrack-ng").split(' ', Qt::SkipEmptyParts);
+}
+
+int installOsintArch(QStringList& failed) {
+    say(QString::fromUtf8(T("Outils OSINT et sécurité depuis les dépôts de %1")).arg(distro::name()));
+    QSet<QString> known;
+    for (const QString& l : splitLines(QString::fromUtf8(exec({"pacman", "-Slq"}, Ch::Capture, Ch::Quiet).out))) known.insert(l.trimmed());
+    QStringList avail, aur;
+    for (const QString& p : archOsintPackages()) (known.contains(p) ? avail : aur) << p;
+    if (!aur.isEmpty()) warn(T("absents des dépôts (AUR seulement), ignorés : ") + aur.join(' '));
+    const QStringList pac{"pacman", "-S", "--needed", "--noconfirm", "--noprogressbar", "--"};
+    if (!avail.isEmpty() && run(pac + avail) != 0)
+        for (const QString& p : avail)
+            if (run(pac + QStringList{p}) != 0) failed << p;
+    return 0;
+}
+
 int installOsint(const QStringList&) {
     qputenv("DEBIAN_FRONTEND", "noninteractive");
     QStringList failed;
+    if (distro::isArch()) {
+        installOsintArch(failed);
+    } else {
 
     // ── 1. Outils disponibles dans Debian (signés)
     const QStringList aptOsint = QStringLiteral(
@@ -1092,6 +1134,7 @@ int installOsint(const QStringList&) {
     if (!avail.isEmpty() && run(QStringList{"apt-get", "install", "-y"} + avail) != 0)
         for (const QString& p : avail)
             if (run({"apt-get", "install", "-y", p}) != 0) failed << p;
+    }
 
     // ── 2. Outils Python (versions figées, isolés avec pipx)
     qputenv("PIPX_HOME", "/opt/nebula-osint/pipx");
@@ -1289,6 +1332,83 @@ struct Command {
     bool system;  // lancé en root par le système : PATH sûr et umask 022
 };
 
+// ── tool <nom> : petits outils de la boîte à outils de Nébula Store (sans root, sans shell).
+// Remplacent les anciennes lignes « sh -c » du catalogue ; la sortie s'affiche dans le store.
+int startDetached(const QStringList& argv) {
+    if (QProcess::startDetached(argv.first(), argv.mid(1))) return 0;  // Qt : nouvelle session, comme setsid
+    return fail(QString::fromUtf8(T("Impossible de lancer : ")) + argv.first());
+}
+
+int userTool(const QStringList& args) {
+    if (args.size() != 1) return fail(T("Usage : nebula-system tool <nom>"));
+    const QString k = args.first();
+    if (k == "install") return has("install-debian") ? run({"install-debian"}) : run({"pkexec", "calamares"});
+    if (k == "firmware") {  // BIOS, SSD, docks… (LVFS) ; « aucune mise à jour » n'est pas une erreur grave
+        run({"fwupdmgr", "refresh", "--force"});
+        run({"fwupdmgr", "get-updates"});
+        return run({"fwupdmgr", "update", "-y", "--no-reboot-check"});
+    }
+    if (k == "taskmgr") return startDetached({"plasma-systemmonitor"});
+    if (k == "files") return startDetached({"dolphin", QDir::homePath()});
+    if (k == "terminal-images") return startDetached({"konsole", "--hold", "-e", "terminal-aide"});
+    if (k == "performance" || k == "battery") {
+        if (const int c = run({"powerprofilesctl", "set", k == "performance" ? "performance" : "power-saver"}); c != 0) return c;
+        return run({"powerprofilesctl", "get"});
+    }
+    if (k == "theme") {  // bascule entre le thème Nébula sombre et Breeze clair
+        const bool nebula = readFile(QDir::homePath() + "/.config/kdeglobals").contains("ColorScheme=Nebula");
+        return run({"plasma-apply-colorscheme", nebula ? "BreezeLight" : "Nebula"});
+    }
+    if (k == "repair") {
+        for (const QStringList& step : {QStringList{"flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+                                                    "https://dl.flathub.org/repo/flathub.flatpakrepo"},
+                                        QStringList{"flatpak", "repair", "--user"},
+                                        QStringList{"flatpak", "update", "--appstream", "--user"}})
+            if (const int c = run(step); c != 0) return c;
+        return 0;
+    }
+    if (k == "info") {
+        run({"fastfetch", "--pipe"});
+        print("\n");
+        exec({"inxi", "-Gxx"}, Ch::Show, Ch::Quiet);
+        exec({"sensors"}, Ch::Show, Ch::Quiet);
+        return 0;
+    }
+    if (k == "davinci") return startDetached({"xdg-open", "https://www.blackmagicdesign.com/products/davinciresolve"});
+    return fail(QString::fromUtf8(T("Outil inconnu : ")) + k.left(40));
+}
+
+// ── updates-check [--download] : mises à jour d'une distribution Arch, vues SANS toucher à la base
+// de pacman (une base de synchronisation à part, comme le script checkupdates, mais en C++).
+// Sa base « local » est un lien vers celle du système : pacman compare les versions installées aux
+// listes fraîches. Résultat dans /var/lib/nebula/updates.list (« nom ancienne -> nouvelle »), lu par
+// Nébula Store sans droits root. --download : paquets mis dans le cache, installés quand vous le décidez.
+const QString kUpdDb = "/var/lib/nebula/pacman";
+const QString kUpdList = "/var/lib/nebula/updates.list";
+
+int updatesCheck(const QStringList& args) {
+    if (!distro::isArch()) return fail(T("Réservé aux distributions de la famille Arch (pacman)."));
+    if (!QDir().mkpath(kUpdDb + "/sync")) return fail(T("Dossier /var/lib/nebula/pacman impossible à créer."));
+    const QString local = kUpdDb + "/local";
+    if (QFileInfo(local).symLinkTarget() != QLatin1String("/var/lib/pacman/local")) {
+        QFile::remove(local);
+        if (!QFile::link("/var/lib/pacman/local", local)) return fail(T("Lien vers la base des paquets impossible."));
+    }
+    const QStringList base{"--dbpath", kUpdDb, "--logfile", "/dev/null", "--noconfirm", "--noprogressbar", "--color", "never"};
+    if (exec(QStringList{"pacman", "-Sy"} + base, Ch::Quiet, Ch::Show).code != 0)
+        return fail(T("Dépôts injoignables (connexion Internet ?)"));
+    // « pacman -Qu » renvoie 1 quand il n'y a rien : ce n'est pas une erreur
+    const QString list = QString::fromUtf8(exec({"pacman", "-Qu", "--dbpath", kUpdDb, "--color", "never"}, Ch::Capture, Ch::Quiet).out).trimmed();
+    const QStringList pkgs = splitLines(list);
+    if (!saveFile(kUpdList, joinLines(pkgs).toUtf8())) return fail(T("Impossible d'écrire /var/lib/nebula/updates.list"));
+    print(QString::fromUtf8(T("%1 mise(s) à jour disponible(s)\n")).arg(pkgs.size()));
+    if (args.contains("--download") && !pkgs.isEmpty()) {
+        say(T("Téléchargement des mises à jour (installées plus tard, quand vous le décidez)"));
+        if (exec(QStringList{"pacman", "-Suw"} + base, Ch::Quiet, Ch::Show).code != 0) warn(T("Téléchargement incomplet : nouvel essai demain."));
+    }
+    return 0;
+}
+
 const QMap<QString, Command>& commands() {
     static const QMap<QString, Command> c{
         {"snapshots", {snapshots, true}},         {"system-setup", {systemSetup, true}},
@@ -1296,7 +1416,8 @@ const QMap<QString, Command>& commands() {
         {"autotune-session", {autotuneSession, false}}, {"console-session", {consoleSession, false}},
         {"deploy-live", {deployLive, true}}, {"firstboot", {firstboot, true}},
         {"flatpak-firstboot", {flatpakFirstboot, true}}, {"install-osint", {installOsint, true}},
-        {"screen-colors", {screenColors, false}},
+        {"screen-colors", {screenColors, false}}, {"updates-check", {updatesCheck, true}},
+        {"tool", {userTool, false}},
     };
     return c;
 }

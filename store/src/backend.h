@@ -80,6 +80,8 @@ public:
     void refresh();
     void refreshInstalled();
     void refreshUpdates();
+    // « Vérifier » : relit les mises à jour ; sur Arch, demande aussi des listes fraîches à pacman (root)
+    void checkSystemUpdates();
     void detectHardware(QObject* ctx, std::function<void(const Hardware&)> cb);
 
     void install(const QString& appId, const QString& name);
