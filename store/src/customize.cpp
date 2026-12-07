@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QTimeZone>
 #include <QDialog>
@@ -41,6 +42,19 @@ static QPixmap loadScaled(const QString& path, int w, int h) {
     }
     cache.insert(key, pm);
     return pm;
+}
+
+// Thèmes de curseurs vraiment installés (Bibata ou DMZ peuvent manquer) ; tous en mode démo
+static QList<QPair<QVariant, QString>> installedCursors(bool demo) {
+    QList<QPair<QVariant, QString>> out;
+    QStringList roots = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, "icons", QStandardPaths::LocateDirectory);
+    roots << QDir::homePath() + "/.icons";
+    for (const auto& c : cursors()) {
+        bool found = demo;
+        for (const QString& r : roots) found = found || QFileInfo::exists(r + "/" + c.value.toString() + "/cursors");
+        if (found) out.append({c.value, c.label});
+    }
+    return out;
 }
 
 static QList<QPair<QVariant, QString>> choices(const QVector<Choice>& v) {
@@ -965,7 +979,7 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     connect(combo, &QComboBox::currentTextChanged, this, [d](const QString& f) { d->set("font", f); });
     c->row("Police", L("Utilisée par toutes les applications"), combo);
     c->row(L("Taille du texte"), {}, slider("font_size", 8, 18, [](int v) { return L("%1 pt").arg(v); }));
-    c->row("Curseur", {}, seg("cursor", choices(cursors())));
+    c->row("Curseur", L("Nébula : curseurs en dégradé violet → cyan"), seg("cursor", installedCursors(d->demo())));
     c->row(L("Taille du curseur"), {}, seg("cursor_size", {{24, "Normal"}, {32, "Grand"}, {48, L("Très grand")}}));
     lay->addWidget(c);
 
@@ -983,8 +997,9 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
 
     // ── Sons ───────────────────────────────────────────────────────
     c = new SettingsCard("Sons", L("Notifications, branchement d'une clé USB, corbeille…"), "music", "#ec4899", "#8b5cf6");
-    c->row(L("Sons du système"), L("Nébula : sons originaux, doux et courts"),
-           seg("sound_theme", {{"nebula", "Nébula"}, {"ocean", L("Océan (KDE)")}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
+    c->row(L("Sons du système"), L("Sons originaux Nébula : doux, Cristal (clochettes de verre) ou Zen (bols chantants). Un aperçu est joué à chaque choix."),
+           seg("sound_theme", {{"nebula", "Nébula"}, {"nebula-cristal", "Cristal"}, {"nebula-zen", "Zen"},
+                               {"ocean", L("Océan (KDE)")}, {"freedesktop", "Classiques"}, {"none", "Aucun"}}));
     lay->addWidget(c);
 
     // ── Widgets Nébula ─────────────────────────────────────────────

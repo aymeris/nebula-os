@@ -245,7 +245,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "files_view") return intIn(0, 2);
     if (key == "auto_dark") return oneOf({"off", "hours", "sun"});
     if (key == "dark_from" || key == "dark_to") return intIn(0, 23);
-    if (key == "sound_theme") return oneOf({"nebula", "ocean", "freedesktop", "none"});
+    if (key == "sound_theme") return oneOf({"nebula", "nebula-cristal", "nebula-zen", "ocean", "freedesktop", "none"});
     if (key == "potd_provider") return oneOf({"bing", "apod", "wcpotd", "natgeo"});
     if (key.startsWith("sc_")) {
         bool ok = false;
@@ -336,6 +336,7 @@ void Desktop::set(const QString& key, const QVariant& raw, bool apply) {
     save();
     emit changed(key, value);
     if (apply) run(commands(key), settingMessages().value(key, L("Réglage appliqué")));
+    if (apply && key == "sound_theme") run({soundPreview()}, QString());
     if (QStringList{"auto_dark", "dark_from", "dark_to", "wallpaper_cycle"}.contains(key)) evaluateAuto(QDateTime::currentDateTime());
 }
 
@@ -469,9 +470,22 @@ QList<QStringList> Desktop::commands(const QString& key) const {
     return c;
 }
 
-// Hyprland 0.57+ : ondulation intégrée (decoration:wobble), appliquée tout de suite par hyprctl.
-// Force : 1 à 100 dans le store → intensité 0,02 à 2 (10 = 0,2, la valeur d'origine de Hyprland).
+// Réglages appliqués tout de suite sous Hyprland (hyprctl, gsettings).
 QList<QStringList> Desktop::hyprCommands(const QString& key) const {
+    // curseur : Hyprland tout de suite, et les applications GTK / Qt par gsettings
+    if (key == "cursor" || key == "cursor_size")
+        return {{"hyprctl", "setcursor", get("cursor").toString(), get("cursor_size").toString()},
+                {"gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", get("cursor").toString()},
+                {"gsettings", "set", "org.gnome.desktop.interface", "cursor-size", get("cursor_size").toString()}};
+    // sons : thème lu par les applications (libcanberra) sous Hyprland
+    if (key == "sound_theme") {
+        const QString t = get("sound_theme").toString();
+        if (t == "none") return {{"gsettings", "set", "org.gnome.desktop.sound", "event-sounds", "false"}};
+        return {{"gsettings", "set", "org.gnome.desktop.sound", "event-sounds", "true"},
+                {"gsettings", "set", "org.gnome.desktop.sound", "theme-name", t}};
+    }
+    // Hyprland 0.57+ : ondulation intégrée (decoration:wobble).
+    // Force : 1 à 100 dans le store → intensité 0,02 à 2 (10 = 0,2, la valeur d'origine de Hyprland).
     if (key == "wobbly")
         return {{"hyprctl", "keyword", "decoration:wobble:enabled", get("wobbly").toBool() ? "true" : "false"}};
     if (key == "wobbly_strength")
@@ -481,8 +495,28 @@ QList<QStringList> Desktop::hyprCommands(const QString& key) const {
 
 void Desktop::applyHyprland() {
     // seulement si l'utilisateur les a activées : sinon, on ne touche pas à sa configuration Hyprland
-    if (!m_hypr || m_demo || !get("wobbly").toBool()) return;
-    run(hyprCommands("wobbly") + hyprCommands("wobbly_strength"), QString());
+    if (!m_hypr || m_demo) return;
+    QList<QStringList> cmds;
+    if (get("wobbly").toBool()) cmds += hyprCommands("wobbly") + hyprCommands("wobbly_strength");
+    // curseur choisi dans le store (différent de celui d'origine) : remis à chaque session
+    if (get("cursor") != defaultSettings().value("cursor") || get("cursor_size") != defaultSettings().value("cursor_size"))
+        cmds += hyprCommands("cursor").mid(0, 1);
+    run(cmds, QString());
+}
+
+// Aperçu d'un thème de sons : son « message » (ou « nouveau message »), joué par PipeWire ou PulseAudio
+QStringList Desktop::soundPreview() const {
+    const QString t = get("sound_theme").toString();
+    if (t == "none") return {};
+    QString file;
+    for (const QString& dir : QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, "sounds/" + t + "/stereo",
+                                                         QStandardPaths::LocateDirectory))
+        for (const char* name : {"message.wav", "message.oga", "message-new-instant.wav", "message-new-instant.oga", "bell.oga"})
+            if (file.isEmpty() && QFileInfo::exists(dir + "/" + name)) file = dir + "/" + name;
+    if (file.isEmpty()) return {};
+    for (const char* player : {"pw-play", "paplay"})
+        if (session::has(QString::fromLatin1(player))) return {QString::fromLatin1(player), file};
+    return {};
 }
 
 QList<QStringList> Desktop::plasmaCommands(const QString& key) const {

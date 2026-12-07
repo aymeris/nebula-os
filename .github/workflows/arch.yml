@@ -4,7 +4,7 @@ name: Arch / CachyOS
 
 on:
   push:
-    paths: ["store/**", "packaging/arch/**", ".github/workflows/arch.yml", ".github/scripts/helper-test.sh",
+    paths: ["store/**", "tools/**", "packaging/arch/**", ".github/workflows/arch.yml", ".github/scripts/helper-test.sh",
             "livebuild/config/includes.chroot_after_packages/**"]
   pull_request:
   workflow_dispatch:
@@ -38,6 +38,18 @@ jobs:
           pacman -U --noconfirm packaging/arch/nebula-store-*.pkg.tar.zst packaging/arch/nebula-theme-*.pkg.tar.zst
           pacman -Ql nebula-store | grep -E "bin/nebula-store$|libexec/nebula-helper$|lib/nebula/nebula-system$|lib/nebula/snapshots$|bin/img$|qt6/qml/org/nebula/widgets/qmldir$|plasmoids/org.nebula.monitor/metadata.json$|polkit-1/actions/org.nebula.tools.policy$|nebula-updates-download.timer$"
           pacman -Ql nebula-theme | grep -E "wallpapers/Nebula/metadata.json$|color-schemes/NebulaHighContrast.colors$"
+          # curseurs et sons générés en C++ : vrais fichiers XCursor / WAV, alias en liens
+          for t in Nebula-cursors Nebula-cursors-light; do
+            for c in default pointer text wait progress not-allowed; do
+              [ "$(head -c 4 /usr/share/icons/$t/cursors/$c)" = Xcur ] || { echo "✗ $t/$c"; exit 1; }
+            done
+            [ -L /usr/share/icons/$t/cursors/left_ptr ] && [ -e /usr/share/icons/$t/cursors/left_ptr ]
+          done
+          for t in nebula-cristal nebula-zen; do
+            for s in desktop-login message dialog-error trash-empty; do
+              [ "$(head -c 4 /usr/share/sounds/$t/stereo/$s.wav)" = RIFF ] || { echo "✗ $t/$s"; exit 1; }
+            done
+          done
           QT_QPA_PLATFORM=offscreen /usr/bin/nebula-store --selftest /tmp/selftest.txt || { cat /tmp/selftest.txt; exit 1; }
       - name: Mises à jour du système vues sans toucher à la base pacman (C++)
         run: |

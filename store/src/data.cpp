@@ -554,6 +554,8 @@ const QVector<Choice>& iconThemes() {
 
 const QVector<Choice>& cursors() {
     static const QVector<Choice> v = {
+        {QVariant(QString("Nebula-cursors")), QStringLiteral("Nébula")},  // générés par nebula-theme-gen
+        {QVariant(QString("Nebula-cursors-light")), L("Nébula clair")},
         {QVariant(QString("breeze_cursors")), "Breeze"},
         {QVariant(QString("Breeze_Light")), L("Breeze clair")},
         {QVariant(QString("Bibata-Modern-Classic")), "Bibata"},

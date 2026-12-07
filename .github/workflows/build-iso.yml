@@ -137,7 +137,7 @@ jobs:
           fetch-depth: 0
       - id: v
         run: |
-          t=$(git log -1 --format=%ct -- livebuild/config/includes.chroot_after_packages/usr/share/wallpapers livebuild/config/includes.chroot_after_packages/usr/share/color-schemes livebuild/config/includes.chroot_after_packages/usr/share/plasma/look-and-feel livebuild/config/includes.chroot_after_packages/usr/share/plymouth/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/sddm/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/icons/hicolor livebuild/config/includes.chroot_after_packages/usr/share/icons/Nebula livebuild/config/includes.chroot_after_packages/usr/share/sounds/nebula livebuild/config/includes.chroot_after_packages/boot/grub/themes/nebula)
+          t=$(git log -1 --format=%ct -- livebuild/config/includes.chroot_after_packages/usr/share/wallpapers livebuild/config/includes.chroot_after_packages/usr/share/color-schemes livebuild/config/includes.chroot_after_packages/usr/share/plasma/look-and-feel livebuild/config/includes.chroot_after_packages/usr/share/plymouth/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/sddm/themes/nebula livebuild/config/includes.chroot_after_packages/usr/share/icons/hicolor livebuild/config/includes.chroot_after_packages/usr/share/icons/Nebula livebuild/config/includes.chroot_after_packages/usr/share/sounds/nebula livebuild/config/includes.chroot_after_packages/boot/grub/themes/nebula tools/nebula-theme-gen.cpp)
           echo "theme=1.0.${t:-0}" | tee -a "$GITHUB_OUTPUT"
 
   # Dépôt APT de Nébula OS (https://aymeris.github.io/nebula-os/) : les PC installés reçoivent

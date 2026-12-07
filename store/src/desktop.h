@@ -62,6 +62,7 @@ private:
     QList<QStringList> effect(const QString& name, bool on) const;
     QList<QStringList> plasmaCommands(const QString& key) const;
     QList<QStringList> hyprCommands(const QString& key) const;
+    QStringList soundPreview() const;
 
     bool m_demo;
     bool m_hypr = false;         // session Hyprland avec hyprctl

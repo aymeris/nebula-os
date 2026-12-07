@@ -48,6 +48,8 @@ package_nebula-store() {
               'hyprpolkitagent: demande du mot de passe sous Hyprland (lancée par le store si besoin)'
               "swww: fond d'écran sous Hyprland sans Caelestia (commande fond)"
               'btop: gestionnaire des tâches sous Hyprland (dans un terminal)'
+              'pipewire: aperçu des thèmes de sons (pw-play)'
+              'glib2: curseur et sons des applications sous Hyprland (gsettings)'
               'pacman-contrib: nettoyage du cache des paquets (paccache)'
               'snapper: points de restauration Btrfs'
               'snap-pac: point de restauration avant chaque mise à jour'
