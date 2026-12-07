@@ -745,6 +745,9 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
                                     : L("Ces réglages s'appliquent à la session KDE Plasma. Sous Hyprland, l'apparence se règle dans "
                                         "~/.config/hypr ; la commande « fond » de Nébula change le fond d'écran (swww ou hyprpaper)."),
                                 "muted", true));
+        if (d->hyprland())
+            nl->addWidget(makeLabel(L("Exception : « Fenêtres gélatineuses », dans Animations, marche aussi sous Hyprland."),
+                                    "muted", true));
         lay->addWidget(note);
     }
 
@@ -935,6 +938,9 @@ CustomizePage::CustomizePage(MainWindow* win) : m_win(win), m_d(win->desktop()) 
     c->row(L("Réduction des fenêtres"), {}, seg("minimize_effect", choices(minimizeEffects())));
     c->row(L("Changement de bureau virtuel"), {}, seg("desktop_effect", choices(desktopEffects())));
     c->row(L("Fenêtres gélatineuses"), L("Les fenêtres ondulent quand on les déplace"), toggle("wobbly"));
+    if (d->hyprland())  // Hyprland 0.57+ : force réglable (decoration:wobble:intensity)
+        c->row(L("Force de l'ondulation"), L("Sous Hyprland : de très léger à très mou"),
+               slider("wobbly_strength", 1, 100, [](int v) { return QStringLiteral("%1 %").arg(v); }));
     c->row(L("Transparentes en mouvement"), L("Une fenêtre déplacée devient translucide"), toggle("translucent_move"));
     c->row(L("Assombrir les fenêtres inactives"), {}, toggle("dim_inactive"));
     c->row(L("Secouer pour trouver le curseur"), L("Le curseur grossit quand vous secouez la souris"), toggle("shake_cursor"));

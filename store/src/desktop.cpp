@@ -17,6 +17,7 @@
 #include "data.h"
 #include "daylight.h"
 #include "screencolors.h"
+#include "session.h"
 
 static QString configPath() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/nebula/settings.json";
@@ -232,6 +233,7 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
     if (key == "menu_opacity") return intIn(30, 100);
     if (key == "anim_speed") return intIn(0, int(speeds().size()) - 1);
     if (key == "blur") return intIn(1, 15);
+    if (key == "wobbly_strength") return intIn(1, 100);  // Hyprland : force de l'ondulation
     if (key == "noise") return intIn(0, 14);
     if (key == "terminal_opacity") return intIn(30, 100);
     if (key == "font_size") return intIn(6, 24);
@@ -270,7 +272,9 @@ QVariant sanitizeSetting(const QString& key, const QVariant& value) {
 // ─────────────────────────────────────────────────────────────── moteur
 Desktop::Desktop(bool demo, QObject* parent) : QObject(parent), m_settings(defaultSettings()) {
     m_kwrite = QStandardPaths::findExecutable("kwriteconfig6");
-    m_demo = demo || m_kwrite.isEmpty();
+    m_plasmaTools = !m_kwrite.isEmpty();
+    m_hypr = session::isHyprland() && session::has(QStringLiteral("hyprctl"));
+    m_demo = demo || (!m_plasmaTools && !m_hypr);
     if (m_kwrite.isEmpty()) m_kwrite = "kwriteconfig6";
     reload();
 }
@@ -366,7 +370,7 @@ void Desktop::applyPack(const ThemePack& pack) {
 void Desktop::applyAll(const QString& message) {
     QList<QStringList> cmds;
     QStringList keys = {"material", "mode", "accent", "wallpaper", "layout", "buttons_left", "borders", "menu_opacity",
-                        "anim_speed", "open_effect", "minimize_effect", "desktop_effect"};
+                        "anim_speed", "open_effect", "minimize_effect", "desktop_effect", "wobbly_strength"};
     keys += toggleEffects().keys();
     keys += {"blur", "terminal_opacity", "icons", "font", "cursor", "night_light", "single_click", "hot_corner",
              "screen_vibrance", "borderless_max", "switcher", "files_view", "screen_reader", "zoom", "sticky_keys", "high_contrast",
@@ -458,7 +462,30 @@ QList<QStringList> Desktop::effect(const QString& name, bool on) const {
             kwinDbus("/Effects", on ? "org.kde.kwin.Effects.loadEffect" : "org.kde.kwin.Effects.unloadEffect", name)};
 }
 
+// Réglage → commandes : Hyprland (hyprctl) puis Plasma (kwriteconfig6, D-Bus) si ses outils sont là
 QList<QStringList> Desktop::commands(const QString& key) const {
+    QList<QStringList> c = m_hypr ? hyprCommands(key) : QList<QStringList>();
+    if (!m_hypr || m_plasmaTools) c += plasmaCommands(key);
+    return c;
+}
+
+// Hyprland 0.57+ : ondulation intégrée (decoration:wobble), appliquée tout de suite par hyprctl.
+// Force : 1 à 100 dans le store → intensité 0,02 à 2 (10 = 0,2, la valeur d'origine de Hyprland).
+QList<QStringList> Desktop::hyprCommands(const QString& key) const {
+    if (key == "wobbly")
+        return {{"hyprctl", "keyword", "decoration:wobble:enabled", get("wobbly").toBool() ? "true" : "false"}};
+    if (key == "wobbly_strength")
+        return {{"hyprctl", "keyword", "decoration:wobble:intensity", QString::number(get("wobbly_strength").toInt() / 50.0, 'f', 2)}};
+    return {};
+}
+
+void Desktop::applyHyprland() {
+    // seulement si l'utilisateur les a activées : sinon, on ne touche pas à sa configuration Hyprland
+    if (!m_hypr || m_demo || !get("wobbly").toBool()) return;
+    run(hyprCommands("wobbly") + hyprCommands("wobbly_strength"), QString());
+}
+
+QList<QStringList> Desktop::plasmaCommands(const QString& key) const {
     const QVariantMap& s = m_settings;
     auto S = [&s](const char* k) { return s.value(k).toString(); };
     if (key == "accent") return {{"plasma-apply-colorscheme", "--accent-color", S("accent")}};

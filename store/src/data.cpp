@@ -654,6 +654,7 @@ const QHash<QString, QString>& settingMessages() {
         {"cursor", L("Curseur appliqué")},
         {"cursor_size", L("Taille du curseur appliquée (prochaine session)")},
         {"wobbly", L("Effet mis à jour")},
+        {"wobbly_strength", L("Effet mis à jour")},
         {"night_light", L("Lumière nocturne mise à jour")},
         {"switcher", L("Style d'Alt+Tab appliqué")},
         {"switcher_highlight", L("Alt+Tab mis à jour")},
@@ -718,6 +719,7 @@ QVariantMap defaultSettings() {
     m.insert("minimize_effect", QVariant(QString("magiclamp")));
     m.insert("desktop_effect", QVariant(QString("slide")));
     m.insert("wobbly", QVariant(false));
+    m.insert("wobbly_strength", QVariant(10));  // Hyprland : intensité 0,2 (valeur d'origine)
     m.insert("translucent_move", QVariant(true));
     m.insert("dim_inactive", QVariant(false));
     m.insert("shake_cursor", QVariant(true));

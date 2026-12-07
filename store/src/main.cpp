@@ -626,6 +626,7 @@ int main(int argc, char* argv[]) {
         QuickSettings quick(&desktop, desktop.demo());
         // Hyprland : sans agent polkit, les actions root ne pourraient pas demander le mot de passe
         if (!cli.isSet(screenshot) && qEnvironmentVariable("NEBULA_DEMO") != "1") QTimer::singleShot(3000, &quick, [] { session::ensurePolkitAgent(); });
+        if (!cli.isSet(screenshot)) QTimer::singleShot(3000, &desktop, [&desktop] { desktop.applyHyprland(); });
         // mode sombre automatique et fond au fil de la journée : vérifiés chaque minute (quelques microsecondes)
         QTimer autoTheme;
         autoTheme.setTimerType(Qt::VeryCoarseTimer);
@@ -651,6 +652,7 @@ int main(int argc, char* argv[]) {
     Desktop desktop(backend.demo());
     // Hyprland : agent polkit lancé s'il manque (après l'affichage, pour ne pas retarder la première image)
     if (!backend.demo()) QTimer::singleShot(1500, &backend, [] { session::ensurePolkitAgent(); });
+    QTimer::singleShot(1500, &desktop, [&desktop] { desktop.applyHyprland(); });  // fenêtres gélatineuses
     Profile::mark("backend + réglages");
     app.setStyleSheet(makeStyle(desktop.str("accent")));
     Profile::mark("feuille de style");
